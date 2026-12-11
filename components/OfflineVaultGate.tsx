@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   hasOfflineVault,
   isOfflineVaultUnlocked,
+  lockOfflineVault,
   resetOfflineVaultIdleTimer,
   setupOfflineVault,
   unlockOfflineVault,
