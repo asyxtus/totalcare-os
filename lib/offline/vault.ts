@@ -6,6 +6,18 @@ const VERIFIER = 'TotalCare OS offline vault verification v1'
 let activeKey: CryptoKey | null = null
 let activeScope: string | null = null
 let idleTimer: number | null = null
+const vaultChannel = typeof BroadcastChannel !== 'undefined'
+  ? new BroadcastChannel('totalcare-offline-vault')
+  : null
+
+vaultChannel?.addEventListener('message', (event) => {
+  if (event.data?.type !== 'lock') return
+  activeKey = null
+  activeScope = null
+  if (idleTimer !== null && typeof window !== 'undefined') window.clearTimeout(idleTimer)
+  idleTimer = null
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-locked'))
+})
 
 export class OfflineVaultLockedError extends Error {
   constructor() {
@@ -120,6 +132,7 @@ export function lockOfflineVault(): void {
   activeKey = null
   activeScope = null
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-locked'))
+  vaultChannel?.postMessage({ type: 'lock' })
   if (idleTimer !== null && typeof window !== 'undefined') window.clearTimeout(idleTimer)
   idleTimer = null
 }
