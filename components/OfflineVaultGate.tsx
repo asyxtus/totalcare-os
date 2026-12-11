@@ -5,7 +5,6 @@ import {
   hasOfflineVault,
   isOfflineVaultUnlocked,
   lockOfflineVault,
-  migrateLegacyOfflineRecords,
   resetOfflineVaultIdleTimer,
   setupOfflineVault,
   unlockOfflineVault,
