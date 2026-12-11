@@ -1,0 +1,157 @@
+'use client'
+
+const PBKDF2_ITERATIONS = 600_000
+const META_PREFIX = 'tc-offline-vault:v1:'
+const VERIFIER = 'TotalCare OS offline vault verification v1'
+let activeKey: CryptoKey | null = null
+let activeScope: string | null = null
+let idleTimer: number | null = null
+
+export class OfflineVaultLockedError extends Error {
+  constructor() {
+    super('Offline vault is locked. Unlock it to access locally stored clinical information.')
+    this.name = 'OfflineVaultLockedError'
+  }
+}
+
+function scopeKey(clinicId: string, staffId: string) {
+  return META_PREFIX + clinicId + ':' + staffId
+}
+
+function toBase64(bytes: Uint8Array) {
+  let binary = ''
+  bytes.forEach((byte) => { binary += String.fromCharCode(byte) })
+  return btoa(binary)
+}
+
+function fromBase64(value: string) {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
+}
+
+function requireCrypto() {
+  if (!globalThis.crypto?.subtle || !globalThis.isSecureContext) {
+    throw new Error('Secure offline storage requires HTTPS and browser Web Crypto support.')
+  }
+}
+
+async function deriveKey(passphrase: string, salt: Uint8Array) {
+  const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey'])
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    material,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  )
+}
+
+function readMetadata(scope: string): { salt: string; verifierIv: string; verifier: string } | null {
+  const raw = localStorage.getItem(scope)
+  if (!raw) return null
+  try {
+    const value = JSON.parse(raw)
+    if (value.version !== 1 || !value.salt || !value.verifierIv || !value.verifier) return null
+    return value
+  } catch {
+    return null
+  }
+}
+
+export function hasOfflineVault(clinicId: string, staffId: string): boolean {
+  return Boolean(readMetadata(scopeKey(clinicId, staffId)))
+}
+
+export function isOfflineVaultUnlocked(clinicId?: string, staffId?: string): boolean {
+  if (!activeKey || !activeScope) return false
+  return !clinicId || !staffId || activeScope === scopeKey(clinicId, staffId)
+}
+
+export async function setupOfflineVault(clinicId: string, staffId: string, passphrase: string): Promise<void> {
+  requireCrypto()
+  if (passphrase.length < 14 || !/[A-Za-z]/.test(passphrase) || !/[0-9]/.test(passphrase)) {
+    throw new Error('Use at least 14 characters, including letters and numbers.')
+  }
+  const scope = scopeKey(clinicId, staffId)
+  if (readMetadata(scope)) throw new Error('An offline vault already exists for this staff account.')
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const key = await deriveKey(passphrase, salt)
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const verifier = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(VERIFIER))
+  localStorage.setItem(scope, JSON.stringify({
+    version: 1,
+    salt: toBase64(salt),
+    verifierIv: toBase64(iv),
+    verifier: toBase64(new Uint8Array(verifier)),
+    iterations: PBKDF2_ITERATIONS,
+  }))
+  activeKey = key
+  activeScope = scope
+}
+
+export async function unlockOfflineVault(clinicId: string, staffId: string, passphrase: string): Promise<void> {
+  requireCrypto()
+  const scope = scopeKey(clinicId, staffId)
+  const metadata = readMetadata(scope)
+  if (!metadata) throw new Error('No offline vault is configured for this staff account.')
+  const key = await deriveKey(passphrase, fromBase64(metadata.salt))
+  try {
+    const plaintext = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromBase64(metadata.verifierIv) },
+      key,
+      fromBase64(metadata.verifier),
+    )
+    if (new TextDecoder().decode(plaintext) !== VERIFIER) throw new Error('Invalid passphrase.')
+  } catch {
+    throw new Error('Incorrect offline passphrase.')
+  }
+  activeKey = key
+  activeScope = scope
+  resetOfflineVaultIdleTimer()
+}
+
+export function lockOfflineVault(): void {
+  activeKey = null
+  activeScope = null
+  if (idleTimer !== null && typeof window !== 'undefined') window.clearTimeout(idleTimer)
+  idleTimer = null
+}
+
+export function resetOfflineVaultIdleTimer(timeoutMs = 5 * 60 * 1000): void {
+  if (typeof window === 'undefined' || !activeKey) return
+  if (idleTimer !== null) window.clearTimeout(idleTimer)
+  idleTimer = window.setTimeout(() => lockOfflineVault(), timeoutMs)
+}
+
+export async function encryptOfflineRecord(store: string, primaryKey: string, value: unknown): Promise<Record<string, unknown>> {
+  if (!activeKey) throw new OfflineVaultLockedError()
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const additionalData = new TextEncoder().encode(store + ':' + primaryKey)
+  const plaintext = new TextEncoder().encode(JSON.stringify(value))
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, activeKey, plaintext)
+  return {
+    [store === 'outbox' ? 'id' : 'key']: primaryKey,
+    __tcEncrypted: 1,
+    iv: toBase64(iv),
+    ciphertext: toBase64(new Uint8Array(ciphertext)),
+  }
+}
+
+export async function decryptOfflineRecord<T>(store: string, primaryKey: string, value: unknown): Promise<{ data: T; legacy: boolean }> {
+  if (!activeKey) throw new OfflineVaultLockedError()
+  const record = value as Record<string, unknown>
+  if (!record || record.__tcEncrypted !== 1) return { data: value as T, legacy: true }
+  try {
+    const plaintext = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: fromBase64(String(record.iv)),
+        additionalData: new TextEncoder().encode(store + ':' + primaryKey),
+      },
+      activeKey,
+      fromBase64(String(record.ciphertext)),
+    )
+    return { data: JSON.parse(new TextDecoder().decode(plaintext)) as T, legacy: false }
+  } catch {
+    throw new Error('Offline record could not be decrypted. It may be damaged or belong to another vault.')
+  }
+}
