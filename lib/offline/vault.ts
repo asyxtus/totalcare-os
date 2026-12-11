@@ -105,6 +105,7 @@ export async function setupOfflineVault(clinicId: string, staffId: string, passp
   activeKey = key
   activeScope = scope
   resetOfflineVaultIdleTimer()
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-unlocked'))
 }
 
 export async function unlockOfflineVault(clinicId: string, staffId: string, passphrase: string): Promise<void> {
@@ -129,10 +130,11 @@ export async function unlockOfflineVault(clinicId: string, staffId: string, pass
 }
 
 export function lockOfflineVault(): void {
+  const wasUnlocked = Boolean(activeKey)
   activeKey = null
   activeScope = null
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-locked'))
-  vaultChannel?.postMessage({ type: 'lock' })
+  if (wasUnlocked) vaultChannel?.postMessage({ type: 'lock' })
   if (idleTimer !== null && typeof window !== 'undefined') window.clearTimeout(idleTimer)
   idleTimer = null
 }
