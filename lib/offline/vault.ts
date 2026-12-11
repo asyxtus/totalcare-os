@@ -61,6 +61,12 @@ export function hasOfflineVault(clinicId: string, staffId: string): boolean {
   return Boolean(readMetadata(scopeKey(clinicId, staffId)))
 }
 
+export function getActiveOfflineVaultIdentity(): { clinicId: string; staffId: string } | null {
+  if (!activeKey || !activeScope) return null
+  const [clinicId, staffId] = activeScope.slice(META_PREFIX.length).split(':')
+  return clinicId && staffId ? { clinicId, staffId } : null
+}
+
 export function isOfflineVaultUnlocked(clinicId?: string, staffId?: string): boolean {
   if (!activeKey || !activeScope) return false
   return !clinicId || !staffId || activeScope === scopeKey(clinicId, staffId)
