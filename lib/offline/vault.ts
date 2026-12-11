@@ -112,6 +112,7 @@ export async function unlockOfflineVault(clinicId: string, staffId: string, pass
 export function lockOfflineVault(): void {
   activeKey = null
   activeScope = null
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-locked'))
   if (idleTimer !== null && typeof window !== 'undefined') window.clearTimeout(idleTimer)
   idleTimer = null
 }
@@ -130,16 +131,25 @@ export async function encryptOfflineRecord(store: string, primaryKey: string, va
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, activeKey, plaintext)
   return {
     [store === 'outbox' ? 'id' : 'key']: primaryKey,
+    ownerScope: activeScope,
     __tcEncrypted: 1,
     iv: toBase64(iv),
     ciphertext: toBase64(new Uint8Array(ciphertext)),
   }
 }
 
-export async function decryptOfflineRecord<T>(store: string, primaryKey: string, value: unknown): Promise<{ data: T; legacy: boolean }> {
+export async function decryptOfflineRecord<T>(store: string, primaryKey: string, value: unknown): Promise<{ data: T; legacy: boolean; foreign?: boolean }> {
   if (!activeKey) throw new OfflineVaultLockedError()
   const record = value as Record<string, unknown>
-  if (!record || record.__tcEncrypted !== 1) return { data: value as T, legacy: true }
+  if (!record || record.__tcEncrypted !== 1) {
+    const legacy = value as Record<string, unknown>
+    const expected = activeScope!.slice(META_PREFIX.length)
+    if (typeof legacy?.staffId === 'string' && typeof legacy?.clinicId === 'string' && `${legacy.clinicId}:${legacy.staffId}` !== expected) {
+      return { data: undefined as T, legacy: false, foreign: true }
+    }
+    return { data: value as T, legacy: true }
+  }
+  if (record.ownerScope !== activeScope) return { data: undefined as T, legacy: false, foreign: true }
   try {
     const plaintext = await crypto.subtle.decrypt(
       {
