@@ -57,12 +57,16 @@ async function deriveKey(passphrase: string, salt: Uint8Array) {
   )
 }
 
-function readMetadata(scope: string): { salt: string; verifierIv: string; verifier: string } | null {
+type VaultMetadata = Record<string, unknown> & { version: number }
+
+function readMetadata(scope: string): VaultMetadata | null {
   const raw = localStorage.getItem(scope)
   if (!raw) return null
   try {
     const value = JSON.parse(raw)
-    if (value.version !== 1 || !value.salt || !value.verifierIv || !value.verifier) return null
+    if (value.version === 1 && value.salt && value.verifierIv && value.verifier) return value as VaultMetadata
+    if (value.version === 2 && value.passphraseSalt && value.passphraseIv && value.passphraseWrappedKey && value.recoverySalt && value.recoveryIv && value.recoveryWrappedKey) return value as VaultMetadata
+    return null
     return value
   } catch {
     return null
@@ -84,7 +88,41 @@ export function isOfflineVaultUnlocked(clinicId?: string, staffId?: string): boo
   return !clinicId || !staffId || activeScope === scopeKey(clinicId, staffId)
 }
 
-export async function setupOfflineVault(clinicId: string, staffId: string, passphrase: string): Promise<void> {
+function recoveryCodeFromBytes(bytes: Uint8Array): string {
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
+  return hex.match(/.{1,8}/g)?.join('-') ?? hex
+}
+
+function normalizeRecoveryCode(code: string): string {
+  return code.replace(/[^a-f0-9]/gi, '').toUpperCase()
+}
+
+async function wrapDataKey(rawKey: Uint8Array, wrappingKey: CryptoKey, scope: string, purpose: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const wrapped = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(scope + ':key-wrap:' + purpose) },
+    wrappingKey,
+    rawKey,
+  )
+  return { iv: toBase64(iv), wrapped: toBase64(new Uint8Array(wrapped)) }
+}
+
+async function unwrapDataKey(wrapped: string, iv: string, wrappingKey: CryptoKey, scope: string, purpose: string) {
+  return crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: fromBase64(iv), additionalData: new TextEncoder().encode(scope + ':key-wrap:' + purpose) },
+    wrappingKey,
+    fromBase64(wrapped),
+  )
+}
+
+async function activateDataKey(rawKey: ArrayBuffer, scope: string): Promise<void> {
+  activeKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, true, ['encrypt', 'decrypt'])
+  activeScope = scope
+  resetOfflineVaultIdleTimer()
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-unlocked'))
+}
+
+export async function setupOfflineVault(clinicId: string, staffId: string, passphrase: string): Promise<string> {
   requireCrypto()
   if (passphrase.length < 14 || !/[A-Za-z]/.test(passphrase) || !/[0-9]/.test(passphrase)) {
     throw new Error('Use at least 14 characters, including letters and numbers.')
@@ -93,21 +131,31 @@ export async function setupOfflineVault(clinicId: string, staffId: string, passp
   if (localStorage.getItem(scope)) {
     throw new Error('Offline vault metadata already exists or is damaged. Do not reset it: existing encrypted records may depend on it. Contact your administrator for recovery.')
   }
-  const salt = crypto.getRandomValues(new Uint8Array(16))
-  const key = await deriveKey(passphrase, salt)
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  const verifier = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(VERIFIER))
+
+  // A random data-encryption key is wrapped independently by the staff passphrase
+  // and a high-entropy recovery code. Neither secret is stored in browser storage.
+  const rawDataKey = crypto.getRandomValues(new Uint8Array(32))
+  const passphraseSalt = crypto.getRandomValues(new Uint8Array(16))
+  const passphraseKey = await deriveKey(passphrase, passphraseSalt)
+  const passphraseWrap = await wrapDataKey(rawDataKey, passphraseKey, scope, 'passphrase')
+
+  const recoveryCode = recoveryCodeFromBytes(crypto.getRandomValues(new Uint8Array(24)))
+  const recoverySalt = crypto.getRandomValues(new Uint8Array(16))
+  const recoveryKey = await deriveKey(recoveryCode, recoverySalt)
+  const recoveryWrap = await wrapDataKey(rawDataKey, recoveryKey, scope, 'recovery')
+
   localStorage.setItem(scope, JSON.stringify({
-    version: 1,
-    salt: toBase64(salt),
-    verifierIv: toBase64(iv),
-    verifier: toBase64(new Uint8Array(verifier)),
+    version: 2,
     iterations: PBKDF2_ITERATIONS,
+    passphraseSalt: toBase64(passphraseSalt),
+    passphraseIv: passphraseWrap.iv,
+    passphraseWrappedKey: passphraseWrap.wrapped,
+    recoverySalt: toBase64(recoverySalt),
+    recoveryIv: recoveryWrap.iv,
+    recoveryWrappedKey: recoveryWrap.wrapped,
   }))
-  activeKey = key
-  activeScope = scope
-  resetOfflineVaultIdleTimer()
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-unlocked'))
+  await activateDataKey(rawDataKey.buffer, scope)
+  return recoveryCode
 }
 
 export async function unlockOfflineVault(clinicId: string, staffId: string, passphrase: string): Promise<void> {
@@ -115,21 +163,82 @@ export async function unlockOfflineVault(clinicId: string, staffId: string, pass
   const scope = scopeKey(clinicId, staffId)
   const metadata = readMetadata(scope)
   if (!metadata) throw new Error('No offline vault is configured for this staff account.')
-  const key = await deriveKey(passphrase, fromBase64(metadata.salt))
+
+  // Backward compatibility for v1 vaults created by earlier preview builds.
+  if (metadata.version === 1) {
+    const key = await deriveKey(passphrase, fromBase64(String(metadata.salt)))
+    try {
+      const plaintext = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: fromBase64(String(metadata.verifierIv)) },
+        key,
+        fromBase64(String(metadata.verifier)),
+      )
+      if (new TextDecoder().decode(plaintext) !== VERIFIER) throw new Error('Invalid passphrase.')
+      activeKey = key
+      activeScope = scope
+      resetOfflineVaultIdleTimer()
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-unlocked'))
+      return
+    } catch {
+      throw new Error('Incorrect offline passphrase.')
+    }
+  }
+
   try {
-    const plaintext = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: fromBase64(metadata.verifierIv) },
-      key,
-      fromBase64(metadata.verifier),
-    )
-    if (new TextDecoder().decode(plaintext) !== VERIFIER) throw new Error('Invalid passphrase.')
+    const key = await deriveKey(passphrase, fromBase64(String(metadata.passphraseSalt)))
+    const rawDataKey = await unwrapDataKey(String(metadata.passphraseWrappedKey), String(metadata.passphraseIv), key, scope, 'passphrase')
+    await activateDataKey(rawDataKey, scope)
   } catch {
     throw new Error('Incorrect offline passphrase.')
   }
-  activeKey = key
-  activeScope = scope
-  resetOfflineVaultIdleTimer()
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-unlocked'))
+}
+
+export async function unlockOfflineVaultWithRecoveryCode(clinicId: string, staffId: string, recoveryCode: string): Promise<void> {
+  requireCrypto()
+  const scope = scopeKey(clinicId, staffId)
+  const metadata = readMetadata(scope)
+  if (!metadata || metadata.version !== 2) throw new Error('Recovery codes are available only for vaults created with recovery support. Contact your administrator.')
+  const normalized = normalizeRecoveryCode(recoveryCode)
+  if (!/^[A-F0-9]{48}$/.test(normalized)) throw new Error('Recovery code format is invalid.')
+  try {
+    const key = await deriveKey(normalized, fromBase64(String(metadata.recoverySalt)))
+    const rawDataKey = await unwrapDataKey(String(metadata.recoveryWrappedKey), String(metadata.recoveryIv), key, scope, 'recovery')
+    await activateDataKey(rawDataKey, scope)
+  } catch {
+    throw new Error('Incorrect recovery code.')
+  }
+}
+
+export async function resetOfflineVaultCredentials(clinicId: string, staffId: string, newPassphrase: string): Promise<string> {
+  requireCrypto()
+  if (newPassphrase.length < 14 || !/[A-Za-z]/.test(newPassphrase) || !/[0-9]/.test(newPassphrase)) {
+    throw new Error('Use at least 14 characters, including letters and numbers.')
+  }
+  if (!isOfflineVaultUnlocked(clinicId, staffId) || !activeKey) throw new OfflineVaultLockedError()
+  const scope = scopeKey(clinicId, staffId)
+  const metadata = readMetadata(scope)
+  if (!metadata || metadata.version !== 2) throw new Error('This vault does not support credential recovery.')
+
+  const rawDataKey = await crypto.subtle.exportKey('raw', activeKey)
+  const passphraseSalt = crypto.getRandomValues(new Uint8Array(16))
+  const passphraseKey = await deriveKey(newPassphrase, passphraseSalt)
+  const passphraseWrap = await wrapDataKey(new Uint8Array(rawDataKey), passphraseKey, scope, 'passphrase')
+  const recoveryCode = recoveryCodeFromBytes(crypto.getRandomValues(new Uint8Array(24)))
+  const recoverySalt = crypto.getRandomValues(new Uint8Array(16))
+  const recoveryKey = await deriveKey(recoveryCode, recoverySalt)
+  const recoveryWrap = await wrapDataKey(new Uint8Array(rawDataKey), recoveryKey, scope, 'recovery')
+
+  localStorage.setItem(scope, JSON.stringify({
+    version: 2,
+    iterations: PBKDF2_ITERATIONS,
+    passphraseSalt: toBase64(passphraseSalt),
+    passphraseIv: passphraseWrap.iv,
+    passphraseWrappedKey: passphraseWrap.wrapped,
+    recoverySalt: toBase64(recoverySalt),
+    recoveryIv: recoveryWrap.iv,
+    recoveryWrappedKey: recoveryWrap.wrapped,
+  }))
+  return recoveryCode
 }
 
 export function lockOfflineVault(): void {
