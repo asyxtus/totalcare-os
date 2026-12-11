@@ -92,6 +92,7 @@ export async function setupOfflineVault(clinicId: string, staffId: string, passp
   }))
   activeKey = key
   activeScope = scope
+  resetOfflineVaultIdleTimer()
 }
 
 export async function unlockOfflineVault(clinicId: string, staffId: string, passphrase: string): Promise<void> {
