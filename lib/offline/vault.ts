@@ -90,7 +90,9 @@ export async function setupOfflineVault(clinicId: string, staffId: string, passp
     throw new Error('Use at least 14 characters, including letters and numbers.')
   }
   const scope = scopeKey(clinicId, staffId)
-  if (readMetadata(scope)) throw new Error('An offline vault already exists for this staff account.')
+  if (localStorage.getItem(scope)) {
+    throw new Error('Offline vault metadata already exists or is damaged. Do not reset it: existing encrypted records may depend on it. Contact your administrator for recovery.')
+  }
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const key = await deriveKey(passphrase, salt)
   const iv = crypto.getRandomValues(new Uint8Array(12))
