@@ -93,12 +93,12 @@ The branch now includes an initial browser-side encrypted vault:
 
 ### Important rollout and recovery limitations
 
-- A staff member who forgets their offline passphrase cannot decrypt their unsynchronized local records. A verified recovery-code/escrow workflow is not yet implemented. Do not deploy this as a clinic-wide mandatory control until a recovery procedure has been agreed and tested.
+- New v2 vaults now include a separate high-entropy recovery code and credential-reset flow. This has passed TypeScript and production-build checks, but the recovery lifecycle still requires browser-level acceptance testing before clinic-wide rollout. Older v1 preview vaults do not yet support recovery codes.
 - Legacy outbox records belonging to staff who have not yet unlocked their own vault can remain in plaintext in that browser's old IndexedDB store until that staff member logs in and completes migration. Plan a controlled per-staff migration on each shared workstation; do not clear the database to force migration.
 - This is browser-level encryption at rest, not protection against malware, browser extensions, developer-tools access, or XSS while the vault is unlocked. Strong CSP/XSS prevention, device OS accounts, screen locking, disk encryption, and server-side authorization remain necessary.
 - IndexedDB indexes no longer expose record metadata because the stored records are ciphertext envelopes. Counts are computed after decryption. Review performance on large queues.
 - The first setup requires HTTPS and Web Crypto support. Test the exact supported browsers and clinic devices.
-- No production build, typecheck, browser security test, or multi-user shared-device test has been run from this connector session.
+- TypeScript and Next.js production build checks have passed in GitHub Actions for the current feature branch. Browser security tests, multi-user shared-device tests, and production Supabase authorization/RLS review remain outstanding.
 
 ### Required acceptance tests before merge
 
@@ -118,7 +118,7 @@ The branch now includes an initial browser-side encrypted vault:
 
 All staff currently use the same Windows account. Therefore Windows account separation cannot be relied upon. TotalCare OS must enforce separation at the application and vault layers.
 
-- Every employee must have an individual TotalCare OS/Supabase identity. Do not share application credentials or leave a shared account signed in.
+- The clinic confirms every employee has an individual TotalCare OS/Supabase account. Preserve this requirement in all deployments and enforce staff identity server-side; never rely on client-supplied staff IDs.
 - Every employee must create and use an individual offline passphrase, different from their application password. Never save it in the browser, Windows Credential Manager on the shared profile, a text file on the workstation, or a shared password manager.
 - New vaults use a random 256-bit data-encryption key. The key is independently wrapped by a passphrase-derived key and a high-entropy 192-bit recovery code. The recovery code is shown once during setup and after credential reset.
 - A recovery code can unlock the vault when the passphrase is lost. The recovery flow requires the staff member to set a new passphrase and generates a replacement recovery code. Store the recovery code separately from the workstation, preferably in a controlled sealed envelope or another approved secure location.
@@ -142,3 +142,27 @@ All staff currently use the same Windows account. Therefore Windows account sepa
 15. Confirm ambiguous legacy cache/outbox entries without explicit clinic and staff ownership remain untouched and are not returned by the current staff vault.
 16. Confirm the vault gate also covers onboarding and competency panels, not only the route content and sync manager.
 17. Verify the clinic has an individual app login for every staff member. If multiple employees share one TotalCare OS login, technical staff isolation cannot be guaranteed.
+
+
+## Product and commercialization requirements
+
+The product owner confirms that TotalCare OS is intended to be commercialized, and that the current clinic staff already have separate application accounts. The design and release criteria must therefore go beyond a single-clinic deployment.
+
+### Multi-tenant SaaS security is a release blocker
+- Treat every clinic/customer as a separate tenant. A staff account must be bound to an authorized clinic membership; never trust a clinic ID supplied by the browser without server-side membership validation.
+- Enforce tenant isolation in Supabase RLS on every tenant-owned table, view, storage bucket, and RPC. Test both same-role cross-clinic access and attempts to change tenant identifiers.
+- Review all SECURITY DEFINER functions for safe search_path, explicit authorization, tenant scoping, and least-privilege grants. Revoke unintended access from anon/authenticated roles.
+- Ensure service-role credentials are server-only and never bundled into browser code.
+- Add automated negative tests proving Clinic A cannot read, mutate, export, or infer Clinic B's patient, appointment, billing, pharmacy, laboratory, staff, or reporting data.
+- Keep audit trails for sensitive record access, changes, exports, permission changes, and administrative actions. Audit events should identify actor, tenant, action, target, timestamp, and outcome without copying unnecessary clinical data into logs.
+- Define tenant provisioning, suspension, staff offboarding, data export, retention, backup, restore, and secure tenant deletion workflows before onboarding external clinics.
+- Document data-processing roles, hosting/subprocessor locations, breach response, support access, and applicable privacy obligations for each market before commercial launch.
+
+### Shared-device requirements
+- Individual staff application accounts are confirmed to exist. Continue to require individual sign-in and staff-scoped offline vaults on shared Windows workstations.
+- Application logout and vault lock must occur on staff handover; the idle timeout is only a fallback.
+- Do not use a single shared clinic login, shared recovery code, or shared offline passphrase.
+- The shared Windows profile remains a local threat: browser-profile access, malware, extensions, developer tools, and XSS can expose data while unlocked. This is a known residual risk and must be addressed with endpoint hardening and browser controls.
+
+### Commercial release gate
+Do not market the current branch as production-grade multi-tenant security or deploy it to external clinics until a dedicated tenant-isolation review, Supabase RLS/RPC audit, independent security testing, recovery/migration testing, backup-restore exercise, and privacy/legal review have passed. Passing TypeScript and a production build is necessary but does not establish security or clinical safety.
