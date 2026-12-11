@@ -27,7 +27,7 @@ These changes are intentionally limited. They do not make all authenticated scre
 ### Connectivity
 - `app/api/health/route.ts` returns HTTP 204/200 without checking Supabase.
 - `hasWorkingConnection()` therefore verifies reachability of the deployed application endpoint, not database health. Do not interpret the existing online indicator as proof that PostgreSQL is reachable.
-- `useNetworkStatus()` currently uses only `navigator.onLine`, which is a browser network hint and not an end-to-end service check.
+- `useNetworkStatus()` in this branch now probes `/api/health` every 30 seconds, so the UI distinguishes browser Wi-Fi/mobile signal from reachability of the deployed Next.js app. The endpoint still does not check Supabase/PostgreSQL.
 
 ### Authentication and privacy
 - `getCurrentStaff()` resolves the authenticated Supabase user, active staff record, effective role, and clinic. Sensitive server actions must continue to enforce authorization independently; navigation visibility is not authorization.
