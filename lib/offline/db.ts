@@ -28,6 +28,7 @@ export interface OutboxEntry<T = unknown> {
 export interface CachedRecord<T = unknown> {
   key: string
   clinicId: string
+  staffId?: string
   entity: string
   data: T
   updatedAt: string
