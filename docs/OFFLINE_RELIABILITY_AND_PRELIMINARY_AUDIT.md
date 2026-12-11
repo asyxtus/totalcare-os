@@ -112,3 +112,33 @@ The branch now includes an initial browser-side encrypted vault:
 8. Confirm failed migration does not delete or overwrite the original legacy entry.
 9. Confirm all existing online patient workflows continue to function after vault unlock.
 10. Test on the clinic's actual mobile browsers and low-end devices; measure PBKDF2 unlock latency.
+
+
+## Shared Windows login: required clinic operating procedure
+
+All staff currently use the same Windows account. Therefore Windows account separation cannot be relied upon. TotalCare OS must enforce separation at the application and vault layers.
+
+- Every employee must have an individual TotalCare OS/Supabase identity. Do not share application credentials or leave a shared account signed in.
+- Every employee must create and use an individual offline passphrase, different from their application password. Never save it in the browser, Windows Credential Manager on the shared profile, a text file on the workstation, or a shared password manager.
+- New vaults use a random 256-bit data-encryption key. The key is independently wrapped by a passphrase-derived key and a high-entropy 192-bit recovery code. The recovery code is shown once during setup and after credential reset.
+- A recovery code can unlock the vault when the passphrase is lost. The recovery flow requires the staff member to set a new passphrase and generates a replacement recovery code. Store the recovery code separately from the workstation, preferably in a controlled sealed envelope or another approved secure location.
+- Staff must sign out when handing over a workstation. The five-minute idle lock is a backstop, not a substitute for logout.
+- The vault locks across open tabs when a lock event is broadcast. Staff must not leave a clinical session open for the next person.
+- A shared Windows login still permits anyone with physical access to the workstation to access the browser profile, developer tools, browser extensions, and any data while a staff vault is unlocked. This implementation does not protect against a malicious local user, malware, keyloggers, browser compromise, or XSS. Device-level controls and application authorization remain essential.
+
+## Recovery and migration boundaries
+
+- New v2 vaults support a separate recovery code. Older v1 preview vaults remain readable using their original passphrase but do not support recovery codes; they must be migrated through a separately tested key-rotation procedure before production rollout.
+- Legacy plaintext records are migrated only if the record explicitly identifies the same clinic and staff member as the unlocked vault. Ambiguous/unowned records are intentionally not adopted by any staff member. They remain untouched for controlled administrator review; do not clear IndexedDB to force migration.
+- Recovery codes are not stored by the application or sent to Supabase. Losing both the passphrase and recovery code means unsynchronized encrypted data cannot be recovered.
+- If the browser profile is cleared, the device fails, or local storage is removed, locally queued work may be lost. The server remains the authoritative copy only after successful synchronization.
+
+## Additional shared-workstation acceptance tests
+
+11. Staff A creates a v2 vault and records the recovery code outside the workstation; Staff B logs in using a separate application account and cannot read Staff A's cached records or outbox.
+12. Staff A signs out; confirm every open tab locks and the next staff member is required to unlock their own vault.
+13. Staff A recovers access with the recovery code, sets a new passphrase, receives a replacement recovery code, and verifies the old recovery code no longer unlocks the vault.
+14. Verify recovery codes and passphrases never appear in localStorage, IndexedDB, application logs, analytics, or network requests.
+15. Confirm ambiguous legacy cache/outbox entries without explicit clinic and staff ownership remain untouched and are not returned by the current staff vault.
+16. Confirm the vault gate also covers onboarding and competency panels, not only the route content and sync manager.
+17. Verify the clinic has an individual app login for every staff member. If multiple employees share one TotalCare OS login, technical staff isolation cannot be guaranteed.
