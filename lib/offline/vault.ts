@@ -163,8 +163,11 @@ export async function decryptOfflineRecord<T>(store: string, primaryKey: string,
   const record = value as Record<string, unknown>
   if (!record || record.__tcEncrypted !== 1) {
     const legacy = value as Record<string, unknown>
+    const nested = legacy?.data && typeof legacy.data === 'object' ? legacy.data as Record<string, unknown> : null
+    const ownerStaffId = typeof legacy?.staffId === 'string' ? legacy.staffId : nested?.staffId
+    const ownerClinicId = typeof legacy?.clinicId === 'string' && legacy.clinicId !== 'global' ? legacy.clinicId : nested?.clinicId
     const expected = activeScope!.slice(META_PREFIX.length)
-    if (typeof legacy?.staffId === 'string' && typeof legacy?.clinicId === 'string' && `${legacy.clinicId}:${legacy.staffId}` !== expected) {
+    if (typeof ownerStaffId === 'string' && typeof ownerClinicId === 'string' && `${ownerClinicId}:${ownerStaffId}` !== expected) {
       return { data: undefined as T, legacy: false, foreign: true }
     }
     return { data: value as T, legacy: true }
