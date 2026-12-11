@@ -49,7 +49,7 @@ function requireCrypto() {
 async function deriveKey(passphrase: string, salt: Uint8Array) {
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
-    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt.slice().buffer as ArrayBuffer, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
     material,
     { name: 'AES-GCM', length: 256 },
     false,
@@ -67,7 +67,6 @@ function readMetadata(scope: string): VaultMetadata | null {
     if (value.version === 1 && value.salt && value.verifierIv && value.verifier) return value as VaultMetadata
     if (value.version === 2 && value.passphraseSalt && value.passphraseIv && value.passphraseWrappedKey && value.recoverySalt && value.recoveryIv && value.recoveryWrappedKey) return value as VaultMetadata
     return null
-    return value
   } catch {
     return null
   }
@@ -102,7 +101,7 @@ async function wrapDataKey(rawKey: Uint8Array, wrappingKey: CryptoKey, scope: st
   const wrapped = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(scope + ':key-wrap:' + purpose) },
     wrappingKey,
-    rawKey,
+    rawKey.slice().buffer as ArrayBuffer,
   )
   return { iv: toBase64(iv), wrapped: toBase64(new Uint8Array(wrapped)) }
 }
