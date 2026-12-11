@@ -154,5 +154,9 @@ export async function acknowledgeOfflineOperation(id: string): Promise<void> {
 export function subscribeToOutboxChanges(listener: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined
   window.addEventListener(OUTBOX_EVENT, listener)
-  return () => window.removeEventListener(OUTBOX_EVENT, listener)
+  window.addEventListener('totalcare:offline-vault-unlocked', listener)
+  return () => {
+    window.removeEventListener(OUTBOX_EVENT, listener)
+    window.removeEventListener('totalcare:offline-vault-unlocked', listener)
+  }
 }
