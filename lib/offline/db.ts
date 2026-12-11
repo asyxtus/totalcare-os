@@ -109,6 +109,7 @@ export async function getRecord<T>(storeName: StoreName, key: IDBValidKey): Prom
     const raw = await requestToPromise(db.transaction(storeName, 'readonly').objectStore(storeName).get(key))
     if (raw === undefined) return undefined
     const decoded = await decryptOfflineRecord<T>(storeName, String(key), raw)
+    if (decoded.foreign) return undefined
     if (decoded.legacy) await putRecord(storeName, decoded.data)
     return decoded.data
   } finally {
@@ -141,6 +142,7 @@ export async function getAllRecords<T>(storeName: StoreName): Promise<T[]> {
   for (const item of raw) {
     const key = primaryKey(storeName, item)
     const result = await decryptOfflineRecord<T>(storeName, key, item)
+    if (result.foreign) continue
     decoded.push(result.data)
     if (result.legacy) legacy.push(result.data)
   }
