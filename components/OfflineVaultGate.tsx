@@ -32,6 +32,7 @@ export default function OfflineVaultGate({
   const fr = lang === 'fr'
 
   useEffect(() => {
+    if (!isOfflineVaultUnlocked(clinicId, staffId)) lockOfflineVault()
     setConfigured(hasOfflineVault(clinicId, staffId))
     setUnlocked(isOfflineVaultUnlocked(clinicId, staffId))
     setReady(true)
@@ -98,7 +99,7 @@ export default function OfflineVaultGate({
         </p>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--color-text-primary)' }}>
           {fr ? 'Phrase secrète hors ligne' : 'Offline passphrase'}
-          <input type="password" autoComplete="new-password" value={passphrase} onChange={(event) => setPassphrase(event.target.value)} minLength={14} required style={{ width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
+          <input type="password" autoComplete="off" value={passphrase} onChange={(event) => setPassphrase(event.target.value)} minLength={14} required style={{ width: '100%', boxSizing: 'border-box', padding: 12, borderRadius: 8, border: '1px solid var(--color-border)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
         </label>
         {!configured && <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--color-text-primary)' }}>
           {fr ? 'Confirmer la phrase secrète' : 'Confirm passphrase'}
