@@ -20,7 +20,7 @@ interface Props {
 export default function OfflineConsultationPreload(props: Props) {
   useEffect(() => {
     void setOfflineCache(
-      `consultation:${props.clinicId}:${props.visitId}`,
+      `consultation:${props.clinicId}:${props.staffId}:${props.visitId}`,
       {
         visitId: props.visitId,
         consultationId: props.consultationId,
