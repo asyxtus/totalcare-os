@@ -6,7 +6,7 @@ const VERIFIER = 'TotalCare OS offline vault verification v1'
 let activeKey: CryptoKey | null = null
 let activeScope: string | null = null
 let idleTimer: number | null = null
-const vaultChannel = typeof BroadcastChannel !== 'undefined'
+const vaultChannel = typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined'
   ? new BroadcastChannel('totalcare-offline-vault')
   : null
 
