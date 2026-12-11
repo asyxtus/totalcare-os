@@ -154,7 +154,7 @@ export async function setupOfflineVault(clinicId: string, staffId: string, passp
     recoveryIv: recoveryWrap.iv,
     recoveryWrappedKey: recoveryWrap.wrapped,
   }))
-  await activateDataKey(rawDataKey.buffer, scope)
+  await activateDataKey(rawDataKey.slice().buffer as ArrayBuffer, scope)
   return recoveryCode
 }
 
