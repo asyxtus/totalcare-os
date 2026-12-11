@@ -19,6 +19,10 @@ export async function setOfflineCache<T>(key: string, data: T, ttlMs = CACHE_TTL
   if (typeof dataClinicId === 'string' && dataClinicId !== identity.clinicId) {
     throw new Error('Cannot cache clinical information from another clinic.')
   }
+  const dataStaffId = (data as { staffId?: unknown } | null)?.staffId
+  if (typeof dataStaffId === 'string' && dataStaffId !== identity.staffId) {
+    throw new Error('Cannot cache clinical information owned by another staff account.')
+  }
   const entry: CachedRecord<T> = {
     key: scopedKey(key),
     clinicId: identity.clinicId,
