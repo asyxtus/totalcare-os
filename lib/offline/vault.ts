@@ -127,6 +127,7 @@ export async function unlockOfflineVault(clinicId: string, staffId: string, pass
   activeKey = key
   activeScope = scope
   resetOfflineVaultIdleTimer()
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('totalcare:offline-vault-unlocked'))
 }
 
 export function lockOfflineVault(): void {
