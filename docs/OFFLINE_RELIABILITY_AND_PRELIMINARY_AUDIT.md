@@ -19,8 +19,8 @@ These changes are intentionally limited. They do not make all authenticated scre
 - `public/sw.js` caches the manifest, two icons, `offline.html`, and `offline-lab.html`.
 - Authenticated navigation is network-first and falls back to `offline.html`; the service worker intentionally does not cache API responses or authenticated clinical/financial pages.
 - Therefore this is a limited offline workspace, not a fully offline-capable application.
-- IndexedDB database `totalcare-offline` stores an outbox and a cache store. The schema does not provide encryption at rest.
-- `components/AppShell.tsx` writes clinic/staff context to localStorage. Offline clinical records and queued payloads are stored locally; shared-device logout and retention controls need a dedicated privacy design.
+- IndexedDB database `totalcare-offline` stores an outbox and a cache store. This branch adds AES-256-GCM encryption through the offline vault; the default branch remains unencrypted until this PR is merged and deployed.
+- `components/AppShell.tsx` writes limited clinic/staff display context to localStorage. This branch gates clinical workspace/sync behind a staff-and-clinic-scoped encrypted vault and locks it on logout; pending encrypted work is deliberately preserved.
 - `lib/offline/outbox.ts` previously excluded abandoned `processing` records from retry eligibility. This branch adds a lease-based recovery.
 - `OfflineSyncManager` previously ran on initial mount and connectivity events only. This branch adds periodic retry checks.
 
@@ -31,7 +31,7 @@ These changes are intentionally limited. They do not make all authenticated scre
 
 ### Authentication and privacy
 - `getCurrentStaff()` resolves the authenticated Supabase user, active staff record, effective role, and clinic. Sensitive server actions must continue to enforce authorization independently; navigation visibility is not authorization.
-- `LogoutButton` signs out but does not clear IndexedDB/localStorage. Blindly clearing the outbox would risk losing unsynchronized clinical work; retaining it without encryption and device/session separation also creates confidentiality risk. This needs a deliberate encrypted-storage and recovery design before implementing automatic deletion.
+- `LogoutButton` in this branch locks the in-memory vault key and clears the cached staff/clinic context, while preserving encrypted queued work. A forgotten passphrase currently has no recovery-code workflow; this is a merge/deployment blocker for clinic-wide use.
 
 ### Migrations
 - `scripts/migrate.mjs` sorts migrations by numeric prefix and then filename. It tracks exact filenames in `schema_migrations`.
@@ -54,7 +54,7 @@ These changes are intentionally limited. They do not make all authenticated scre
 
 ### P1 — Offline workflow completion
 - Define per-module offline permissions. Clinical drafts may be queued; payments, dispensing, stock movements, and laboratory execution must not be represented as committed until server authorization/reconciliation succeeds.
-- Add encrypted local storage with a defensible key lifecycle. Do not hard-code an encryption key in the JavaScript bundle or store it beside ciphertext.
+- Complete the offline vault key lifecycle with a tested recovery-code workflow and migration plan for legacy plaintext records on shared workstations.
 - Add a Sync Center with pending, processing, retrying, blocked, and last-success states, plus per-operation explanations.
 - Add conflict handling for stale patient/visit context and role changes.
 - Add offline browser/device tests including refresh, tab close, browser restart, device restart, network flapping, and multi-tab contention.
