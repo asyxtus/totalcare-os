@@ -11,6 +11,9 @@ import {
 
 const OUTBOX_EVENT = 'totalcare:outbox-changed'
 const MAX_RETRY_DELAY_MS = 5 * 60 * 1000
+// A tab/browser may close after claiming an operation. Reclaim only after
+// this lease expires; server actions must remain idempotent by operation ID.
+const PROCESSING_LEASE_MS = 10 * 60 * 1000
 
 function notifyOutboxChanged() {
   if (typeof window === 'undefined') return
@@ -59,6 +62,10 @@ export async function listPendingOfflineOperations(): Promise<OutboxEntry[]> {
   return entries
     .filter((entry) => {
       if (entry.status === 'pending') return true
+      if (entry.status === 'processing') {
+        const updatedAt = Date.parse(entry.updatedAt)
+        return !Number.isFinite(updatedAt) || updatedAt <= now - PROCESSING_LEASE_MS
+      }
       if (entry.status !== 'failed') return false
       if (!entry.nextAttemptAt) return true
       return Date.parse(entry.nextAttemptAt) <= now
