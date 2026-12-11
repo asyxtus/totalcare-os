@@ -1,5 +1,6 @@
 'use client'
 
+// Offline vault key derivation policy. Keep this aligned with the security review.
 const PBKDF2_ITERATIONS = 600_000
 const META_PREFIX = 'tc-offline-vault:v1:'
 const VERIFIER = 'TotalCare OS offline vault verification v1'
