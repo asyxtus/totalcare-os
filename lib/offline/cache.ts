@@ -11,6 +11,12 @@ function scopedKey(key: string): string {
   return `${identity.clinicId}:${identity.staffId}:${key}`
 }
 
+function scopedKey(key: string): string {
+  const identity = getActiveOfflineVaultIdentity()
+  if (!identity) throw new Error('Unlock the offline vault before accessing cached clinical information.')
+  return `${identity.clinicId}:${identity.staffId}:${key}`
+}
+
 export async function setOfflineCache<T>(key: string, data: T, ttlMs = CACHE_TTL_MS): Promise<void> {
   const identity = getActiveOfflineVaultIdentity()
   if (!identity) throw new Error('Unlock the offline vault before caching clinical information.')
