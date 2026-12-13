@@ -136,6 +136,22 @@ export async function createPrescriptionIdempotent(
           : 'Sync blocked: the staff account or clinic is inactive, or this record belongs to another staff session or clinic.',
       }
     }
+    if ((error.message ?? '').includes('Operation ID belongs to another staff member')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cette opération de synchronisation appartient à un autre membre du personnel. Elle est bloquée pour protéger l'identité du prescripteur."
+          : 'This sync operation belongs to another staff member. It is blocked to protect prescriber identity and prescription integrity.',
+      }
+    }
+    if ((error.message ?? '').includes('Operation ID is already used for another operation')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cet identifiant est déjà utilisé par un autre type d'opération. La synchronisation est bloquée pour éviter une ordonnance en double."
+          : 'This sync ID is already used by a different operation type. Synchronization is blocked to prevent a duplicate prescription.',
+      }
+    }
     if ((error.message ?? '').includes('Operation ID payload does not match')) {
       return {
         blocked: true,
