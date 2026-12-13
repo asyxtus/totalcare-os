@@ -172,6 +172,7 @@ async function main() {
     await expectPgError(client, triageSql, [id.triageOp, id.clinicB, id.nurseB, id.visitClinicB, ...triageArgs(id.triageOp, id.visitA).slice(4)], '42501', 'cross-clinic staff spoof is denied')
     await expectPgError(client, triageSql, triageArgs('00000000-0000-4000-8000-000000000706', id.visitClinicB), '23514', 'cross-clinic visit is denied')
 
+    await client.query('RESET ROLE')
     const triageCounts = await client.query(`
       SELECT
         (SELECT count(*)::int FROM public.vitals WHERE visit_id = $1) AS vitals,
@@ -180,7 +181,6 @@ async function main() {
     `, [id.visitA])
     assert.deepEqual(triageCounts.rows[0], { vitals: 1, assessments: 1, status: 'waiting_consultation' })
 
-    await client.query('RESET ROLE')
     await client.query("UPDATE public.staff SET active_role = 'doctor' WHERE id = $1", [id.nurse])
     await setUser(client, id.userNurse)
     await expectPgError(client, triageSql, triageArgs('00000000-0000-4000-8000-000000000707', id.visitRole), '42501', 'base nurse role cannot override selected doctor active role')
@@ -192,8 +192,10 @@ async function main() {
     assert.equal(critical.rows[0].requires_review, true)
     assert.equal(critical.rows[0].completed, false)
     assert.equal(critical.rows[0].flags[0].severity, 'critical')
+    await client.query('RESET ROLE')
     const criticalStatus = await client.query('SELECT status::text FROM public.visits WHERE id = $1', [id.visitCritical])
     assert.equal(criticalStatus.rows[0].status, 'triage')
+    await setUser(client, id.userNurse)
 
     await setUser(concurrentClient, id.userNurse)
     const concurrentResults = await Promise.all([
@@ -201,11 +203,12 @@ async function main() {
       concurrentClient.query(triageSql, triageArgs(id.concurrentOp, id.visitConcurrent)),
     ])
     assert.deepEqual(concurrentResults.map(x => x.rows[0].idempotent_replay).sort(), [false, true])
+    await client.query('RESET ROLE')
     const concurrentCount = await client.query('SELECT count(*)::int AS count FROM public.vitals WHERE visit_id = $1', [id.visitConcurrent])
     assert.equal(concurrentCount.rows[0].count, 1)
 
+    const stockBefore = await client.query('SELECT (SELECT count(*)::int FROM public.stock_movements WHERE batch_id = $1) AS movements, public.batch_quantity_on_hand($1) AS on_hand', [id.batchA])
     await setUser(client, id.userDoctor)
-    const stockBefore = await client.query('SELECT count(*)::int AS movements, public.batch_quantity_on_hand($1) AS on_hand FROM public.stock_movements CROSS JOIN LATERAL (SELECT $1::uuid AS batch_id) b WHERE batch_id = $1', [id.batchA])
     const prescription = await client.query(prescriptionSql, prescriptionArgs(id.prescriptionOp, id.doctor, id.visitA, id.consultA, prescriptionItems()))
     assert.equal(prescription.rows[0].saved, true)
     assert.equal(prescription.rows[0].idempotent_replay, false)
@@ -220,7 +223,7 @@ async function main() {
     await expectPgError(client, prescriptionSql, prescriptionArgs('00000000-0000-4000-8000-000000000710', id.doctor, id.visitA, id.consultA, prescriptionItems(id.productB, '1')), '23514', 'cross-clinic product is denied')
 
     await client.query('RESET ROLE')
-    const stockAfter = await client.query('SELECT count(*)::int AS movements, public.batch_quantity_on_hand($1) AS on_hand FROM public.stock_movements CROSS JOIN LATERAL (SELECT $1::uuid AS batch_id) b WHERE batch_id = $1', [id.batchA])
+    const stockAfter = await client.query('SELECT (SELECT count(*)::int FROM public.stock_movements WHERE batch_id = $1) AS movements, public.batch_quantity_on_hand($1) AS on_hand', [id.batchA])
     assert.deepEqual(stockAfter.rows[0], stockBefore.rows[0], 'prescription creation must not create stock movements or decrement stock')
     const prescriptionCount = await client.query('SELECT count(*)::int AS count FROM public.prescriptions WHERE id = $1', [prescription.rows[0].prescription_id])
     assert.equal(prescriptionCount.rows[0].count, 1)
