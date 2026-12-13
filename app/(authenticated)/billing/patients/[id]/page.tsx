@@ -43,9 +43,12 @@ export default async function PatientBillingAccountPage({
     .from('service_charges')
     .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required, status')
     .eq('patient_id', id)
-    .in('status', ['pending', 'partial'])
+    .neq('status', 'void')
     .order('created_at', { ascending: false })
-  const uninvoicedCharges = (pendingCharges ?? []).filter(sc => !invoicedChargeIds.has(sc.id))
+  const uninvoicedCharges = (pendingCharges ?? []).filter(sc =>
+    !invoicedChargeIds.has(sc.id) && (sc.payment_reconciliation_required ||
+      Number(sc.patient_portion_xaf ?? sc.amount_xaf) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0))
+  )
 
   const { data: payments, error: paymentsError } = invoiceIds.length > 0
     ? await supabase
