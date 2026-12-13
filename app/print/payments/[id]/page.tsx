@@ -27,7 +27,7 @@ export default async function PrintPaymentReceiptPage({
   const { data: payment, error } = await supabase
     .from('payments')
     .select(`
-      id, total_amount_xaf, created_at,
+      id, total_amount_xaf, unapplied_amount_xaf, status, reversed_reason, reversed_at, created_at,
       clinics(name, city, quartier, phone),
       patients(full_name, patient_code),
       insurers(name),
@@ -67,6 +67,8 @@ export default async function PrintPaymentReceiptPage({
         <p style={{ fontSize: '14px', margin: '0 0 16px' }}>{lang === 'fr' ? 'Assureur' : 'Insurer'}: <strong>{insurer?.name ?? '—'}</strong></p>
       )}
 
+      {payment.status === 'reversed' && <p style={{ fontSize: '12px', fontWeight: 600, color: '#A33', margin: '0 0 10px' }}>{lang === 'fr' ? 'PAIEMENT ANNULÉ' : 'PAYMENT REVERSED'}{payment.reversed_reason ? ` — ${payment.reversed_reason}` : ''}</p>}
+
       {invoice?.invoice_number && (
         <p style={{ fontSize: '12px', color: '#5C6B65', margin: '0 0 10px' }}>{lang === 'fr' ? 'Facture' : 'Invoice'} {invoice.invoice_number}</p>
       )}
@@ -89,6 +91,11 @@ export default async function PrintPaymentReceiptPage({
       <p style={{ fontSize: '12px', color: '#5C6B65', margin: '6px 0 0', textAlign: 'right' }}>
         {(payment.payment_splits ?? []).map((s: any) => METHOD_LABELS[s.method]?.[lang] ?? s.method).join(', ')}
       </p>
+      {Number(payment.unapplied_amount_xaf ?? 0) > 0 && (
+        <p style={{ fontSize: '12px', color: '#8A5A00', margin: '8px 0 0', textAlign: 'right' }}>
+          {lang === 'fr' ? 'Crédit non affecté / à rapprocher' : 'Unapplied credit / pending reconciliation'}: {Number(payment.unapplied_amount_xaf).toLocaleString(locale)} FCFA
+        </p>
+      )}
 
       <p style={{ fontSize: '11px', color: '#5C6B65', marginTop: '40px', textAlign: 'center' }}>
         {lang === 'fr' ? 'Merci de votre confiance.' : 'Thank you for your trust.'}
