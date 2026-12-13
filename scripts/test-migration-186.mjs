@@ -13,7 +13,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
 const ids = {
   clinicA:id(1), clinicB:id(2), patientA:id(11), patientB:id(12),
   receptionist:id(21), receptionistUser:id(31), otherStaff:id(22), otherUser:id(32),
-  auditor:id(23), auditorUser:id(33), secondStaff:id(24), secondUser:id(34), insurer:id(41),
+  auditor:id(23), auditorUser:id(33), secondStaff:id(24), secondUser:id(34), adminStaff:id(25), adminUser:id(35), insurer:id(41),
   visitA:id(51), visitB:id(52),
   legacyCharge:id(101), directCharge:id(102), heldCharge:id(103), invoiceBackfillCharge:id(104),
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
@@ -56,8 +56,9 @@ async function main() {
       ($1,$2,$3,'billing_clerk','billing_clerk',true),
       ($4,$5,$6,'receptionist','receptionist',true),
       ($7,$2,$8,'auditor','auditor',true),
-      ($9,$2,$10,'billing_clerk','billing_clerk',true)`,
-      [ids.receptionist,ids.clinicA,ids.receptionistUser,ids.otherStaff,ids.clinicB,ids.otherUser,ids.auditor,ids.auditorUser,ids.secondStaff,ids.secondUser])
+      ($9,$2,$10,'billing_clerk','billing_clerk',true),
+      ($11,$2,$12,'admin','admin',true)`,
+      [ids.receptionist,ids.clinicA,ids.receptionistUser,ids.otherStaff,ids.clinicB,ids.otherUser,ids.auditor,ids.auditorUser,ids.secondStaff,ids.secondUser,ids.adminStaff,ids.adminUser])
     await client.query('INSERT INTO public.insurers(id,clinic_id,name) VALUES ($1,$2,$3)',[ids.insurer,ids.clinicA,'Synthetic Insurer'])
     await client.query('INSERT INTO public.visits(id,clinic_id,patient_id,status) VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
       [ids.visitA,ids.clinicA,ids.patientA,'billing',ids.visitB,ids.clinicB,ids.patientB,'billing'])
@@ -228,6 +229,41 @@ async function main() {
     const claimStatus=await client.query('SELECT status FROM public.insurance_claims WHERE id=$1',[ids.claim])
     assert.equal(claimStatus.rows[0].status,'paid')
     assert.ok(secondInsurer.rows[0].payment_id)
+
+    const secondInsurerPaymentId=secondInsurer.rows[0].payment_id
+    await actor(ids.adminUser)
+    await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[secondInsurerPaymentId,'Insurer remittance correction',id(926)])
+    const claimAfterReversal=await client.query('SELECT status FROM public.insurance_claims WHERE id=$1',[ids.claim])
+    assert.equal(claimAfterReversal.rows[0].status,'approved','reversing insurer money reopens the claim receivable')
+    const insurerAfterReversal=await client.query('SELECT insurer_paid_xaf,patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.legacyCharge])
+    assert.equal(insurerAfterReversal.rows[0].insurer_paid_xaf,'200.00')
+    assert.equal(insurerAfterReversal.rows[0].patient_paid_xaf,'700.00','insurer reversal does not change patient paid balance')
+    const insurerPaymentStatus=await client.query('SELECT status FROM public.payments WHERE id=$1',[secondInsurerPaymentId])
+    assert.equal(insurerPaymentStatus.rows[0].status,'reversed')
+    await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[secondInsurerPaymentId,'Insurer remittance correction',id(926)])
+
+    await actor(ids.receptionistUser)
+    const patientPayment=await collect(client,ids.patientA,[ids.uninvoicedCharge],50,id(927))
+    const patientPaymentId=patientPayment.rows[0].payment_id
+    await expectRejected(
+      ()=>client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[patientPaymentId,'Duplicate receipt correction',id(928)]),
+      /Only an active clinic administrator/
+    )
+    await actor(ids.adminUser)
+    await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[patientPaymentId,'Duplicate receipt correction',id(929)])
+    const reversedPatientCharge=await client.query('SELECT patient_paid_xaf,amount_paid_xaf,status::text FROM public.service_charges WHERE id=$1',[ids.uninvoicedCharge])
+    assert.equal(reversedPatientCharge.rows[0].patient_paid_xaf,'0.00')
+    assert.equal(reversedPatientCharge.rows[0].amount_paid_xaf,'0.00')
+    assert.equal(reversedPatientCharge.rows[0].status,'pending')
+    const reversedInvoice=await client.query('SELECT patient_paid_xaf,amount_paid_xaf,status::text FROM public.invoices WHERE id=$1',[createdInvoiceId])
+    assert.equal(reversedInvoice.rows[0].patient_paid_xaf,'0.00')
+    assert.equal(reversedInvoice.rows[0].amount_paid_xaf,'0.00')
+    assert.equal(reversedInvoice.rows[0].status,'unpaid')
+    await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[patientPaymentId,'Duplicate receipt correction',id(929)])
+    await expectRejected(
+      ()=>client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[patientPaymentId,'Different reason',id(929)]),
+      /different actor or reversal request/
+    )
 
     // An audit-trigger failure must roll back payment, splits, allocations and balances.
     await client.query('RESET ROLE')
