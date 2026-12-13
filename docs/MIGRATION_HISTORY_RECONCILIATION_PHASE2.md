@@ -54,6 +54,20 @@ The two RPCs were confirmed absent using exact PostgreSQL function-signature loo
 
 The migration source for both RPCs checks `auth.uid()` against an active staff row and validates clinic/visit ownership. Preserve and strengthen these checks when producing forward migrations.
 
+
+
+## 2A. Hardening required before restoring the missing offline RPCs
+
+The historical source files for migrations 177 and 179 should not be replayed verbatim:
+
+- The live `current_staff_role()` helper returns `coalesce(active_role, role)`, but the historical offline triage and prescription RPCs authorize against `staff.role` alone. This does not consistently enforce the staff member's selected active role in the multi-role staff model. The prescription function's admin override also checks the base role rather than the active role.
+- `offline_mutation_idempotency` has a unique key on `(clinic_id, operation_id)`, but no request/payload hash. The functions should reject reuse of the same operation ID with a different payload and serialize concurrent first submissions (for example with a transaction-scoped advisory lock) so a retry cannot create a duplicate or become a misleading permanent failure.
+- Hardened replacements should keep the authenticated-user binding, active-staff check, clinic/visit/consultation ownership checks, and no-stock-decrement behavior for prescription creation. Use a tightly pinned search path and schema-qualified objects.
+
+## 2B. Staff-facing handling for missing offline RPCs
+
+The current actions previously classified unknown RPC/schema-cache errors as transient, which could leave an operation retrying indefinitely. The branch now changes `triageOffline.ts` and `prescriptionOffline.ts` to recognize missing-function/schema-cache errors as blocked configuration failures in English and French. The message states that the record remains encrypted on the device and has not synchronized, and directs staff to the clinic administrator. The existing Sync Center displays blocked operations and their last error, while retaining the local outbox record. This does not install the missing database functions; it prevents the app from misrepresenting or endlessly retrying the failure.
+
 ## 3. GRIX laboratory catalogue and clinical range caveat
 
 Read-only aggregate checks show:
