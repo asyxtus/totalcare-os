@@ -5,7 +5,7 @@
   "branch": "audit/offline-sync-hardening",
   "ledger_table": "public.schema_migrations",
   "repository_migration_files": 173,
-  "live_ledger_rows": 110,
+  "live_ledger_rows": 111,
   "unrecorded_files": 64,
   "files": [
     {
@@ -392,7 +392,7 @@
       "git_blob_sha": "86eae243c74ed6ba51ff6959322ae8d000ce7acd",
       "status": "applied_live",
       "execution": "applied",
-      "evidence": "Applied to live TotalCareOS Supabase project on 2026-12-13 after explicit user approval. Supabase migration version 20261213162253. Post-apply verification confirmed SECURITY DEFINER with pinned search_path (pg_catalog, public, pg_temp), anon/PUBLIC EXECUTE denied, authenticated EXECUTE granted, and critical security checks returned no findings. The custom public.schema_migrations ledger remains at 110 rows and does not record migration 185; Supabase's migration history records it."
+      "evidence": "Applied to live TotalCareOS Supabase project on 2026-12-13 after explicit user approval. Supabase migration version 20261213162253. Recorded in both Supabase migration history and public.schema_migrations (111 custom-ledger rows). Post-apply verification confirmed SECURITY DEFINER with pinned search_path (pg_catalog, public, pg_temp), anon/PUBLIC EXECUTE denied, authenticated EXECUTE granted, and critical security checks returned no findings."
     }
   ]
 }
