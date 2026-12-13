@@ -66,7 +66,7 @@ CREATE TABLE public.payments(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),clinic_id uuid NOT NULL REFERENCES public.clinics(id),
  invoice_id uuid REFERENCES public.invoices(id),patient_id uuid NOT NULL REFERENCES public.patients(id),
  total_amount_xaf numeric(12,2) NOT NULL,received_by uuid REFERENCES public.staff(id),
- status text NOT NULL DEFAULT 'completed',cashier_shift_id uuid,reversed_by uuid,reversed_at timestamptz,reversal_reason text,created_at timestamptz NOT NULL DEFAULT now()
+ status text NOT NULL DEFAULT 'completed',cashier_shift_id uuid,reversed_by uuid,reversed_at timestamptz,reversed_reason text,created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.payment_splits(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),payment_id uuid NOT NULL REFERENCES public.payments(id),
