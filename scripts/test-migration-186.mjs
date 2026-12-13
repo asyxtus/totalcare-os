@@ -18,7 +18,7 @@ const ids = {
   legacyCharge:id(101), directCharge:id(102), heldCharge:id(103), invoiceBackfillCharge:id(104),
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
   invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204),
-  legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303),
+  legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303), reversedPayment:id(304),
   claim:id(401), labOrder:id(110), labItem:id(111),
 }
 async function actor(userId) {
@@ -91,13 +91,14 @@ async function main() {
     await client.query(`INSERT INTO public.payments(id,clinic_id,invoice_id,patient_id,total_amount_xaf,received_by,status)
       VALUES ($1,$2,$3,$4,100,$5,'completed'),
              ($6,$2,NULL,$4,50,$5,'completed'),
-             ($7,$2,$8,$4,75,$5,'completed')`,
+             ($7,$2,$8,$4,75,$5,'completed'),
+             ($9,$2,NULL,$4,50,$5,'reversed')`,
       [ids.legacyPayment,ids.clinicA,ids.invoiceLegacy,ids.patientA,ids.receptionist,
-       ids.directPayment,ids.invoiceBackfillPayment,ids.invoiceBackfill])
-    await client.query('INSERT INTO public.payment_splits(payment_id,method,amount_xaf) VALUES ($1,\'cash\',100),($2,\'cash\',50),($3,\'cash\',75)',
-      [ids.legacyPayment,ids.directPayment,ids.invoiceBackfillPayment])
-    await client.query('INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf) VALUES ($1,$2,100)',
-      [ids.legacyPayment,ids.legacyCharge])
+       ids.directPayment,ids.invoiceBackfillPayment,ids.invoiceBackfill,ids.reversedPayment])
+    await client.query('INSERT INTO public.payment_splits(payment_id,method,amount_xaf) VALUES ($1,\'cash\',100),($2,\'cash\',50),($3,\'cash\',75),($4,\'cash\',50)',
+      [ids.legacyPayment,ids.directPayment,ids.invoiceBackfillPayment,ids.reversedPayment])
+    await client.query('INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf) VALUES ($1,$2,100),($3,$2,50)',
+      [ids.legacyPayment,ids.legacyCharge,ids.reversedPayment])
     await client.query(`INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
       VALUES
         ($1,$2,'billing.direct_charge_collection','service_charge',$3,
