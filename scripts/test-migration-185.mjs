@@ -64,6 +64,33 @@ async function main() {
     const migration = readFileSync(join(root, 'migrations/185_harden_encounter_status_transition.sql'), 'utf8')
     await client.query(fixture)
     await client.query(migration)
+    await client.query(`
+      CREATE FUNCTION public.reconcile_encounter_after_lab_item_change()
+      RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+      AS $
+      BEGIN
+        PERFORM public.advance_encounter_status(NEW.lab_order_id::uuid);
+        RETURN NEW;
+      END;
+      $;
+    `)
+    await client.query(`
+      CREATE OR REPLACE FUNCTION public.reconcile_encounter_after_lab_item_change()
+      RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+      AS $
+      DECLARE v_visit_id uuid;
+      BEGIN
+        SELECT visit_id INTO v_visit_id FROM public.lab_orders WHERE id = NEW.lab_order_id;
+        IF v_visit_id IS NOT NULL THEN PERFORM public.advance_encounter_status(v_visit_id); END IF;
+        RETURN NEW;
+      END;
+      $;
+      CREATE TRIGGER trg_reconcile_encounter_after_lab_item_change
+      AFTER UPDATE OF status, billing_status ON public.lab_order_items
+      FOR EACH ROW
+      WHEN (OLD.status IS DISTINCT FROM NEW.status OR OLD.billing_status IS DISTINCT FROM NEW.billing_status)
+      EXECUTE FUNCTION public.reconcile_encounter_after_lab_item_change();
+    `)
 
     await client.query(
       'INSERT INTO public.clinics (id,is_active) VALUES ($1,true),($2,true)',
@@ -121,6 +148,7 @@ async function main() {
     await client.query('UPDATE public.clinics SET is_active=true WHERE id=$1',[ids.clinicA])
 
     await setActor(ids.nurseUser)
+    await client.query('UPDATE public.lab_order_items SET status=\'completed\' WHERE id=$1',[ids.labItem])
     const labResult = await advance(ids.visitLab)
     assert.equal(labResult.rows[0].journey.status,'billing','completed authorized lab with outstanding charge moves to billing')
     const labAudit = await client.query(
