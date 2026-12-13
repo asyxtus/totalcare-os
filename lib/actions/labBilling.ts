@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { revalidatePath } from 'next/cache'
+import { randomUUID } from 'node:crypto'
 
 export async function deferLabOrderItem(itemId: string, reason?: string) {
   const staff = await getCurrentStaff()
@@ -35,22 +36,46 @@ export async function prepareSelectedLabPayment(itemIds: string[]) {
   return { success: true, invoiceId: data as string }
 }
 
-export async function collectLabPayment(invoiceId: string, itemIds: string[], amount: number, method: string, reference?: string) {
-  const staff = await getCurrentStaff()
+export async function collectLabPayment(
+  invoiceId: string,
+  itemIds: string[],
+  amount: number,
+  method: string,
+  reference?: string,
+  operationId?: string,
+) {
+  await getCurrentStaff()
   const supabase = await createClient()
   const ids = [...new Set((itemIds || []).filter(Boolean))]
   if (!invoiceId || !ids.length) return { error: 'Les examens sélectionnés sont requis.' }
   if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
-  if (!method) return { error: 'Mode de paiement requis.' }
-  const { data, error } = await supabase.rpc('collect_selected_lab_payment', {
-    p_invoice_id: invoiceId,
-    p_lab_order_item_ids: ids,
+
+  const normalizedMethod = method === 'mobile_money' ? 'momo' : method
+  if (!['cash', 'momo', 'orange_money'].includes(normalizedMethod)) {
+    return { error: 'Mode de paiement non pris en charge.' }
+  }
+
+  const [{ data: invoice, error: invoiceError }, { data: items, error: itemsError }] = await Promise.all([
+    supabase.from('invoices').select('patient_id, invoice_items(service_charge_id)').eq('id', invoiceId).maybeSingle(),
+    supabase.from('lab_order_items').select('id, service_charge_id').in('id', ids),
+  ])
+  if (invoiceError || !invoice) return { error: invoiceError?.message || 'Facture introuvable.' }
+  if (itemsError || !items || items.length !== ids.length) return { error: itemsError?.message || 'Un examen sélectionné est introuvable.' }
+
+  const invoiceChargeIds = new Set((invoice.invoice_items ?? []).map((row: { service_charge_id: string }) => row.service_charge_id))
+  const chargeIds = items.map((row: { service_charge_id: string | null }) => row.service_charge_id).filter((id): id is string => Boolean(id))
+  if (chargeIds.length !== ids.length || chargeIds.some(id => !invoiceChargeIds.has(id))) {
+    return { error: 'Les examens sélectionnés ne correspondent pas à cette facture.' }
+  }
+
+  const { data, error } = await supabase.rpc('collect_patient_payment', {
+    p_patient_id: invoice.patient_id,
+    p_service_charge_ids: chargeIds,
     p_total_amount_xaf: amount,
-    p_received_by: staff.staffId,
-    p_method: method,
-    p_reference: reference?.trim() || null,
+    p_splits: [{ method: normalizedMethod, amount, provider_transaction_ref: reference?.trim() || null }],
+    p_operation_id: operationId || randomUUID(),
   })
   if (error) return { error: error.message || "Impossible d'encaisser le paiement." }
   revalidatePath('/billing'); revalidatePath('/reception'); revalidatePath('/laboratory'); revalidatePath('/dashboard')
-  return { success: true, paymentId: data as string | null }
+  return { success: true, paymentId: data as string }
 }
