@@ -1027,7 +1027,7 @@ BEGIN
   END IF;
 
   UPDATE public.payments
-  SET status='reversed',reversed_by=v_staff_id,reversed_at=pg_catalog.now(),reversed_reason=trim(p_reason)
+  SET status='reversed',reversed_by=v_staff_id,reversed_at=pg_catalog.now(),reversed_reason=trim(p_reason),unapplied_amount_xaf=0
   WHERE id=p_payment_id;
 
   IF v_payment.payer_type='insurer' THEN
