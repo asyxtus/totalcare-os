@@ -82,6 +82,7 @@ CREATE TABLE public.audit_log (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 GRANT SELECT ON public.audit_log TO authenticated;
+GRANT UPDATE ON public.lab_order_items TO authenticated;
 
 CREATE FUNCTION public.get_encounter_journey(p_visit_id uuid)
 RETURNS jsonb
