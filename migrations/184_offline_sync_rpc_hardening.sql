@@ -520,3 +520,7 @@ REVOKE ALL ON FUNCTION public.create_prescription_idempotent(
 GRANT EXECUTE ON FUNCTION public.create_prescription_idempotent(
   uuid, uuid, uuid, uuid, uuid, jsonb
 ) TO authenticated;
+
+-- Refresh PostgREST's RPC schema cache so the offline actions can discover
+-- these newly installed functions without waiting for the cache interval.
+NOTIFY pgrst, 'reload schema';
