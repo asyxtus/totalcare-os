@@ -111,6 +111,23 @@ async function main() {
 
     const migration=readFileSync(join(root,'migrations/186_atomic_patient_and_insurer_payment_engine.sql'),'utf8')
     await client.query(migration)
+    const createdInvoice=await client.query(
+      'SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid) AS invoice_id',
+      [[ids.uninvoicedCharge,ids.concurrentCharge],ids.receptionist]
+    )
+    const createdInvoiceId=createdInvoice.rows[0].invoice_id
+    const createdInvoiceCheck=await client.query(
+      'SELECT invoice_number,total_amount_xaf,patient_total_xaf,insurer_total_xaf FROM public.invoices WHERE id=$1',
+      [createdInvoiceId]
+    )
+    assert.ok(createdInvoiceCheck.rows[0].invoice_number,'invoice number trigger should populate a number')
+    assert.equal(createdInvoiceCheck.rows[0].total_amount_xaf,'300.00')
+    assert.equal(createdInvoiceCheck.rows[0].patient_total_xaf,'300.00')
+    assert.equal(createdInvoiceCheck.rows[0].insurer_total_xaf,'0.00')
+    await expectRejected(
+      ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.chargeB,ids.crossClinicCharge],ids.receptionist]),
+      /All charges must belong to one patient, clinic and encounter/
+    )
     await client.query('INSERT INTO public.lab_orders(id,visit_id) VALUES ($1,$2)',[ids.labOrder,ids.visitA])
     await client.query('INSERT INTO public.lab_order_items(id,lab_order_id,service_charge_id,clinic_id) VALUES ($1,$2,$3,$4)',[ids.labItem,ids.labOrder,ids.chargeB,ids.clinicA])
 
