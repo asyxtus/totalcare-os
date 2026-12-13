@@ -4,9 +4,9 @@
   "repository": "asyxtus/totalcare-os",
   "branch": "audit/offline-sync-hardening",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 173,
+  "repository_migration_files": 174,
   "live_ledger_rows": 111,
-  "unrecorded_files": 64,
+  "unrecorded_files": 65,
   "files": [
     {
       "filename": "117_patient_insurance_update.sql",
@@ -393,6 +393,12 @@
       "status": "applied_live",
       "execution": "applied",
       "evidence": "Applied to live TotalCareOS Supabase project on 2026-12-13 after explicit user approval. Supabase migration version 20261213162253. Recorded in both Supabase migration history and public.schema_migrations (111 custom-ledger rows). Post-apply verification confirmed SECURITY DEFINER with pinned search_path (pg_catalog, public, pg_temp), anon/PUBLIC EXECUTE denied, authenticated EXECUTE granted, and critical security checks returned no findings."
+    },
+    {
+      "filename": "186_atomic_patient_and_insurer_payment_engine.sql",
+      "git_blob_sha": "2ed74d09eab90c6cdb2c8addaf67a28e7a72aa5a",
+      "status": "prepared_not_applied",
+      "evidence": "Prepared on branch audit/offline-sync-hardening. Not applied to the live database. Migration introduces independent patient/insurer receivables, historical allocation reconstruction with reconciliation holds for untraceable legacy receipts, one-payment multi-charge patient collection, one-payment insurer claim remittance, actor binding to auth.uid(), and operation UUID idempotency. Requires PostgreSQL 17 integration tests and explicit production approval before application."
     }
   ]
 }
