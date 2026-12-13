@@ -9,6 +9,8 @@ const METHOD_LABELS: Record<string, { fr: string; en: string }> = {
   orange_money: { fr: 'Orange Money', en: 'Orange Money' },
   card: { fr: 'Carte bancaire', en: 'Bank card' },
   transfer: { fr: 'Virement', en: 'Transfer' },
+  deposit: { fr: 'Dépôt', en: 'Deposit' },
+  insurance: { fr: 'Assurance', en: 'Insurance' },
 }
 
 export default async function PrintPaymentReceiptPage({
@@ -28,8 +30,10 @@ export default async function PrintPaymentReceiptPage({
       id, total_amount_xaf, created_at,
       clinics(name, city, quartier, phone),
       patients(full_name, patient_code),
+      insurers(name),
       staff(full_name),
       payment_splits(method, amount_xaf),
+      payment_allocations(amount_xaf, payer_type, service_charges(description)),
       invoices(invoice_number, invoice_items(amount_xaf, service_charges(description)))
     `)
     .eq('id', id)
@@ -40,7 +44,9 @@ export default async function PrintPaymentReceiptPage({
   const clinic = payment.clinics as any
   const patient = payment.patients as any
   const cashier = payment.staff as any
+  const insurer = payment.insurers as any
   const invoice = payment.invoices as any
+  const allocations = (payment.payment_allocations ?? []) as any[]
 
   return (
     <div>
@@ -55,15 +61,22 @@ export default async function PrintPaymentReceiptPage({
       <p style={{ fontSize: '12px', color: '#5C6B65', margin: '0 0 4px' }}>
         {new Date(payment.created_at).toLocaleString(locale)} · {lang === 'fr' ? 'Encaissé par' : 'Collected by'}: {cashier?.full_name}
       </p>
-      <p style={{ fontSize: '14px', margin: '0 0 16px' }}>
-        <strong>{patient?.full_name}</strong> — {patient?.patient_code}
-      </p>
+      {patient?.full_name ? (
+        <p style={{ fontSize: '14px', margin: '0 0 16px' }}><strong>{patient.full_name}</strong> — {patient.patient_code}</p>
+      ) : (
+        <p style={{ fontSize: '14px', margin: '0 0 16px' }}>{lang === 'fr' ? 'Assureur' : 'Insurer'}: <strong>{insurer?.name ?? '—'}</strong></p>
+      )}
 
       {invoice?.invoice_number && (
         <p style={{ fontSize: '12px', color: '#5C6B65', margin: '0 0 10px' }}>{lang === 'fr' ? 'Facture' : 'Invoice'} {invoice.invoice_number}</p>
       )}
 
-      {(invoice?.invoice_items ?? []).map((item: any, i: number) => (
+      {allocations.length > 0 ? allocations.map((allocation: any, i: number) => (
+        <p key={i} style={{ fontSize: '13px', margin: '2px 0' }}>
+          {allocation.service_charges?.description ?? (lang === 'fr' ? 'Prestation' : 'Service')} — {Number(allocation.amount_xaf).toLocaleString(locale)} FCFA
+          <span style={{ color: '#5C6B65', fontSize: '11px' }}> ({allocation.payer_type === 'insurer' ? (lang === 'fr' ? 'assureur' : 'insurer') : 'patient'})</span>
+        </p>
+      )) : (invoice?.invoice_items ?? []).map((item: any, i: number) => (
         <p key={i} style={{ fontSize: '13px', margin: '2px 0' }}>
           {item.service_charges?.description} — {Number(item.amount_xaf).toLocaleString(locale)} FCFA
         </p>
