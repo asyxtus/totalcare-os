@@ -67,24 +67,14 @@ async function main() {
     await client.query(`
       CREATE FUNCTION public.reconcile_encounter_after_lab_item_change()
       RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
-      AS $
-      BEGIN
-        PERFORM public.advance_encounter_status(NEW.lab_order_id::uuid);
-        RETURN NEW;
-      END;
-      $;
-    `)
-    await client.query(`
-      CREATE OR REPLACE FUNCTION public.reconcile_encounter_after_lab_item_change()
-      RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
-      AS $
+      AS $fn$
       DECLARE v_visit_id uuid;
       BEGIN
         SELECT visit_id INTO v_visit_id FROM public.lab_orders WHERE id = NEW.lab_order_id;
         IF v_visit_id IS NOT NULL THEN PERFORM public.advance_encounter_status(v_visit_id); END IF;
         RETURN NEW;
       END;
-      $;
+      $fn$;
       CREATE TRIGGER trg_reconcile_encounter_after_lab_item_change
       AFTER UPDATE OF status, billing_status ON public.lab_order_items
       FOR EACH ROW
