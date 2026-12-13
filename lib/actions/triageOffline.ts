@@ -68,14 +68,6 @@ export async function saveTriageIdempotent(
   payload: OfflineTriagePayload,
 ): Promise<OfflineTriageResult> {
   const staff = await getCurrentStaff()
-  if (!['nurse', 'admin'].includes(staff.role)) {
-    return {
-      blocked: true,
-      error: staff.preferredLanguage === 'fr'
-        ? "Action réservée au personnel infirmier ou à un administrateur. Votre rôle actif actuel ne permet pas d'enregistrer le triage. Changez de rôle si vous y êtes autorisé, ou contactez l'administrateur de la clinique."
-        : 'Restricted action: only a Nurse or Administrator can submit triage. Your current active role does not have this permission. Switch roles if authorized, or contact your clinic administrator.',
-    }
-  }
   const supabase = await createClient()
   const operation = text(operationId)
 
