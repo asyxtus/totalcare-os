@@ -389,10 +389,10 @@
     },
     {
       "filename": "185_harden_encounter_status_transition.sql",
-      "git_blob_sha": "3bd86604ec506f370d5d34c851eeb3129dc1ce8c",
+      "git_blob_sha": "86eae243c74ed6ba51ff6959322ae8d000ce7acd",
       "status": "prepared_not_applied",
       "execution": "not_approved",
-      "evidence": "Prepared on audit/offline-sync-hardening. Replaces advance_encounter_status(uuid) with auth.uid()-bound active-staff/active-clinic authorization, same-clinic visit locking, role allowlist, pinned search_path, and transition audit logging. PostgreSQL 17 disposable integration tests are added; not applied to production."
+      "evidence": "Prepared on audit/offline-sync-hardening. Replaces advance_encounter_status(uuid) with auth.uid()-bound active-staff membership resolved against the target visit's clinic (supports one auth user with memberships in multiple clinics), active-clinic authorization, same-clinic visit locking, operational-role allowlist, pinned search_path, and transition audit logging. PostgreSQL 17 disposable integration tests include multi-clinic membership and trigger-path coverage; not applied to production."
     }
   ]
 }
