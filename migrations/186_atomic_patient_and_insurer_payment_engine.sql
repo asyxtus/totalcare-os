@@ -827,6 +827,16 @@ BEGIN
     RAISE EXCEPTION 'Payment payer type is not reconcilable';
   END IF;
 
+  -- Match insurer remittance lock order (claim, then charges) to avoid
+  -- deadlocks with a concurrent remittance against the same claim.
+  IF v_payment.payer_type='insurer' THEN
+    PERFORM 1 FROM public.insurance_claims ic
+    JOIN public.insurance_claim_items ici ON ici.claim_id=ic.id
+    JOIN public.payment_allocations pa ON pa.service_charge_id=ici.service_charge_id
+    WHERE pa.payment_id=p_payment_id
+    ORDER BY ic.id FOR UPDATE OF ic;
+  END IF;
+
   PERFORM 1 FROM public.service_charges sc
   JOIN public.payment_allocations pa ON pa.service_charge_id=sc.id
   WHERE pa.payment_id=p_payment_id
