@@ -78,12 +78,12 @@ export default function ReceptionLabPaymentQueue({ rows, lang }: { rows: LabVisi
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--color-text-secondary)', marginTop: 2 }}>{row.patientCode}</div>
           </div>
           {row.items.map(item => {
-            const canSelect = ['pending_payment', 'deferred'].includes(item.billing_status)
+            const canSelect = ['pending_payment', 'deferred'].includes(item.billing_status) && !item.payment_reconciliation_required && Number(item.price_xaf) > 0
             return <label key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 12px', borderBottom: '1px solid var(--color-border-subtle)', opacity: canSelect ? 1 : .55, cursor: canSelect ? 'pointer' : 'default' }}>
               <input type="checkbox" disabled={!canSelect} checked={!!selected[item.id]} onChange={e => { operationIdRef.current = null; setSelected(s => ({ ...s, [item.id]: e.target.checked })) }} />
               <span style={{ flex: 1, fontSize: 12 }}>{item.name}</span>
               <span style={{ fontSize: 11, fontWeight: 600 }}>{money(Number(item.price_xaf))}</span>
-              <span style={{ fontSize: 10, color: item.billing_status === 'deferred' ? 'var(--color-text-secondary)' : 'var(--color-warning-text)' }}>{item.billing_status === 'deferred' ? (lang === 'fr' ? 'Différé' : 'Deferred') : (lang === 'fr' ? 'À payer' : 'Awaiting payment')}</span>
+              <span style={{ fontSize: 10, color: item.billing_status === 'deferred' ? 'var(--color-text-secondary)' : 'var(--color-warning-text)' }}>{item.payment_reconciliation_required ? (lang === 'fr' ? 'Rapprochement requis' : 'Reconciliation required') : item.billing_status === 'deferred' ? (lang === 'fr' ? 'Différé' : 'Deferred') : (lang === 'fr' ? 'À payer' : 'Awaiting payment')}</span>
             </label>
           })}
         </div>
