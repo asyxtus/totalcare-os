@@ -197,18 +197,18 @@ WHERE EXISTS (
 
 -- Seed the separated balances from the traceable allocation ledger.
 UPDATE public.service_charges sc
-SET patient_paid_xaf = COALESCE((
+SET patient_paid_xaf = least(COALESCE((
       SELECT sum(pa.amount_xaf)
       FROM public.payment_allocations pa
       JOIN public.payments p ON p.id=pa.payment_id
       WHERE pa.service_charge_id = sc.id AND pa.payer_type = 'patient' AND p.status='completed'
-    ), 0),
-    insurer_paid_xaf = COALESCE((
+    ), 0),coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))),
+    insurer_paid_xaf = least(COALESCE((
       SELECT sum(pa.amount_xaf)
       FROM public.payment_allocations pa
       JOIN public.payments p ON p.id=pa.payment_id
       WHERE pa.service_charge_id = sc.id AND pa.payer_type = 'insurer' AND p.status='completed'
-    ), 0);
+    ), 0),coalesce(sc.insurer_portion_xaf,0));
 
 -- Reconstruct historical direct-charge receipts where both the payment row
 -- and the audit event identify the exact charge set. Allocate in the original
@@ -252,8 +252,8 @@ BEGIN
       ORDER BY ord
     LOOP
       EXIT WHEN v_remaining <= 0;
-      SELECT greatest(coalesce(sc.patient_portion_xaf, sc.amount_xaf) - sc.patient_paid_xaf, 0),
-             coalesce(sc.patient_portion_xaf, sc.amount_xaf)
+      SELECT greatest(coalesce(sc.patient_portion_xaf, greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0)) - sc.patient_paid_xaf, 0),
+             coalesce(sc.patient_portion_xaf, greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))
         INTO v_due, v_patient_portion
       FROM public.service_charges sc
       WHERE sc.id = v_charge_id
@@ -297,7 +297,7 @@ BEGIN
   LOOP
     v_remaining := v_payment.total_amount_xaf;
     FOR v_charge IN
-      SELECT sc.id, greatest(coalesce(sc.patient_portion_xaf, sc.amount_xaf) - sc.patient_paid_xaf, 0) AS due
+      SELECT sc.id, greatest(coalesce(sc.patient_portion_xaf, greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0)) - sc.patient_paid_xaf, 0) AS due
       FROM public.invoice_items ii
       JOIN public.service_charges sc ON sc.id = ii.service_charge_id
       WHERE ii.invoice_id = v_payment.invoice_id
@@ -337,17 +337,84 @@ WHERE EXISTS (
     AND ids.charge_id = sc.id::text
 );
 
--- Any residual legacy paid amount that cannot be explained by allocations is
--- also held for review. We intentionally do not fabricate a receipt.
-UPDATE public.service_charges
+-- Any residual legacy paid amount that cannot be explained by a completed
+-- payment allocation is held for review. Overpayments that are fully traceable
+-- are not discarded: they are trimmed to the payer's liability and retained as
+-- unapplied patient/insurer credit on the originating payment.
+UPDATE public.service_charges sc
 SET payment_reconciliation_required = true
-WHERE amount_paid_xaf > patient_paid_xaf + insurer_paid_xaf + 0.005;
+WHERE abs(sc.amount_paid_xaf - COALESCE((
+  SELECT sum(pa.amount_xaf)
+  FROM public.payment_allocations pa
+  JOIN public.payments p ON p.id=pa.payment_id
+  WHERE pa.service_charge_id=sc.id AND p.status='completed'
+),0)) > 0.005;
+
+CREATE TEMP TABLE migration_186_allocation_adjustments ON COMMIT DROP AS
+WITH ranked AS (
+  SELECT pa.id,pa.payment_id,pa.service_charge_id,pa.amount_xaf AS original_amount,
+    CASE WHEN pa.payer_type='patient'
+      THEN coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))
+      ELSE coalesce(sc.insurer_portion_xaf,0) END AS payer_limit,
+    coalesce(sum(pa.amount_xaf) OVER (
+      PARTITION BY pa.service_charge_id,pa.payer_type
+      ORDER BY p.created_at,p.id,pa.id
+      ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+    ),0) AS prior_amount
+  FROM public.payment_allocations pa
+  JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
+  JOIN public.service_charges sc ON sc.id=pa.service_charge_id
+  WHERE sc.payment_reconciliation_required=false
+), adjusted AS (
+  SELECT id,payment_id,service_charge_id,original_amount,
+    greatest(least(original_amount,payer_limit-prior_amount),0) AS recognized_amount
+  FROM ranked
+)
+SELECT id,payment_id,service_charge_id,original_amount,recognized_amount,
+       original_amount-recognized_amount AS unapplied_credit
+FROM adjusted
+WHERE original_amount>recognized_amount+0.005;
+
+UPDATE public.payment_allocations pa
+SET amount_xaf=a.recognized_amount
+FROM migration_186_allocation_adjustments a
+WHERE pa.id=a.id AND a.recognized_amount>0;
+
+DELETE FROM public.payment_allocations pa
+USING migration_186_allocation_adjustments a
+WHERE pa.id=a.id AND a.recognized_amount<=0;
+
+INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
+SELECT p.clinic_id,p.received_by,'billing.legacy_payment_overpayment_reclassified','payment',p.id,
+  jsonb_build_object('service_charge_id',a.service_charge_id,
+    'original_allocation_xaf',a.original_amount,
+    'recognized_allocation_xaf',a.recognized_amount,
+    'unapplied_credit_xaf',a.unapplied_credit)
+FROM migration_186_allocation_adjustments a
+JOIN public.payments p ON p.id=a.payment_id
+WHERE a.unapplied_credit>0;
+
+-- Recompute payer balances from the trimmed, completed allocation ledger.
+-- Held charges remain at zero recognized paid balance until a human reconciles
+-- their untraceable historical amount.
+UPDATE public.service_charges sc
+SET patient_paid_xaf=CASE WHEN sc.payment_reconciliation_required THEN 0 ELSE coalesce((
+      SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa
+      JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
+      WHERE pa.service_charge_id=sc.id AND pa.payer_type='patient'
+    ),0) END,
+    insurer_paid_xaf=CASE WHEN sc.payment_reconciliation_required THEN 0 ELSE coalesce((
+      SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa
+      JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
+      WHERE pa.service_charge_id=sc.id AND pa.payer_type='insurer'
+    ),0) END;
 
 -- Keep the legacy patient-paid field aligned only where its history is clear.
 UPDATE public.service_charges
 SET amount_paid_xaf = patient_paid_xaf,
     status = CASE
-      WHEN patient_paid_xaf >= coalesce(patient_portion_xaf, amount_xaf) THEN 'paid'::public.service_charge_status
+      WHEN patient_paid_xaf >= coalesce(patient_portion_xaf,greatest(amount_xaf-coalesce(insurer_portion_xaf,0),0))
+        THEN 'paid'::public.service_charge_status
       WHEN patient_paid_xaf > 0 THEN 'partial'::public.service_charge_status
       ELSE 'pending'::public.service_charge_status
     END
@@ -364,7 +431,7 @@ SET patient_total_xaf = COALESCE(x.patient_total, 0),
     )
 FROM (
   SELECT ii.invoice_id,
-         sum(coalesce(sc.patient_portion_xaf, sc.amount_xaf)) AS patient_total,
+         sum(coalesce(sc.patient_portion_xaf, greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))) AS patient_total,
          sum(coalesce(sc.insurer_portion_xaf, 0)) AS insurer_total,
          sum(sc.patient_paid_xaf) AS patient_paid,
          sum(sc.insurer_paid_xaf) AS insurer_paid
@@ -377,7 +444,7 @@ WHERE x.invoice_id = i.id;
 UPDATE public.payments p
 SET unapplied_amount_xaf = greatest(
   p.total_amount_xaf - COALESCE((
-    SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa WHERE pa.payment_id = p.id
+    SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa JOIN public.service_charges sc ON sc.id=pa.service_charge_id WHERE pa.payment_id = p.id AND sc.payment_reconciliation_required=false
   ), 0), 0
 )
 WHERE p.status = 'completed';
