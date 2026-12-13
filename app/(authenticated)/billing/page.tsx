@@ -215,7 +215,7 @@ export default async function BillingPage() {
   // as a call-to-action rather than buried in claim history.
   const { data: outstandingByInsurer } = await supabase
     .from('service_charges')
-    .select('insurer_id, insurer_portion_xaf, insurer_paid_xaf, insurers(name)')
+    .select('insurer_id, insurer_portion_xaf, insurer_paid_xaf, payment_reconciliation_required, insurers(name)')
     .eq('clinic_id', staff.clinicId)
     .in('status', ['pending', 'partial', 'paid'])
     .not('insurer_id', 'is', null)
@@ -224,6 +224,7 @@ export default async function BillingPage() {
   // Group by insurer: sum unclaimed portions
   const outstandingMap = new Map<string, { name: string; total: number }>()
   for (const sc of outstandingByInsurer ?? []) {
+    if ((sc as any).payment_reconciliation_required) continue
     const key = (sc as any).insurer_id
     const existing = outstandingMap.get(key) ?? { name: (sc as any).insurers?.name ?? '—', total: 0 }
     existing.total += Math.max(0, Number((sc as any).insurer_portion_xaf ?? 0) - Number((sc as any).insurer_paid_xaf ?? 0))
