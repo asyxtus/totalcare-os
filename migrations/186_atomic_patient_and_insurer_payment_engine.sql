@@ -652,12 +652,6 @@ BEGIN
     AND s.is_active AND c.is_active
   ORDER BY s.id LIMIT 1 FOR SHARE OF s,c;
   IF v_staff_id IS NULL THEN RAISE EXCEPTION 'No active staff membership in this clinic' USING ERRCODE='42501'; END IF;
-  IF v_role IS NULL OR v_role NOT IN ('admin','billing_clerk') THEN
-    RAISE EXCEPTION 'Your active role is not authorized to record insurer remittances' USING ERRCODE='42501';
-  END IF;
-  IF v_claim.status NOT IN ('approved','partially_approved') THEN
-    RAISE EXCEPTION 'Only approved insurance claims can receive remittances';
-  END IF;
 
   v_payload:=jsonb_build_object('operation_type','insurer_claim_collection',
     'claim_id',p_claim_id,'amount',round(p_amount_received_xaf,2));
@@ -673,6 +667,13 @@ BEGIN
       RAISE EXCEPTION 'Operation ID was already used with a different actor or remittance';
     END IF;
     RETURN v_existing.payment_id;
+  END IF;
+
+  IF v_claim.status NOT IN ('approved','partially_approved') THEN
+    RAISE EXCEPTION 'Only approved insurance claims can receive remittances';
+  END IF;
+  IF v_role IS NULL OR v_role NOT IN ('admin','billing_clerk') THEN
+    RAISE EXCEPTION 'Your active role is not authorized to record insurer remittances' USING ERRCODE='42501';
   END IF;
 
   PERFORM 1 FROM public.service_charges sc
@@ -797,9 +798,6 @@ BEGIN
     AND s.is_active AND c.is_active
   ORDER BY s.id LIMIT 1 FOR SHARE OF s,c;
   IF v_staff_id IS NULL THEN RAISE EXCEPTION 'No active staff membership in this clinic' USING ERRCODE='42501'; END IF;
-  IF v_role IS NULL OR v_role<>'admin' THEN
-    RAISE EXCEPTION 'Only an active clinic administrator may reverse a payment' USING ERRCODE='42501';
-  END IF;
 
   v_payload:=jsonb_build_object('operation_type','payment_reversal',
     'payment_id',p_payment_id,'reason',trim(p_reason));
@@ -816,6 +814,10 @@ BEGIN
       RAISE EXCEPTION 'Operation ID was already used with a different actor or reversal request';
     END IF;
     RETURN;
+  END IF;
+
+  IF v_role IS NULL OR v_role<>'admin' THEN
+    RAISE EXCEPTION 'Only an active clinic administrator may reverse a payment' USING ERRCODE='42501';
   END IF;
 
   IF v_payment.status<>'completed' THEN
