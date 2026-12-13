@@ -49,6 +49,7 @@ jobs:
         run: |
           node --check scripts/migrate.mjs
           node --check scripts/check-migration-184.mjs
+          node --check scripts/test-migration-184.mjs
           node scripts/migrate.mjs --check-manifest
           node scripts/check-migration-184.mjs
       - name: PostgreSQL 17 migration 184 integration tests
