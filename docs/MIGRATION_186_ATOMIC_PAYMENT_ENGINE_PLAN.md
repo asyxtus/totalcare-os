@@ -69,8 +69,9 @@ Migration 186:
 2. Reconstructs allocation rows for historical direct payments only where the payment record and audit event both identify the payment and ordered charge IDs.
 3. Reconstructs the three invoice-linked payments with missing allocation rows from their invoice-item charge set.
 4. Preserves unallocated residual money on the payment/invoice as `unapplied_amount_xaf`; it does not invent allocations beyond the patient liability.
-5. Places legacy charges on `payment_reconciliation_required` hold when the audit trail has no payment ID or when the old paid field cannot be reconciled to traceable receipts. Held charges are excluded from cashier collection and displayed with a clear block reason in the patient account. They must be manually reconciled before collection resumes.
-6. Preserves historical gross invoice totals; patient/insurer components are stored separately. No bulk rewrite of invoice face values occurs.
+5. Stops the migration before writes if any historical payment mixes insurance and patient splits, or an insurance-only payment cannot be tied to exactly one insurer. The live read-only audit found zero mixed or insurance-only legacy payments, so this guard passes the current dataset.
+6. Places legacy charges on `payment_reconciliation_required` hold when the audit trail has no payment ID or when the old paid field cannot be reconciled to traceable receipts. Held charges are excluded from cashier collection and displayed with a clear block reason in the patient account. They must be manually reconciled before collection resumes.
+7. Preserves historical gross invoice totals; patient/insurer components are stored separately. No bulk rewrite of invoice face values occurs.
 
 This is intentionally conservative: the system must not charge a patient twice, and it must not fabricate a receipt to make old totals appear to reconcile.
 
@@ -101,7 +102,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 ## 6. PostgreSQL 17 test coverage
 
 `tests/migrations/186_fixture.sql` and `scripts/test-migration-186.mjs` use synthetic data only. The suite covers:
-- legacy invoice/direct-payment allocation backfill and untraceable legacy holds;
+- legacy invoice/direct-payment allocation backfill, exclusion of reversed historical payments, and untraceable legacy holds;
 - anon denied / authenticated allowed ACLs;
 - actor identity, same-clinic membership, role restrictions, cross-clinic rejection;
 - invalid split totals, overpayment, duplicate IDs, held charges;
