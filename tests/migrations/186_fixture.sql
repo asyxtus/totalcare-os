@@ -106,7 +106,7 @@ CREATE TABLE public.audit_log(
 );
 
 CREATE FUNCTION public.advance_encounter_status(p_visit_id uuid)
-RETURNS jsonb LANGUAGE plpgsql AS $
+RETURNS jsonb LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO public.encounter_reconcile_calls(visit_id) VALUES(p_visit_id);
   RETURN (SELECT jsonb_build_object('visit_id',id,'status',status) FROM public.visits WHERE id=p_visit_id);
