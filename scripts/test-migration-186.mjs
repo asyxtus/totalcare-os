@@ -142,7 +142,7 @@ async function main() {
     )
     assert.equal(staleInvoiceRetry.rows[0].invoice_id,staleInvoice.rows[0].invoice_id,'single-charge invoice preparation is idempotent')
     await expectRejected(
-      ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.chargeB,ids.crossClinicCharge],ids.receptionist]),
+      ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.directCharge,ids.crossClinicCharge],ids.receptionist]),
       /All charges must belong to one patient, clinic and encounter/
     )
     await client.query('INSERT INTO public.lab_orders(id,visit_id) VALUES ($1,$2)',[ids.labOrder,ids.visitA])
