@@ -342,7 +342,7 @@
       "filename": "177_offline_triage_idempotency.sql",
       "git_blob_sha": "e0279e0f1b1d586ee1b6ed46b17e757571d223ed",
       "status": "effect_missing",
-      "evidence": "save_triage_idempotent is absent; lib/actions/triageOffline.ts calls it and OfflineSyncManager queues triage-capture operations."
+      "evidence": "save_triage_idempotent is absent although lib/actions/triageOffline.ts and OfflineSyncManager call it. Historical SQL checks s.role rather than coalesce(s.active_role,s.role), while current_staff_role() uses active_role; a hardened forward replacement must align role checks with the selected active role. The idempotency table has no request_hash column, so operation-ID reuse with changed payload and concurrent first submissions need explicit handling."
     },
     {
       "filename": "178_offline_consultation_idempotency.sql",
@@ -354,7 +354,7 @@
       "filename": "179_offline_prescription_idempotency.sql",
       "git_blob_sha": "ebfdecf612472c92c879c27919c48723f875477c",
       "status": "effect_missing",
-      "evidence": "create_prescription_idempotent is absent; lib/actions/prescriptionOffline.ts calls it and OfflineSyncManager queues prescription-order operations."
+      "evidence": "create_prescription_idempotent is absent although lib/actions/prescriptionOffline.ts and OfflineSyncManager call it. Historical SQL checks s.role (including its admin override) rather than coalesce(s.active_role,s.role), while current_staff_role() uses active_role; a hardened forward replacement must align permissions with the selected active role. The idempotency table has no request_hash column, so changed-payload key reuse and concurrent first submissions need explicit handling."
     },
     {
       "filename": "180_offline_lab_order_idempotency.sql",
