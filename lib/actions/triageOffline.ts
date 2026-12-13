@@ -35,6 +35,11 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function isMissingRpcError(code: string | undefined, message: string): boolean {
+  return code === 'PGRST202' || code === '42883' ||
+    (/schema cache/i.test(message) && /function/i.test(message))
+}
+
 function isPermanentTriageError(code: string | undefined, message: string): boolean {
   if (code && /^(22|23)/.test(code)) return true
 
@@ -93,6 +98,15 @@ export async function saveTriageIdempotent(
   })
 
   if (error) {
+    if (isMissingRpcError(error.code, error.message ?? '')) {
+      return {
+        error: staff.preferredLanguage === 'fr'
+          ? "Synchronisation du triage bloquée : la fonction requise est indisponible sur le serveur. L'enregistrement reste chiffré sur cet appareil et n'a pas été synchronisé. Contactez l'administrateur de la clinique ; réessayez après correction du serveur."
+          : 'Triage sync is blocked: the required database function is unavailable on the server. The record remains encrypted on this device and has not synchronized. Contact your clinic administrator; retry only after the server is fixed.',
+        blocked: true,
+      }
+    }
+
     console.error('saveTriageIdempotent failed:', {
       code: error.code,
       message: error.message,
