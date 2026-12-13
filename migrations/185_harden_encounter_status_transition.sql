@@ -12,6 +12,7 @@ DECLARE
   v_actor_staff_id uuid;
   v_actor_clinic_id uuid;
   v_actor_role text;
+  v_target_clinic_id uuid;
   v_visit record;
   v_old_status text;
   v_new_status text;
@@ -26,11 +27,25 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  -- Resolve the target clinic first. A single auth user may legitimately
+  -- have staff memberships in more than one clinic; never choose an arbitrary
+  -- membership when authorizing a visit-scoped operation.
+  SELECT v.clinic_id
+    INTO v_target_clinic_id
+  FROM public.visits AS v
+  WHERE v.id = p_visit_id;
+
+  IF v_target_clinic_id IS NULL THEN
+    RAISE EXCEPTION 'Encounter not found'
+      USING ERRCODE = '42501';
+  END IF;
+
   SELECT s.id, s.clinic_id, COALESCE(s.active_role, s.role)::text
     INTO v_actor_staff_id, v_actor_clinic_id, v_actor_role
   FROM public.staff AS s
   JOIN public.clinics AS c ON c.id = s.clinic_id
   WHERE s.auth_user_id = auth.uid()
+    AND s.clinic_id = v_target_clinic_id
     AND s.is_active = true
     AND c.is_active = true
   FOR SHARE OF s, c;
