@@ -332,18 +332,18 @@ BEGIN
   JOIN public.clinics c ON c.id=s.clinic_id
   WHERE s.auth_user_id=v_uid AND s.clinic_id=v_clinic_id
     AND s.is_active=true AND c.is_active=true
-  FOR SHARE OF s,c;
+  ORDER BY s.id LIMIT 1 FOR SHARE OF s,c;
   IF v_staff_id IS NULL THEN
     RAISE EXCEPTION 'No active staff membership in this clinic' USING ERRCODE='42501';
   END IF;
-  IF v_role NOT IN ('admin','receptionist','billing_clerk') THEN
+  IF v_role IS NULL OR v_role NOT IN ('admin','receptionist','billing_clerk') THEN
     RAISE EXCEPTION 'Your active role is not authorized to collect patient payments' USING ERRCODE='42501';
   END IF;
 
   FOR v_split IN SELECT value FROM jsonb_array_elements(p_splits)
   LOOP
     v_method := v_split->>'method';
-    IF v_method NOT IN ('cash','momo','orange_money','deposit') THEN
+    IF v_method IS NULL OR v_method NOT IN ('cash','momo','orange_money','deposit') THEN
       RAISE EXCEPTION 'Unsupported patient payment method: %', v_method;
     END IF;
     IF coalesce((v_split->>'amount')::numeric,0) <= 0 THEN
@@ -538,9 +538,9 @@ BEGIN
   JOIN public.clinics c ON c.id=s.clinic_id
   WHERE s.auth_user_id=v_uid AND s.clinic_id=v_claim.clinic_id
     AND s.is_active AND c.is_active
-  FOR SHARE OF s,c;
+  ORDER BY s.id LIMIT 1 FOR SHARE OF s,c;
   IF v_staff_id IS NULL THEN RAISE EXCEPTION 'No active staff membership in this clinic' USING ERRCODE='42501'; END IF;
-  IF v_role NOT IN ('admin','billing_clerk') THEN
+  IF v_role IS NULL OR v_role NOT IN ('admin','billing_clerk') THEN
     RAISE EXCEPTION 'Your active role is not authorized to record insurer remittances' USING ERRCODE='42501';
   END IF;
   IF v_claim.status NOT IN ('approved','partially_approved') THEN
@@ -665,7 +665,9 @@ BEGIN
     INTO v_patient_id,v_charge_ids
   FROM public.invoices i
   JOIN public.invoice_items ii ON ii.invoice_id=i.id
-  WHERE i.id=p_invoice_id
+  JOIN public.service_charges sc ON sc.id=ii.service_charge_id
+  WHERE i.id=p_invoice_id AND NOT sc.payment_reconciliation_required
+    AND greatest(coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf,0)>0
   GROUP BY i.patient_id;
   IF v_patient_id IS NULL OR coalesce(cardinality(v_charge_ids),0)=0 THEN
     RAISE EXCEPTION 'Invoice has no payable service charges';
@@ -836,8 +838,7 @@ WITH receivables AS (
     'unclaimed'::text,
     greatest(0,current_date-date(timezone('Africa/Douala',sc.created_at)))
   FROM public.service_charges sc
-  JOIN public.patient_insurance pi ON pi.patient_id=sc.patient_id AND pi.is_active=true
-  WHERE sc.clinic_id=p_clinic_id AND coalesce(sc.insurer_portion_xaf,0)>0
+  WHERE sc.clinic_id=p_clinic_id AND sc.insurer_id IS NOT NULL AND coalesce(sc.insurer_portion_xaf,0)>0
     AND greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0)>0
     AND NOT EXISTS(SELECT 1 FROM public.insurance_claim_items ici WHERE ici.service_charge_id=sc.id)
 )
@@ -879,9 +880,8 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $function$
     'unclaimed'::text,null,null,
     greatest(0,current_date-date(timezone('Africa/Douala',sc.created_at))),sc.created_at
   FROM public.service_charges sc
-  JOIN public.patient_insurance pi ON pi.patient_id=sc.patient_id AND pi.is_active=true
   JOIN public.patients p ON p.id=sc.patient_id
-  WHERE sc.clinic_id=p_clinic_id AND pi.insurer_id=p_insurer_id
+  WHERE sc.clinic_id=p_clinic_id AND sc.insurer_id=p_insurer_id
     AND greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0)>0
     AND NOT EXISTS(SELECT 1 FROM public.insurance_claim_items ici WHERE ici.service_charge_id=sc.id)
   ORDER BY 10 DESC
