@@ -57,7 +57,7 @@ The production read-only audit used aggregate-only queries; no patient names or 
 
 Observed at audit time:
 - 135 invoices; no invoice without invoice items and no gross invoice-item total mismatch.
-- 25 invoices were open at the latest open-invoice check; none lacked items or had a gross item-total mismatch.
+- 25 invoices were open at the latest open-invoice check; none lacked items or had a gross item-total mismatch. Across all 135 invoices with items, invoice face value equals the sum of invoice-item values and the sum of patient/insurer portions. One linked service-charge gross field is stale relative to its invoice-item amount, but its payer split matches the invoice line; the revised invoice creator derives new invoice gross from payer portions and prevents duplicate invoicing of an already linked charge.
 - 152 completed payment records totalling 1,000,170 XAF.
 - 28 completed payments had no allocation rows (295,850 XAF): 25 direct/no-invoice payments (258,850 XAF) and 3 invoice-linked payments (37,000 XAF).
 - 168 existing allocation rows totalled 704,320 XAF. Existing payment splits were cash/deposit; no completed payment had an insurance split in the audited snapshot.
@@ -83,7 +83,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - Adds `record_insurance_claim_payment(claim_id, amount, operation_id)`: one insurer payment and receipt across all claim items; separate insurer allocations; actor bound to `auth.uid()`; idempotent replay; claim is marked paid only when all claim receivables are settled.
 - Adds `reverse_payment_atomic(payment_id, reason, operation_id)`: admin-only, auth.uid()-bound, idempotent reversal across all allocations/invoices; patient reversals restore patient balances and reconcile each encounter once, insurer reversals restore insurer balances and reopen claims where money is now outstanding.
 - Keeps `create_payment`, `record_claim_payment`, and the legacy `reverse_payment` signature as compatibility wrappers into the new actor-verified engine. Deposit application remains a patient-side payment.
-- Updates invoice creation to snapshot gross, patient, and insurer totals.
+- Updates invoice creation to snapshot gross, patient, and insurer totals from the payer split, and rejects duplicate invoice creation or charges on reconciliation hold.
 - Updates insurer claim creation and aging calculations to use outstanding insurer balance, not the original coverage amount.
 - Updates cashier queue balances and the lab allocation audit trigger so a partial patient allocation cannot mark a laboratory item fully paid.
 - Revokes PUBLIC/anon execution from the new RPCs and grants authenticated execution only; pins SECURITY DEFINER search paths.
