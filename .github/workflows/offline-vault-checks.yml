@@ -31,7 +31,9 @@ jobs:
       - name: Validate migration runner and reconciliation manifest
         run: |
           node --check scripts/migrate.mjs
+          node --check scripts/check-migration-184.mjs
           node scripts/migrate.mjs --check-manifest
+          node scripts/check-migration-184.mjs
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Production build
