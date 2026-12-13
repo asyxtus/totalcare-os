@@ -48,12 +48,12 @@ CREATE TABLE public.invoices(
  created_by uuid,created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE FUNCTION public.generate_invoice_number()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   NEW.invoice_number := coalesce(NEW.invoice_number,'TEST-'||substr(NEW.id::text,1,8));
   RETURN NEW;
 END
-$;
+$$;
 CREATE TRIGGER trg_invoice_number BEFORE INSERT ON public.invoices
 FOR EACH ROW WHEN (NEW.invoice_number IS NULL)
 EXECUTE FUNCTION public.generate_invoice_number();
@@ -111,9 +111,9 @@ BEGIN
   INSERT INTO public.encounter_reconcile_calls(visit_id) VALUES(p_visit_id);
   RETURN (SELECT jsonb_build_object('visit_id',id,'status',status) FROM public.visits WHERE id=p_visit_id);
 END
-$;
+$$;
 CREATE FUNCTION public.sync_lab_order_item_from_service_charge()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.status='paid' THEN
     UPDATE public.lab_order_items SET billing_status='paid',authorization_status='paid'
@@ -121,16 +121,16 @@ BEGIN
   END IF;
   RETURN NEW;
 END
-$;
+$$;
 CREATE FUNCTION public.reconcile_encounter_after_lab_item_change()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM public.advance_encounter_status((SELECT visit_id FROM public.lab_orders WHERE id=NEW.lab_order_id));
   RETURN NEW;
 END
-$;
+$$;
 CREATE FUNCTION public.audit_lab_payment_allocation()
-RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN NEW; END $;
+RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
 
 CREATE TRIGGER trg_sync_lab_order_item_from_service_charge
 AFTER UPDATE OF status,amount_paid_xaf,patient_portion_xaf ON public.service_charges
