@@ -382,7 +382,7 @@
     },
     {
       "filename": "184_offline_sync_rpc_hardening.sql",
-      "git_blob_sha": "3a2cfb09d11ecf38a861bc5b679de403b670f111",
+      "git_blob_sha": "2c28778054918897066a3e093a40159657986cf1",
       "status": "prepared_not_applied",
       "execution": "not_approved",
       "evidence": "New forward migration restoring save_triage_idempotent and create_prescription_idempotent. Enforces auth.uid()-bound active staff and clinic, selected active_role for new writes, payload-hash idempotency with transaction advisory locking, safe replay after role switches for the same active staff identity, cross-tenant record checks, safe JSON/stock validation, and no prescription stock decrement. Added on audit branch only; no production execution. Pending PostgreSQL 17 integration CI and review."
