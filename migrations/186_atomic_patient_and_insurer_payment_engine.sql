@@ -1700,6 +1700,14 @@ REVOKE ALL ON FUNCTION public.reverse_payment_atomic(uuid,text,uuid) FROM PUBLIC
 GRANT EXECUTE ON FUNCTION public.reverse_payment_atomic(uuid,text,uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.reverse_payment(uuid,uuid,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.reverse_payment(uuid,uuid,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.record_patient_deposit_atomic(uuid,uuid,numeric,text,text,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.record_patient_deposit_atomic(uuid,uuid,numeric,text,text,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.apply_patient_deposit_atomic(uuid,uuid,uuid,numeric,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.apply_patient_deposit_atomic(uuid,uuid,uuid,numeric,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.record_patient_deposit(uuid,uuid,numeric,text,uuid,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.record_patient_deposit(uuid,uuid,numeric,text,uuid,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.apply_deposit_to_invoice(uuid,uuid,uuid,numeric,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.apply_deposit_to_invoice(uuid,uuid,uuid,numeric,uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.create_payment(uuid,numeric,uuid,jsonb) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.create_payment(uuid,numeric,uuid,jsonb) TO authenticated;
 REVOKE ALL ON FUNCTION public.record_claim_payment(uuid,uuid,numeric,uuid) FROM PUBLIC,anon;
@@ -1709,5 +1717,9 @@ COMMENT ON FUNCTION public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uui
 'Atomic patient collection: one payment, one receipt, multiple same-patient charge allocations; actor bound to auth.uid; idempotent by clinic and operation UUID.';
 COMMENT ON FUNCTION public.record_insurance_claim_payment(uuid,numeric,uuid) IS
 'Atomic insurer claim remittance: one insurer payment and receipt with multiple insurer allocations; actor bound to auth.uid; idempotent by clinic and operation UUID.';
+COMMENT ON FUNCTION public.record_patient_deposit_atomic(uuid,uuid,numeric,text,text,uuid) IS
+'Atomic, actor-bound and idempotent patient deposit funding; records one payment receipt and matching deposit ledger credit.';
+COMMENT ON FUNCTION public.apply_patient_deposit_atomic(uuid,uuid,uuid,numeric,uuid) IS
+'Atomic, actor-bound and idempotent patient deposit application; creates one patient payment with multiple invoice allocations and consumes deposit credit FIFO.';
 
 NOTIFY pgrst,'reload schema';
