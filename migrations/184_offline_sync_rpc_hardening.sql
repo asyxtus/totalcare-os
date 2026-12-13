@@ -175,14 +175,14 @@ BEGIN
       MESSAGE = 'Visit is invalid, already triaged, or belongs to another clinic';
   END IF;
 
-  INSERT INTO public.vitals (
+  INSERT INTO public.vitals AS inserted_vitals (
     clinic_id, visit_id, recorded_by, systolic_bp, diastolic_bp, pulse,
     temperature, spo2, respiratory_rate, weight_kg, height_cm
   ) VALUES (
     p_clinic_id, p_visit_id, p_staff_id, p_systolic_bp, p_diastolic_bp,
     p_pulse, p_temperature, p_spo2, p_respiratory_rate, p_weight_kg, p_height_cm
   )
-  RETURNING flags INTO v_flags;
+  RETURNING inserted_vitals.flags INTO v_flags;
 
   v_flags := COALESCE(v_flags, '[]'::jsonb);
   SELECT EXISTS (
