@@ -4,6 +4,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { revalidatePath } from 'next/cache'
+import { randomUUID } from 'node:crypto'
 
 function friendlyError(label: string, generic: string, err: { message?: string } | null) {
   console.error(`${label} failed:`, err)
@@ -128,22 +129,21 @@ export async function updateClaimStatusAction(claimId: string, formData: FormDat
   return { success: true }
 }
 
-export async function recordClaimPaymentAction(claimId: string, formData: FormData) {
-  const staff = await getCurrentStaff()
+export async function recordClaimPaymentAction(claimId: string, formData: FormData, operationId?: string) {
+  await getCurrentStaff()
   const supabase = await createClient()
 
-  const amount = formData.get('amount_received_xaf') as string
-  if (!amount || parseFloat(amount) <= 0) return { error: 'Montant invalide.' }
+  const amount = Number(formData.get('amount_received_xaf'))
+  if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
 
-  const { error } = await supabase.rpc('record_claim_payment', {
-    p_clinic_id: staff.clinicId,
+  const { data, error } = await supabase.rpc('record_insurance_claim_payment', {
     p_claim_id: claimId,
-    p_amount_received_xaf: parseFloat(amount),
-    p_received_by: staff.staffId,
+    p_amount_received_xaf: amount,
+    p_operation_id: operationId || randomUUID(),
   })
 
-  if (error) return friendlyError('record_claim_payment', 'Impossible d\'enregistrer ce paiement.', error)
+  if (error) return friendlyError('record_insurance_claim_payment', 'Impossible d\'enregistrer ce paiement.', error)
 
   revalidatePath('/billing')
-  return { success: true }
+  return { success: true, paymentId: data as string }
 }
