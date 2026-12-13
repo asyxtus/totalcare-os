@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { collectLabPayment, prepareSelectedLabPayment } from '@/lib/actions/labBilling'
 
 type LabItem = {
@@ -10,6 +10,7 @@ type LabItem = {
   item_type: string
   price_xaf: number
   name: string
+  payment_reconciliation_required?: boolean
 }
 type LabVisit = {
   visitId: string
@@ -29,8 +30,9 @@ export default function ReceptionLabPaymentQueue({ rows, lang }: { rows: LabVisi
   const [reference, setReference] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const operationIdRef = useRef<string | null>(null)
 
-  const selectable = useMemo(() => rows.flatMap(r => r.items.filter(i => ['pending_payment', 'deferred'].includes(i.billing_status)).map(i => ({ ...i, visitId: r.visitId }))), [rows])
+  const selectable = useMemo(() => rows.flatMap(r => r.items.filter(i => ['pending_payment', 'deferred'].includes(i.billing_status) && !i.payment_reconciliation_required && Number(i.price_xaf) > 0).map(i => ({ ...i, visitId: r.visitId }))), [rows])
   const selectedItems = selectable.filter(i => selected[i.id])
   const total = selectedItems.reduce((sum, i) => sum + Number(i.price_xaf || 0), 0)
 
@@ -50,9 +52,11 @@ export default function ReceptionLabPaymentQueue({ rows, lang }: { rows: LabVisi
     if (!Number.isFinite(amount) || amount <= 0) return setError(lang === 'fr' ? 'Montant invalide.' : 'Invalid amount.')
     if (amount !== total) return setError(lang === 'fr' ? `Le paiement doit être exactement de ${money(total)}. Pour réduire le montant, sélectionnez moins d’examens.` : `Payment must be exactly ${money(total)}. To reduce the amount, select fewer investigations.`)
     setBusy(true); setError(null)
-    const result = await collectLabPayment(invoiceId, selectedItems.map(i => i.id), amount, method, reference)
+    const operationId = operationIdRef.current ?? crypto.randomUUID()
+    operationIdRef.current = operationId
+    const result = await collectLabPayment(invoiceId, selectedItems.map(i => i.id), amount, method, reference, operationId)
     if (result.error) setError(result.error)
-    else { setInvoiceId(null); setSelected({}); setPayAmount(''); setReference(''); window.location.reload() }
+    else { if (result.paymentId) window.open('/print/payments/' + result.paymentId, '_blank'); operationIdRef.current = null; setInvoiceId(null); setSelected({}); setPayAmount(''); setReference(''); window.location.reload() }
     setBusy(false)
   }
 
@@ -76,7 +80,7 @@ export default function ReceptionLabPaymentQueue({ rows, lang }: { rows: LabVisi
           {row.items.map(item => {
             const canSelect = ['pending_payment', 'deferred'].includes(item.billing_status)
             return <label key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 12px', borderBottom: '1px solid var(--color-border-subtle)', opacity: canSelect ? 1 : .55, cursor: canSelect ? 'pointer' : 'default' }}>
-              <input type="checkbox" disabled={!canSelect} checked={!!selected[item.id]} onChange={e => setSelected(s => ({ ...s, [item.id]: e.target.checked }))} />
+              <input type="checkbox" disabled={!canSelect} checked={!!selected[item.id]} onChange={e => { operationIdRef.current = null; setSelected(s => ({ ...s, [item.id]: e.target.checked })) }} />
               <span style={{ flex: 1, fontSize: 12 }}>{item.name}</span>
               <span style={{ fontSize: 11, fontWeight: 600 }}>{money(Number(item.price_xaf))}</span>
               <span style={{ fontSize: 10, color: item.billing_status === 'deferred' ? 'var(--color-text-secondary)' : 'var(--color-warning-text)' }}>{item.billing_status === 'deferred' ? (lang === 'fr' ? 'Différé' : 'Deferred') : (lang === 'fr' ? 'À payer' : 'Awaiting payment')}</span>
@@ -91,14 +95,14 @@ export default function ReceptionLabPaymentQueue({ rows, lang }: { rows: LabVisi
         <strong style={{ fontSize: 13 }}>{lang === 'fr' ? 'Paiement des examens sélectionnés' : 'Payment for selected investigations'}</strong>
         <div style={{ marginTop: 6, fontSize: 11, color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? `Montant exact à encaisser : ${money(total)}. Pour que le patient paie moins, revenez à la sélection et choisissez moins d’examens.` : `Exact amount to collect: ${money(total)}. To charge less, return to selection and choose fewer investigations.`}</div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 9 }}>
-          <input value={payAmount} onChange={e => setPayAmount(e.target.value)} type="number" min={total} step="1" placeholder="Montant" style={{ padding: 8, border: '1px solid var(--color-border)', borderRadius: 5 }} aria-label="Exact payment amount" />
-          <select value={method} onChange={e => setMethod(e.target.value)} style={{ padding: 8, border: '1px solid var(--color-border)', borderRadius: 5 }}>
+          <input value={payAmount} onChange={e => { setPayAmount(e.target.value); operationIdRef.current = null }} type="number" min={total} step="1" placeholder="Montant" style={{ padding: 8, border: '1px solid var(--color-border)', borderRadius: 5 }} aria-label="Exact payment amount" />
+          <select value={method} onChange={e => { setMethod(e.target.value); operationIdRef.current = null }} style={{ padding: 8, border: '1px solid var(--color-border)', borderRadius: 5 }}>
             <option value="cash">{lang === 'fr' ? 'Comptant' : 'Cash'}</option>
-            <option value="mobile_money">Mobile Money</option>
-            <option value="card">{lang === 'fr' ? 'Carte' : 'Card'}</option>
+            <option value="momo">MTN MoMo</option>
+            <option value="orange_money">Orange Money</option>
           </select>
         </div>
-        {method !== 'cash' && <input value={reference} onChange={e => setReference(e.target.value)} placeholder={lang === 'fr' ? 'Référence de transaction' : 'Transaction reference'} style={{ width: '100%', boxSizing: 'border-box', marginTop: 8, padding: 8, border: '1px solid var(--color-border)', borderRadius: 5 }} />}
+        {method !== 'cash' && <input value={reference} onChange={e => { setReference(e.target.value); operationIdRef.current = null }} placeholder={lang === 'fr' ? 'Référence de transaction' : 'Transaction reference'} style={{ width: '100%', boxSizing: 'border-box', marginTop: 8, padding: 8, border: '1px solid var(--color-border)', borderRadius: 5 }} />}
         <button type="button" disabled={busy || Number(payAmount) !== total} onClick={pay} style={{ width: '100%', marginTop: 8, padding: 10, border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-surface)', fontWeight: 600, cursor: 'pointer' }}>{busy ? '…' : (lang === 'fr' ? `Encaisser ${money(total)}` : `Collect ${money(total)}`)}</button>
       </div>}
       {error && <p style={{ color: 'var(--color-critical-text)', fontSize: 12, marginTop: 8 }}>{error}</p>}
