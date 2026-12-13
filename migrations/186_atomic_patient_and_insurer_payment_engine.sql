@@ -19,7 +19,9 @@ ALTER TABLE public.invoices
 ALTER TABLE public.payments
   ADD COLUMN IF NOT EXISTS payer_type text NOT NULL DEFAULT 'patient',
   ADD COLUMN IF NOT EXISTS insurer_id uuid REFERENCES public.insurers(id),
-  ADD COLUMN IF NOT EXISTS unapplied_amount_xaf numeric(12,2) NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS unapplied_amount_xaf numeric(12,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS reversed_by uuid REFERENCES public.staff(id),
+  ADD COLUMN IF NOT EXISTS reversed_at timestamptz;
 
 ALTER TABLE public.payments ALTER COLUMN patient_id DROP NOT NULL;
 
@@ -890,7 +892,7 @@ BEGIN
   END IF;
 
   UPDATE public.payments
-  SET status='reversed',reversed_by=v_staff_id,reversed_at=pg_catalog.now(),reversal_reason=trim(p_reason)
+  SET status='reversed',reversed_by=v_staff_id,reversed_at=pg_catalog.now(),reversed_reason=trim(p_reason)
   WHERE id=p_payment_id;
 
   IF v_payment.payer_type='insurer' THEN
