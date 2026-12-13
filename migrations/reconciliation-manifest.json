@@ -252,7 +252,7 @@
       "filename": "164_advance_encounter_status.sql",
       "git_blob_sha": "7eabb128693112fa9ace7edc3fff1634cbc110f1",
       "status": "effect_present_superseded",
-      "evidence": "advance_encounter_status exists; migration 166 later redefines it."
+      "evidence": "advance_encounter_status(uuid) is present, but the live SECURITY DEFINER function is executable by authenticated and contains no auth.uid() or current-clinic check. This is a high-priority cross-tenant mutation risk; actor/visit authorization must be added before retaining authenticated EXECUTE."
     },
     {
       "filename": "165_backfill_completed_encounters.sql",
@@ -264,7 +264,7 @@
       "filename": "166_lab_state_aware_encounter_reconciliation.sql",
       "git_blob_sha": "d55b40973ab7848757cfbf081d49df272671b483",
       "status": "partial",
-      "evidence": "advance_encounter_status exists and is later-versioned; exact lab-state-aware transition logic requires comparison."
+      "evidence": "advance_encounter_status(uuid) is present with later lab-aware logic, but the live SECURITY DEFINER function is executable by authenticated and contains no auth.uid() or current-clinic check. Treat as a high-priority cross-tenant mutation risk pending DB-level actor/visit authorization."
     },
     {
       "filename": "167_lab_state_transition_trigger.sql",
