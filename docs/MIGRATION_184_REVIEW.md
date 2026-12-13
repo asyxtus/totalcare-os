@@ -68,7 +68,7 @@ Old rows with a NULL request hash are deliberately not replayed by these new RPC
 
 The triage and prescription server actions translate database authorization failures, wrong-doctor restrictions, inactive clinic/session mismatches and operation-ID conflicts into clear English/French blocked Sync Center entries. The database authorizes every new write using the selected active role; identical committed retries remain recoverable after a role switch.
 
-A blocked operation remains in the encrypted local outbox. It is not reported as synchronized and is not automatically retried as a transient network failure.
+A blocked operation remains in the encrypted local outbox. It is not reported as synchronized and is not automatically retried as a transient network failure. The existing Offline Sync Center shows the exact reason and offers a deliberate Retry action; after the staff member corrects the role/session issue, the same operation ID is retried and the database hash check prevents duplicate writes.
 
 ## Required regression tests before production approval
 
