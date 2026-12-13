@@ -1085,6 +1085,7 @@ BEGIN
   IF cardinality(p_service_charge_ids)<>(SELECT count(DISTINCT id) FROM unnest(p_service_charge_ids) x(id)) THEN
     RAISE EXCEPTION 'Duplicate service charge IDs are not allowed';
   END IF;
+  PERFORM 1 FROM public.service_charges sc WHERE sc.id=ANY(p_service_charge_ids) ORDER BY sc.id FOR UPDATE;
   SELECT count(*),count(DISTINCT invoice_id),min(invoice_id)
     INTO v_link_count,v_linked_invoice_count,v_existing_invoice_id
   FROM public.invoice_items WHERE service_charge_id=ANY(p_service_charge_ids);
