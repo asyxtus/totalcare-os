@@ -141,16 +141,21 @@ export async function collectPatientPaymentAction(
   return { success: true, paymentId: data as string }
 }
 
-export async function collectPayment(invoiceId: string, formData: FormData, operationId?: string) {
+export async function collectPayment(invoiceId: string, formData: FormData, operationId?: string, selectedChargeIds?: string[]) {
   const supabase = await createClient()
   const { data: invoice, error } = await supabase
     .from('invoices')
-    .select('patient_id, invoice_items(service_charge_id)')
+    .select('patient_id, invoice_items(service_charge_id, service_charges(amount_xaf, patient_portion_xaf, patient_paid_xaf, payment_reconciliation_required))')
     .eq('id', invoiceId)
     .maybeSingle()
 
   if (error || !invoice) return friendlyError('collectPayment', 'Impossible de retrouver cette facture.', error)
-  const chargeIds = (invoice.invoice_items ?? []).map((item: { service_charge_id: string }) => item.service_charge_id)
+  const eligibleChargeIds = (invoice.invoice_items ?? []).filter((item: any) => {
+    const charge = item.service_charges
+    return charge && !charge.payment_reconciliation_required &&
+      Number(charge.patient_portion_xaf ?? charge.amount_xaf) > Number(charge.patient_paid_xaf ?? 0)
+  }).map((item: any) => item.service_charge_id)
+  const chargeIds = selectedChargeIds?.length ? selectedChargeIds : eligibleChargeIds
   const amount = Number(formData.get('amount_xaf'))
   const method = String(formData.get('payment_method') || 'cash')
   const reference = String(formData.get('reference') || '').trim()
