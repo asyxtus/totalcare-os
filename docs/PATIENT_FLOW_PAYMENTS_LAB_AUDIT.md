@@ -205,7 +205,7 @@ Do not treat a deferred item as an unpaid item that is already ready for specime
 
 1. Secure `advance_encounter_status` (migration 185).
 2. Replace `collectChargesDirectly` with a single atomic database transaction. Do not ignore individual charge update errors.
-2. Bind payment staff identity to `auth.uid()` in `create_payment` and `collect_selected_lab_payment`; validate active membership, clinic and payment role inside the database.
+3. Bind payment staff identity to `auth.uid()` in `create_payment` and `collect_selected_lab_payment`; validate active membership, clinic and payment role inside the database.
 4. Add idempotency to payment collection so a timeout/retry cannot create duplicate receipts.
 5. Add integration tests for mixed invoices, partial payment, overpayment, insurance patient portion, duplicate mobile-money references, reversed payments and retry after lost response.
 
