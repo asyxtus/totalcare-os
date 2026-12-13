@@ -1029,26 +1029,49 @@ $function$;
 -- patient/insurer receivable split is stored explicitly at invoice level.
 CREATE OR REPLACE FUNCTION public.open_invoice_for_charge(p_service_charge_id uuid,p_created_by uuid)
 RETURNS uuid LANGUAGE plpgsql SET search_path=pg_catalog,public AS $function$
-DECLARE v_charge public.service_charges%ROWTYPE; v_invoice_id uuid;
+DECLARE
+  v_charge public.service_charges%ROWTYPE;
+  v_invoice_id uuid;
+  v_patient numeric(12,2);
+  v_insurer numeric(12,2);
+  v_gross numeric(12,2);
 BEGIN
-  SELECT * INTO v_charge FROM public.service_charges WHERE id=p_service_charge_id FOR SHARE;
+  SELECT * INTO v_charge FROM public.service_charges WHERE id=p_service_charge_id FOR UPDATE;
   IF NOT FOUND OR v_charge.status='void' THEN RAISE EXCEPTION 'Service charge not found or void'; END IF;
+  IF v_charge.payment_reconciliation_required THEN
+    RAISE EXCEPTION 'This charge is held for legacy payment reconciliation';
+  END IF;
+  IF EXISTS(SELECT 1 FROM public.invoice_items WHERE service_charge_id=p_service_charge_id) THEN
+    RAISE EXCEPTION 'This service charge is already linked to an invoice';
+  END IF;
+
+  v_insurer:=coalesce(v_charge.insurer_portion_xaf,0);
+  v_patient:=coalesce(v_charge.patient_portion_xaf,greatest(v_charge.amount_xaf-v_insurer,0));
+  v_gross:=v_patient+v_insurer;
+  IF v_gross<=0 THEN RAISE EXCEPTION 'Service charge has no billable amount'; END IF;
+
   INSERT INTO public.invoices(
     clinic_id,patient_id,visit_id,total_amount_xaf,patient_total_xaf,insurer_total_xaf,created_by
   ) VALUES (
-    v_charge.clinic_id,v_charge.patient_id,v_charge.visit_id,v_charge.amount_xaf,
-    coalesce(v_charge.patient_portion_xaf,v_charge.amount_xaf),coalesce(v_charge.insurer_portion_xaf,0),p_created_by
+    v_charge.clinic_id,v_charge.patient_id,v_charge.visit_id,v_gross,v_patient,v_insurer,p_created_by
   ) RETURNING id INTO v_invoice_id;
   INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf)
-  VALUES(v_invoice_id,p_service_charge_id,v_charge.amount_xaf);
+  VALUES(v_invoice_id,p_service_charge_id,v_gross);
   RETURN v_invoice_id;
 END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.open_invoice_for_charges(p_service_charge_ids uuid[],p_created_by uuid)
 RETURNS uuid LANGUAGE plpgsql SET search_path=pg_catalog,public AS $function$
-DECLARE v_invoice_id uuid; v_clinic_id uuid; v_patient_id uuid; v_visit_id uuid;
-        v_gross numeric(12,2); v_patient numeric(12,2); v_insurer numeric(12,2); v_count integer;
+DECLARE
+  v_invoice_id uuid;
+  v_clinic_id uuid;
+  v_patient_id uuid;
+  v_visit_id uuid;
+  v_gross numeric(12,2);
+  v_patient numeric(12,2);
+  v_insurer numeric(12,2);
+  v_count integer;
 BEGIN
   IF p_service_charge_ids IS NULL OR cardinality(p_service_charge_ids)=0 THEN
     RAISE EXCEPTION 'No charges provided';
@@ -1056,8 +1079,19 @@ BEGIN
   IF cardinality(p_service_charge_ids)<>(SELECT count(DISTINCT id) FROM unnest(p_service_charge_ids) x(id)) THEN
     RAISE EXCEPTION 'Duplicate service charge IDs are not allowed';
   END IF;
+  IF EXISTS(
+    SELECT 1 FROM public.service_charges sc
+    WHERE sc.id=ANY(p_service_charge_ids) AND sc.payment_reconciliation_required
+  ) THEN RAISE EXCEPTION 'One or more charges are held for legacy payment reconciliation'; END IF;
+  IF EXISTS(
+    SELECT 1 FROM public.invoice_items ii
+    WHERE ii.service_charge_id=ANY(p_service_charge_ids)
+  ) THEN RAISE EXCEPTION 'One or more service charges are already linked to an invoice'; END IF;
+
   SELECT min(sc.clinic_id::text)::uuid,min(sc.patient_id::text)::uuid,min(sc.visit_id::text)::uuid,
-         sum(sc.amount_xaf),sum(coalesce(sc.patient_portion_xaf,sc.amount_xaf)),
+         sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))
+             +coalesce(sc.insurer_portion_xaf,0)),
+         sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))),
          sum(coalesce(sc.insurer_portion_xaf,0)),count(*)
     INTO v_clinic_id,v_patient_id,v_visit_id,v_gross,v_patient,v_insurer,v_count
   FROM public.service_charges sc
@@ -1067,12 +1101,17 @@ BEGIN
      AND count(DISTINCT sc.visit_id)<=1
      AND (count(sc.visit_id)=0 OR count(sc.visit_id)=count(*));
   IF v_count IS NULL THEN RAISE EXCEPTION 'All charges must belong to one patient, clinic and encounter'; END IF;
+  IF v_gross<=0 THEN RAISE EXCEPTION 'Selected charges have no billable amount'; END IF;
+
   INSERT INTO public.invoices(
     clinic_id,patient_id,visit_id,total_amount_xaf,patient_total_xaf,insurer_total_xaf,created_by
   ) VALUES(v_clinic_id,v_patient_id,v_visit_id,v_gross,v_patient,v_insurer,p_created_by)
   RETURNING id INTO v_invoice_id;
   INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf)
-  SELECT v_invoice_id,sc.id,sc.amount_xaf FROM public.service_charges sc
+  SELECT v_invoice_id,sc.id,
+    coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))
+      +coalesce(sc.insurer_portion_xaf,0)
+  FROM public.service_charges sc
   WHERE sc.id=ANY(p_service_charge_ids);
   RETURN v_invoice_id;
 END;
