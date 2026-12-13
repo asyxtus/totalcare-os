@@ -337,6 +337,19 @@ WHERE EXISTS (
     AND ids.charge_id = sc.id::text
 );
 
+-- A payment whose allocation rows exceed its receipt total is not safe to
+-- split automatically; hold every affected charge for manual reconciliation.
+UPDATE public.service_charges sc
+SET payment_reconciliation_required=true
+WHERE EXISTS (
+  SELECT 1
+  FROM public.payment_allocations pa
+  JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
+  WHERE pa.service_charge_id=sc.id
+  GROUP BY p.id,p.total_amount_xaf
+  HAVING sum(pa.amount_xaf)>p.total_amount_xaf+0.005
+);
+
 -- Any residual legacy paid amount that cannot be explained by a completed
 -- payment allocation is held for review. Overpayments that are fully traceable
 -- are not discarded: they are trimmed to the payer's liability and retained as
@@ -428,7 +441,13 @@ SET patient_total_xaf = COALESCE(x.patient_total, 0),
     insurer_paid_xaf = COALESCE(x.insurer_paid, 0),
     unapplied_amount_xaf = greatest(
       i.amount_paid_xaf - COALESCE(x.patient_paid, 0) - COALESCE(x.insurer_paid, 0), 0
-    )
+    ),
+    status = CASE
+      WHEN COALESCE(x.patient_paid,0)>=COALESCE(x.patient_total,0)
+       AND COALESCE(x.insurer_paid,0)>=COALESCE(x.insurer_total,0) THEN 'paid'::public.invoice_status
+      WHEN COALESCE(x.patient_paid,0)>0 OR COALESCE(x.insurer_paid,0)>0 THEN 'partial'::public.invoice_status
+      ELSE 'unpaid'::public.invoice_status
+    END
 FROM (
   SELECT ii.invoice_id,
          sum(coalesce(sc.patient_portion_xaf, greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))) AS patient_total,
