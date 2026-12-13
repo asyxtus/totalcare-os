@@ -880,7 +880,7 @@ WITH receivables AS (
   JOIN public.service_charges sc ON sc.id=ici.service_charge_id
   WHERE claim.clinic_id=p_clinic_id AND claim.status IN ('submitted','under_review','approved','partially_approved')
   UNION ALL
-  SELECT pi.insurer_id,greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0),
+  SELECT sc.insurer_id,greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0),
     'unclaimed'::text,
     greatest(0,current_date-date(timezone('Africa/Douala',sc.created_at)))
   FROM public.service_charges sc
