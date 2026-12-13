@@ -157,7 +157,7 @@ export async function collectPayment(invoiceId: string, formData: FormData, oper
   const eligibleChargeIds = (invoice.invoice_items ?? []).filter((item: any) => {
     const charge = item.service_charges
     return charge && !charge.payment_reconciliation_required &&
-      Number(charge.patient_portion_xaf ?? charge.amount_xaf) > Number(charge.patient_paid_xaf ?? 0)
+      Number(charge.patient_portion_xaf ?? Math.max(Number(charge.amount_xaf) - Number(charge.insurer_portion_xaf ?? 0), 0)) > Number(charge.patient_paid_xaf ?? 0)
   }).map((item: any) => item.service_charge_id)
   const chargeIds = selectedChargeIds?.length ? selectedChargeIds : eligibleChargeIds
   const amount = Number(formData.get('amount_xaf'))
