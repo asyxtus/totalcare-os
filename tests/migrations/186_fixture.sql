@@ -11,8 +11,6 @@ $$;
 GRANT USAGE ON SCHEMA auth TO anon,authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO anon,authenticated;
 GRANT USAGE ON SCHEMA public TO anon,authenticated;
-GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO anon,authenticated;
-GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO anon,authenticated;
 
 CREATE TYPE public.payment_method AS ENUM('cash','momo','orange_money','mixed','deposit','insurance');
 CREATE TYPE public.service_charge_status AS ENUM('pending','partial','paid','void');
@@ -101,3 +99,5 @@ $$;
 CREATE FUNCTION public.generate_next_claim_number(p_clinic_id uuid)
 RETURNS text LANGUAGE sql AS $$ SELECT 'CLM-00001'::text $$;
 GRANT USAGE ON SCHEMA public TO anon,authenticated;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO anon,authenticated;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO anon,authenticated;
