@@ -81,7 +81,7 @@ The general cashier has a separate route:
 
 **Confirmed complexity:** there are multiple payment entry points and a separate prepare-then-collect step for selected lab investigations. The general cashier may create several payment records for one amount handed over by one patient.
 
-**High-priority integrity issue:** `collectChargesDirectly` creates the payment, creates the payment split, and then updates each service charge in separate client-side requests. It does not check every charge-update result. A later failure can leave a completed payment record while some charges remain unpaid. This must be replaced by one database transaction before relying on this path for financial reconciliation.
+**Critical financial-integrity issue:** `collectChargesDirectly` creates the payment and split, then updates service charges in separate client-side requests. It does not check every charge-update result, does not create `payment_allocations`, and marks each selected charge as fully paid regardless of the amount actually collected. It does not validate that the entered amount equals the selected charge balance. In the multi-invoice cashier form, a partial amount can therefore be recorded as a payment while the entire uninvoiced charge group is marked paid. A failed update can also leave the payment and charge ledger inconsistent. Replace this path with one database transaction that validates the exact amount and writes payment, splits, allocations and charge/invoice balance updates atomically.
 
 **High-priority authorization concern:** the live `create_payment` function body accepts `p_received_by` and uses it to select a cashier shift and attribute the payment, but does not itself bind that staff ID to `auth.uid()` or verify active staff membership. The function is not SECURITY DEFINER, so actual exploitability depends on table grants/RLS and must be tested. The selected-lab SECURITY DEFINER payment function checks that the supplied staff row is active and has an allowed role in the invoice clinic, but the inspected body does not bind that staff row to `auth.uid()`. These are direct-RPC authorization gaps to fix in the next financial-integrity work.
 
@@ -205,7 +205,7 @@ Do not treat a deferred item as an unpaid item that is already ready for specime
 
 1. Secure `advance_encounter_status` (migration 185).
 2. Replace `collectChargesDirectly` with a single atomic database transaction. Do not ignore individual charge update errors.
-3. Bind payment staff identity to `auth.uid()` in `create_payment` and `collect_selected_lab_payment`; validate active membership, clinic and payment role inside the database.
+2. Bind payment staff identity to `auth.uid()` in `create_payment` and `collect_selected_lab_payment`; validate active membership, clinic and payment role inside the database.
 4. Add idempotency to payment collection so a timeout/retry cannot create duplicate receipts.
 5. Add integration tests for mixed invoices, partial payment, overpayment, insurance patient portion, duplicate mobile-money references, reversed payments and retry after lost response.
 
