@@ -81,6 +81,7 @@ CREATE TABLE public.audit_log (
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+GRANT SELECT ON public.audit_log TO authenticated;
 
 CREATE FUNCTION public.get_encounter_journey(p_visit_id uuid)
 RETURNS jsonb
