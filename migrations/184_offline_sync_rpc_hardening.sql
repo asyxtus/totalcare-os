@@ -273,6 +273,11 @@ DECLARE
   v_freetext text;
   v_quantity integer;
   v_duration integer;
+  v_product_text text;
+  v_quantity_text text;
+  v_duration_text text;
+  v_quantity_bigint bigint;
+  v_duration_bigint bigint;
   v_dose text;
   v_frequency text;
   v_total_quantity bigint;
@@ -319,7 +324,166 @@ BEGIN
       RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Invalid prescription item';
     END IF;
 
+    v_product_text := NULLIF(pg_catalog.btrim(v_item->>'productId'), '');
+    IF v_product_text IS NOT NULL AND v_product_text !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+  END LOOP;
+
+  v_payload := pg_catalog.jsonb_build_object(
+    'clinic_id', p_clinic_id,
+    'staff_id', p_staff_id,
+    'visit_id', p_visit_id,
+    'consultation_id', p_consultation_id,
+    'items', p_items
+  );
+  v_request_hash := pg_catalog.encode(
+    pg_catalog.sha256(pg_catalog.convert_to(v_payload::text, 'UTF8')),
+    'hex'
+  );
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_clinic_id::text || ':' || p_operation_id::text, 0)
+  );
+
+  SELECT *
+    INTO v_saved
+  FROM public.offline_mutation_idempotency
+  WHERE clinic_id = p_clinic_id
+    AND operation_id = p_operation_id
+  FOR UPDATE;
+
+  IF FOUND THEN
+    IF v_saved.operation_type <> 'prescription-order' THEN
+      RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'Operation ID is already used for another operation';
+    END IF;
+    IF v_saved.staff_id <> p_staff_id THEN
+      RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Operation ID belongs to another staff member';
+    END IF;
+    IF v_saved.request_hash IS NULL OR v_saved.request_hash <> v_request_hash THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Operation ID payload does not match the original prescription request; manual review is required';
+    END IF;
+
+    RETURN QUERY
+    SELECT true, NULLIF(v_saved.response->>'prescription_id', '')::uuid, true;
+    RETURN;
+  END IF;
+
+  INSERT INTO public.offline_mutation_idempotency (
+    clinic_id, operation_id, operation_type, staff_id, status, response, request_hash
+  ) VALUES (
+    p_clinic_id, p_operation_id, 'prescription-order', p_staff_id, 'completed', '{}'::jsonb, v_request_hash
+  );
+
+  SELECT v.*
+    INTO v_visit
+  FROM public.visits AS v
+  WHERE v.id = p_visit_id
+    AND v.clinic_id = p_clinic_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Visit is invalid or belongs to another clinic';
+  END IF;
+
+  SELECT c.*
+    INTO v_consultation
+  FROM public.consultations AS c
+  WHERE c.id = p_consultation_id
+    AND c.visit_id = p_visit_id
+    AND c.clinic_id = p_clinic_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Consultation is invalid or belongs to another clinic';
+  END IF;
+
+  IF v_staff.effective_role <> 'admin'::public.staff_role
+     AND v_consultation.doctor_id IS DISTINCT FROM p_staff_id THEN
+    RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Action restricted: only the assigned doctor or an Administrator may prescribe for this consultation';
+  END IF;
+
+  -- Validate available stock once per catalogue product, summing repeated
+  -- lines for the same product. No stock is reserved or decremented here.
+  FOR v_item IN SELECT value FROM pg_catalog.jsonb_array_elements(p_items)
+  LOOP
     v_product_id := NULLIF(v_item->>'productId', '')::uuid;
+
+    IF v_product_id IS NOT NULL AND NOT (v_product_id = ANY(v_checked_products)) THEN
+      SELECT p.id,
+             p.is_active,
+             COALESCE((
+               SELECT SUM(public.batch_quantity_on_hand(b.id))
+               FROM public.batches AS b
+               WHERE b.product_id = p.id
+                 AND b.clinic_id = p_clinic_id
+                 AND b.status = 'active'
+             ), 0)::integer AS on_hand
+        INTO v_product
+      FROM public.products AS p
+      WHERE p.id = v_product_id
+        AND p.clinic_id = p_clinic_id
+      FOR UPDATE;
+
+      IF NOT FOUND OR NOT v_product.is_active THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Medication product is invalid or inactive';
+      END IF;
+
+      SELECT COALESCE(SUM(pg_catalog.btrim(x.item->>'quantity')::bigint), 0)
+        INTO v_total_quantity
+      FROM pg_catalog.jsonb_array_elements(p_items) AS x(item)
+      WHERE NULLIF(x.item->>'productId', '')::uuid = v_product_id;
+
+      IF v_product.on_hand < v_total_quantity THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Insufficient current stock for prescribed medication';
+      END IF;
+
+      v_checked_products := pg_catalog.array_append(v_checked_products, v_product_id);
+    END IF;
+  END LOOP;
+
+  INSERT INTO public.prescriptions (
+    clinic_id, visit_id, consultation_id, doctor_id
+  ) VALUES (
+    p_clinic_id, p_visit_id, p_consultation_id, p_staff_id
+  ) RETURNING id INTO v_prescription_id;
+
+  FOR v_item IN SELECT value FROM pg_catalog.jsonb_array_elements(p_items)
+  LOOP
+    v_product_id := NULLIF(v_item->>'productId', '')::uuid;
+    v_freetext := NULLIF(pg_catalog.btrim(v_item->>'freetextName'), '');
+    v_quantity := pg_catalog.btrim(v_item->>'quantity')::integer;
+    v_duration := NULLIF(pg_catalog.btrim(v_item->>'durationDays'), '')::integer;
+    v_dose := NULLIF(pg_catalog.btrim(v_item->>'dose'), '');
+    v_frequency := NULLIF(pg_catalog.btrim(v_item->>'frequency'), '');
+
+    INSERT INTO public.prescription_items (
+      prescription_id, product_id, drug_name_freetext, dose, frequency,
+      duration_days, quantity_prescribed
+    ) VALUES (
+      v_prescription_id, v_product_id, v_freetext, v_dose, v_frequency,
+      v_duration, v_quantity
+    );
+  END LOOP;
+
+  UPDATE public.offline_mutation_idempotency
+  SET response = pg_catalog.jsonb_build_object('prescription_id', v_prescription_id),
+      updated_at = pg_catalog.now()
+  WHERE clinic_id = p_clinic_id
+    AND operation_id = p_operation_id;
+
+  RETURN QUERY SELECT true, v_prescription_id, false;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.create_prescription_idempotent(
+  uuid, uuid, uuid, uuid, uuid, jsonb
+) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_prescription_idempotent(
+  uuid, uuid, uuid, uuid, uuid, jsonb
+) TO authenticated;
+ THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Medication product identifier is invalid';
+    END IF;
+    v_product_id := v_product_text::uuid;
     v_freetext := NULLIF(pg_catalog.btrim(v_item->>'freetextName'), '');
 
     IF (v_product_id IS NULL) = (v_freetext IS NULL) THEN
@@ -331,19 +495,334 @@ BEGIN
       RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Free-text medication name is too long';
     END IF;
 
-    IF COALESCE(v_item->>'quantity', '') !~ '^[0-9]{1,10}$'
-       OR (v_item->>'quantity')::bigint <= 0
-       OR (v_item->>'quantity')::bigint > 2147483647 THEN
+    v_quantity_text := pg_catalog.btrim(COALESCE(v_item->>'quantity', ''));
+    IF v_quantity_text !~ '^[0-9]{1,10}
+  END LOOP;
+
+  v_payload := pg_catalog.jsonb_build_object(
+    'clinic_id', p_clinic_id,
+    'staff_id', p_staff_id,
+    'visit_id', p_visit_id,
+    'consultation_id', p_consultation_id,
+    'items', p_items
+  );
+  v_request_hash := pg_catalog.encode(
+    pg_catalog.sha256(pg_catalog.convert_to(v_payload::text, 'UTF8')),
+    'hex'
+  );
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_clinic_id::text || ':' || p_operation_id::text, 0)
+  );
+
+  SELECT *
+    INTO v_saved
+  FROM public.offline_mutation_idempotency
+  WHERE clinic_id = p_clinic_id
+    AND operation_id = p_operation_id
+  FOR UPDATE;
+
+  IF FOUND THEN
+    IF v_saved.operation_type <> 'prescription-order' THEN
+      RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'Operation ID is already used for another operation';
+    END IF;
+    IF v_saved.staff_id <> p_staff_id THEN
+      RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Operation ID belongs to another staff member';
+    END IF;
+    IF v_saved.request_hash IS NULL OR v_saved.request_hash <> v_request_hash THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Operation ID payload does not match the original prescription request; manual review is required';
+    END IF;
+
+    RETURN QUERY
+    SELECT true, NULLIF(v_saved.response->>'prescription_id', '')::uuid, true;
+    RETURN;
+  END IF;
+
+  INSERT INTO public.offline_mutation_idempotency (
+    clinic_id, operation_id, operation_type, staff_id, status, response, request_hash
+  ) VALUES (
+    p_clinic_id, p_operation_id, 'prescription-order', p_staff_id, 'completed', '{}'::jsonb, v_request_hash
+  );
+
+  SELECT v.*
+    INTO v_visit
+  FROM public.visits AS v
+  WHERE v.id = p_visit_id
+    AND v.clinic_id = p_clinic_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Visit is invalid or belongs to another clinic';
+  END IF;
+
+  SELECT c.*
+    INTO v_consultation
+  FROM public.consultations AS c
+  WHERE c.id = p_consultation_id
+    AND c.visit_id = p_visit_id
+    AND c.clinic_id = p_clinic_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Consultation is invalid or belongs to another clinic';
+  END IF;
+
+  IF v_staff.effective_role <> 'admin'::public.staff_role
+     AND v_consultation.doctor_id IS DISTINCT FROM p_staff_id THEN
+    RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Action restricted: only the assigned doctor or an Administrator may prescribe for this consultation';
+  END IF;
+
+  -- Validate available stock once per catalogue product, summing repeated
+  -- lines for the same product. No stock is reserved or decremented here.
+  FOR v_item IN SELECT value FROM pg_catalog.jsonb_array_elements(p_items)
+  LOOP
+    v_product_id := NULLIF(v_item->>'productId', '')::uuid;
+
+    IF v_product_id IS NOT NULL AND NOT (v_product_id = ANY(v_checked_products)) THEN
+      SELECT p.id,
+             p.is_active,
+             COALESCE((
+               SELECT SUM(public.batch_quantity_on_hand(b.id))
+               FROM public.batches AS b
+               WHERE b.product_id = p.id
+                 AND b.clinic_id = p_clinic_id
+                 AND b.status = 'active'
+             ), 0)::integer AS on_hand
+        INTO v_product
+      FROM public.products AS p
+      WHERE p.id = v_product_id
+        AND p.clinic_id = p_clinic_id
+      FOR UPDATE;
+
+      IF NOT FOUND OR NOT v_product.is_active THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Medication product is invalid or inactive';
+      END IF;
+
+      SELECT COALESCE(SUM(pg_catalog.btrim(x.item->>'quantity')::bigint), 0)
+        INTO v_total_quantity
+      FROM pg_catalog.jsonb_array_elements(p_items) AS x(item)
+      WHERE NULLIF(x.item->>'productId', '')::uuid = v_product_id;
+
+      IF v_product.on_hand < v_total_quantity THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Insufficient current stock for prescribed medication';
+      END IF;
+
+      v_checked_products := pg_catalog.array_append(v_checked_products, v_product_id);
+    END IF;
+  END LOOP;
+
+  INSERT INTO public.prescriptions (
+    clinic_id, visit_id, consultation_id, doctor_id
+  ) VALUES (
+    p_clinic_id, p_visit_id, p_consultation_id, p_staff_id
+  ) RETURNING id INTO v_prescription_id;
+
+  FOR v_item IN SELECT value FROM pg_catalog.jsonb_array_elements(p_items)
+  LOOP
+    v_product_id := NULLIF(v_item->>'productId', '')::uuid;
+    v_freetext := NULLIF(pg_catalog.btrim(v_item->>'freetextName'), '');
+    v_quantity := pg_catalog.btrim(v_item->>'quantity')::integer;
+    v_duration := NULLIF(pg_catalog.btrim(v_item->>'durationDays'), '')::integer;
+    v_dose := NULLIF(pg_catalog.btrim(v_item->>'dose'), '');
+    v_frequency := NULLIF(pg_catalog.btrim(v_item->>'frequency'), '');
+
+    INSERT INTO public.prescription_items (
+      prescription_id, product_id, drug_name_freetext, dose, frequency,
+      duration_days, quantity_prescribed
+    ) VALUES (
+      v_prescription_id, v_product_id, v_freetext, v_dose, v_frequency,
+      v_duration, v_quantity
+    );
+  END LOOP;
+
+  UPDATE public.offline_mutation_idempotency
+  SET response = pg_catalog.jsonb_build_object('prescription_id', v_prescription_id),
+      updated_at = pg_catalog.now()
+  WHERE clinic_id = p_clinic_id
+    AND operation_id = p_operation_id;
+
+  RETURN QUERY SELECT true, v_prescription_id, false;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.create_prescription_idempotent(
+  uuid, uuid, uuid, uuid, uuid, jsonb
+) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_prescription_idempotent(
+  uuid, uuid, uuid, uuid, uuid, jsonb
+) TO authenticated;
+ THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Medication quantity must be a positive integer';
+    END IF;
+    v_quantity_bigint := v_quantity_text::bigint;
+    IF v_quantity_bigint <= 0 OR v_quantity_bigint > 2147483647 THEN
       RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Medication quantity must be a positive integer';
     END IF;
 
-    IF NULLIF(pg_catalog.btrim(v_item->>'durationDays'), '') IS NOT NULL
-       AND (
-         pg_catalog.btrim(v_item->>'durationDays') !~ '^[0-9]{1,10}$'
-         OR pg_catalog.btrim(v_item->>'durationDays')::bigint <= 0
-         OR pg_catalog.btrim(v_item->>'durationDays')::bigint > 2147483647
-       ) THEN
-      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Medication duration must be a positive integer';
+    v_duration_text := NULLIF(pg_catalog.btrim(v_item->>'durationDays'), '');
+    IF v_duration_text IS NOT NULL THEN
+      IF v_duration_text !~ '^[0-9]{1,10}
+  END LOOP;
+
+  v_payload := pg_catalog.jsonb_build_object(
+    'clinic_id', p_clinic_id,
+    'staff_id', p_staff_id,
+    'visit_id', p_visit_id,
+    'consultation_id', p_consultation_id,
+    'items', p_items
+  );
+  v_request_hash := pg_catalog.encode(
+    pg_catalog.sha256(pg_catalog.convert_to(v_payload::text, 'UTF8')),
+    'hex'
+  );
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_clinic_id::text || ':' || p_operation_id::text, 0)
+  );
+
+  SELECT *
+    INTO v_saved
+  FROM public.offline_mutation_idempotency
+  WHERE clinic_id = p_clinic_id
+    AND operation_id = p_operation_id
+  FOR UPDATE;
+
+  IF FOUND THEN
+    IF v_saved.operation_type <> 'prescription-order' THEN
+      RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = 'Operation ID is already used for another operation';
+    END IF;
+    IF v_saved.staff_id <> p_staff_id THEN
+      RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Operation ID belongs to another staff member';
+    END IF;
+    IF v_saved.request_hash IS NULL OR v_saved.request_hash <> v_request_hash THEN
+      RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Operation ID payload does not match the original prescription request; manual review is required';
+    END IF;
+
+    RETURN QUERY
+    SELECT true, NULLIF(v_saved.response->>'prescription_id', '')::uuid, true;
+    RETURN;
+  END IF;
+
+  INSERT INTO public.offline_mutation_idempotency (
+    clinic_id, operation_id, operation_type, staff_id, status, response, request_hash
+  ) VALUES (
+    p_clinic_id, p_operation_id, 'prescription-order', p_staff_id, 'completed', '{}'::jsonb, v_request_hash
+  );
+
+  SELECT v.*
+    INTO v_visit
+  FROM public.visits AS v
+  WHERE v.id = p_visit_id
+    AND v.clinic_id = p_clinic_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Visit is invalid or belongs to another clinic';
+  END IF;
+
+  SELECT c.*
+    INTO v_consultation
+  FROM public.consultations AS c
+  WHERE c.id = p_consultation_id
+    AND c.visit_id = p_visit_id
+    AND c.clinic_id = p_clinic_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Consultation is invalid or belongs to another clinic';
+  END IF;
+
+  IF v_staff.effective_role <> 'admin'::public.staff_role
+     AND v_consultation.doctor_id IS DISTINCT FROM p_staff_id THEN
+    RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Action restricted: only the assigned doctor or an Administrator may prescribe for this consultation';
+  END IF;
+
+  -- Validate available stock once per catalogue product, summing repeated
+  -- lines for the same product. No stock is reserved or decremented here.
+  FOR v_item IN SELECT value FROM pg_catalog.jsonb_array_elements(p_items)
+  LOOP
+    v_product_id := NULLIF(v_item->>'productId', '')::uuid;
+
+    IF v_product_id IS NOT NULL AND NOT (v_product_id = ANY(v_checked_products)) THEN
+      SELECT p.id,
+             p.is_active,
+             COALESCE((
+               SELECT SUM(public.batch_quantity_on_hand(b.id))
+               FROM public.batches AS b
+               WHERE b.product_id = p.id
+                 AND b.clinic_id = p_clinic_id
+                 AND b.status = 'active'
+             ), 0)::integer AS on_hand
+        INTO v_product
+      FROM public.products AS p
+      WHERE p.id = v_product_id
+        AND p.clinic_id = p_clinic_id
+      FOR UPDATE;
+
+      IF NOT FOUND OR NOT v_product.is_active THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Medication product is invalid or inactive';
+      END IF;
+
+      SELECT COALESCE(SUM(pg_catalog.btrim(x.item->>'quantity')::bigint), 0)
+        INTO v_total_quantity
+      FROM pg_catalog.jsonb_array_elements(p_items) AS x(item)
+      WHERE NULLIF(x.item->>'productId', '')::uuid = v_product_id;
+
+      IF v_product.on_hand < v_total_quantity THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Insufficient current stock for prescribed medication';
+      END IF;
+
+      v_checked_products := pg_catalog.array_append(v_checked_products, v_product_id);
+    END IF;
+  END LOOP;
+
+  INSERT INTO public.prescriptions (
+    clinic_id, visit_id, consultation_id, doctor_id
+  ) VALUES (
+    p_clinic_id, p_visit_id, p_consultation_id, p_staff_id
+  ) RETURNING id INTO v_prescription_id;
+
+  FOR v_item IN SELECT value FROM pg_catalog.jsonb_array_elements(p_items)
+  LOOP
+    v_product_id := NULLIF(v_item->>'productId', '')::uuid;
+    v_freetext := NULLIF(pg_catalog.btrim(v_item->>'freetextName'), '');
+    v_quantity := pg_catalog.btrim(v_item->>'quantity')::integer;
+    v_duration := NULLIF(pg_catalog.btrim(v_item->>'durationDays'), '')::integer;
+    v_dose := NULLIF(pg_catalog.btrim(v_item->>'dose'), '');
+    v_frequency := NULLIF(pg_catalog.btrim(v_item->>'frequency'), '');
+
+    INSERT INTO public.prescription_items (
+      prescription_id, product_id, drug_name_freetext, dose, frequency,
+      duration_days, quantity_prescribed
+    ) VALUES (
+      v_prescription_id, v_product_id, v_freetext, v_dose, v_frequency,
+      v_duration, v_quantity
+    );
+  END LOOP;
+
+  UPDATE public.offline_mutation_idempotency
+  SET response = pg_catalog.jsonb_build_object('prescription_id', v_prescription_id),
+      updated_at = pg_catalog.now()
+  WHERE clinic_id = p_clinic_id
+    AND operation_id = p_operation_id;
+
+  RETURN QUERY SELECT true, v_prescription_id, false;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.create_prescription_idempotent(
+  uuid, uuid, uuid, uuid, uuid, jsonb
+) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_prescription_idempotent(
+  uuid, uuid, uuid, uuid, uuid, jsonb
+) TO authenticated;
+ THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Medication duration must be a positive integer';
+      END IF;
+      v_duration_bigint := v_duration_text::bigint;
+      IF v_duration_bigint <= 0 OR v_duration_bigint > 2147483647 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Medication duration must be a positive integer';
+      END IF;
     END IF;
   END LOOP;
 
