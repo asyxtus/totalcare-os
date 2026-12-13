@@ -2,7 +2,7 @@
 
 // components/InsuranceTab.tsx
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createInsurerAction, createClaimAction, submitClaimAction, updateClaimStatusAction, recordClaimPaymentAction } from '@/lib/actions/insurance'
 import { useLang } from '@/lib/i18n/LangContext'
@@ -90,6 +90,7 @@ function ClaimRow({ claim }: { claim: Claim }) {
   const [mode, setMode] = useState<'none' | 'status' | 'payment'>('none')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const paymentOperationId = useRef<string | null>(null)
   const status = STATUS_LABELS[claim.status] ?? STATUS_LABELS.draft
 
   async function handleSubmit(action: string, formData: FormData) {
@@ -98,12 +99,20 @@ function ClaimRow({ claim }: { claim: Claim }) {
     let result
     if (action === 'submit') result = await submitClaimAction(claim.id)
     else if (action === 'status') result = await updateClaimStatusAction(claim.id, formData)
-    else result = await recordClaimPaymentAction(claim.id, formData)
+    else {
+      const operationId = paymentOperationId.current ?? crypto.randomUUID()
+      paymentOperationId.current = operationId
+      result = await recordClaimPaymentAction(claim.id, formData, operationId)
+    }
 
     if (result && 'error' in result && result.error) {
       setError(result.error)
       setSubmitting(false)
     } else {
+      if (action === 'payment' && 'paymentId' in result && result.paymentId) {
+        window.open(`/print/payments/${result.paymentId}`, '_blank')
+      }
+      paymentOperationId.current = null
       setSubmitting(false)
       setMode('none')
       router.refresh()
@@ -162,7 +171,7 @@ function ClaimRow({ claim }: { claim: Claim }) {
       )}
       {mode === 'payment' && (
         <form action={(fd) => handleSubmit('payment', fd)} style={{ display: 'flex', gap: '8px', padding: '0 14px 10px' }}>
-          <input name="amount_received_xaf" type="number" step="any" defaultValue={claim.total_approved_xaf ?? claim.total_claimed_xaf} placeholder={lang==='fr'?'Montant reçu (FCFA)':'Amount received (FCFA)'} required style={{ ...inputStyle, width: '160px' }} />
+          <input name="amount_received_xaf" type="number" step="any" defaultValue={claim.total_approved_xaf ?? claim.total_claimed_xaf} onChange={() => { paymentOperationId.current = null }} placeholder={lang==='fr'?'Montant reçu (FCFA)':'Amount received (FCFA)'} required style={{ ...inputStyle, width: '160px' }} />
           <button type="submit" disabled={submitting} style={{ fontSize: '11px', padding: '6px 14px', borderRadius: 'var(--radius-sm)', border: 'none', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>
             {submitting ? '…' : (lang==='fr'?'Confirmer la réception':'Confirm receipt')}
           </button>
