@@ -150,6 +150,10 @@ export async function collectPayment(invoiceId: string, formData: FormData, oper
     .maybeSingle()
 
   if (error || !invoice) return friendlyError('collectPayment', 'Impossible de retrouver cette facture.', error)
+  const invoiceChargeIds = new Set((invoice.invoice_items ?? []).map((item: any) => item.service_charge_id))
+  if (selectedChargeIds?.some(id => !invoiceChargeIds.has(id))) {
+    return { error: 'The selected charge does not belong to this invoice.' }
+  }
   const eligibleChargeIds = (invoice.invoice_items ?? []).filter((item: any) => {
     const charge = item.service_charges
     return charge && !charge.payment_reconciliation_required &&
