@@ -2,12 +2,9 @@
 
 // components/CashierCollectForm.tsx
 //
-// Collects payment for a patient who may have MULTIPLE invoices and/or
-// uninvoiced charges pending at once. The entered amount is distributed
-// across them in order (oldest charge first), capped at each invoice's
-// own remaining balance — never submitting more to one invoice than it
-// can accept. Fires one collectPayment call per invoice touched, plus one
-// collectChargesDirectly call for any uninvoiced remainder.
+// Collects one patient handover across all selected charges. The server
+// creates one payment, allocates it FIFO across invoices/charges, and returns
+// one receipt. Retries reuse the same operation UUID until the payload changes.
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -21,9 +18,9 @@ interface ChargeRow {
 }
 
 export default function CashierCollectForm({
-  invoiceIds, chargeIds = [], charges = [], balanceXaf, patientId,
+  chargeIds = [], charges = [], balanceXaf, patientId,
 }: {
-  invoiceIds: string[]
+  invoiceIds?: string[]
   chargeIds?: string[]
   charges?: ChargeRow[]
   balanceXaf: number
