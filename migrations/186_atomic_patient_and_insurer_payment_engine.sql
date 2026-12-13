@@ -450,6 +450,9 @@ BEGIN
       (v_split->>'amount')::numeric,nullif(trim(v_split->>'provider_transaction_ref'),''));
   END LOOP;
 
+  -- Suppress per-lab-item encounter reconciliation triggers while this RPC
+  -- updates multiple charges; this function reconciles each affected visit once.
+  PERFORM pg_catalog.set_config('app.skip_encounter_reconcile','on',true);
   v_remaining := p_total_amount_xaf;
   FOR v_charge IN
     SELECT sc.id,sc.visit_id,sc.created_at,
@@ -813,26 +816,48 @@ CREATE OR REPLACE FUNCTION public.audit_lab_payment_allocation()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $function$
-DECLARE v_item_id uuid; v_clinic_id uuid; v_received_by uuid; v_paid numeric; v_due numeric;
+DECLARE v_clinic_id uuid; v_received_by uuid;
 BEGIN
-  SELECT loi.id,loi.clinic_id,p.received_by,
-         coalesce(sc.patient_paid_xaf,0),
-         coalesce(sc.patient_portion_xaf,sc.amount_xaf)
-    INTO v_item_id,v_clinic_id,v_received_by,v_paid,v_due
-  FROM public.lab_order_items loi
-  JOIN public.service_charges sc ON sc.id=loi.service_charge_id
+  SELECT sc.clinic_id,p.received_by
+    INTO v_clinic_id,v_received_by
+  FROM public.service_charges sc
   JOIN public.payments p ON p.id=NEW.payment_id
-  WHERE loi.service_charge_id=NEW.service_charge_id
-  LIMIT 1;
-  IF v_item_id IS NULL THEN RETURN NEW; END IF;
-  IF NEW.payer_type='patient' AND v_paid>=v_due THEN
-    UPDATE public.lab_order_items
-    SET billing_status='paid',authorization_status='paid'
-    WHERE id=v_item_id AND billing_status NOT IN ('deferred','cancelled');
-    INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
-    VALUES(v_clinic_id,v_received_by,'laboratory.item_paid','lab_order_item',v_item_id,
-      jsonb_build_object('service_charge_id',NEW.service_charge_id,'payment_id',NEW.payment_id,
-        'amount_xaf',NEW.amount_xaf,'payer_type',NEW.payer_type));
+  WHERE sc.id=NEW.service_charge_id;
+
+  IF v_clinic_id IS NULL THEN RETURN NEW; END IF;
+
+  INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
+  VALUES(
+    v_clinic_id,v_received_by,
+    CASE WHEN NEW.payer_type='insurer'
+      THEN 'insurance.insurer_payment_allocated'
+      ELSE 'billing.patient_payment_allocated' END,
+    'service_charge',NEW.service_charge_id,
+    jsonb_build_object('payment_id',NEW.payment_id,'amount_xaf',NEW.amount_xaf,'payer_type',NEW.payer_type)
+  );
+  -- Do not update lab_order_items here. The canonical service-charge update
+  -- trigger synchronizes lab billing state; the encounter trigger is batched
+  -- by app.skip_encounter_reconcile and called once by the payment RPC.
+  RETURN NEW;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.reconcile_encounter_after_lab_item_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $function$
+DECLARE v_visit_id uuid;
+BEGIN
+  IF coalesce(current_setting('app.skip_encounter_reconcile',true),'off')='on' THEN
+    RETURN NEW;
+  END IF;
+  SELECT lo.visit_id INTO v_visit_id
+  FROM public.lab_orders lo
+  WHERE lo.id=NEW.lab_order_id;
+  IF v_visit_id IS NOT NULL THEN
+    PERFORM public.advance_encounter_status(v_visit_id);
   END IF;
   RETURN NEW;
 END;
