@@ -32,6 +32,11 @@ function isUuid(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
 }
 
+function isMissingRpcError(code: string | undefined, message: string): boolean {
+  return code === 'PGRST202' || code === '42883' ||
+    (/schema cache/i.test(message) && /function/i.test(message))
+}
+
 function isPermanentPrescriptionError(message: string): boolean {
   const text = message.toLowerCase()
   return [
@@ -88,6 +93,15 @@ export async function createPrescriptionIdempotent(
   })
 
   if (error) {
+    if (isMissingRpcError(error.code, error.message ?? '')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Synchronisation de l'ordonnance bloquée : la fonction requise est indisponible sur le serveur. L'ordonnance reste chiffrée sur cet appareil et n'a pas été synchronisée. Contactez l'administrateur de la clinique ; réessayez après correction du serveur."
+          : 'Prescription sync is blocked: the required database function is unavailable on the server. The prescription remains encrypted on this device and has not synchronized. Contact your clinic administrator; retry only after the server is fixed.',
+      }
+    }
+
     if (isPermanentPrescriptionError(error.message)) {
       return { blocked: true, error: 'This prescription could not be synchronized because its medication data, authorization, or current stock is no longer valid. Review it before retrying.' }
     }
