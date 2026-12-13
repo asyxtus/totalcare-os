@@ -16,6 +16,9 @@ const ids = {
   nurseUser: '00000000-0000-4000-8000-000000001101',
   nurseB: '00000000-0000-4000-8000-000000001012',
   nurseBUser: '00000000-0000-4000-8000-000000001102',
+  multiUser: '00000000-0000-4000-8000-000000001105',
+  multiStaffA: '00000000-0000-4000-8000-000000001015',
+  multiStaffB: '00000000-0000-4000-8000-000000001016',
   auditor: '00000000-0000-4000-8000-000000001013',
   auditorUser: '00000000-0000-4000-8000-000000001103',
   inactive: '00000000-0000-4000-8000-000000001014',
@@ -91,8 +94,10 @@ async function main() {
        VALUES ($1,$2,$3,'nurse','nurse',true),
               ($4,$5,$6,'nurse','nurse',true),
               ($7,$2,$8,'auditor','auditor',true),
-              ($9,$2,$10,'nurse','nurse',false)`,
-      [ids.nurse,ids.clinicA,ids.nurseUser,ids.nurseB,ids.clinicB,ids.nurseBUser,ids.auditor,ids.auditorUser,ids.inactive,ids.inactiveUser]
+              ($9,$2,$10,'nurse','nurse',false),
+              ($11,$2,$12,'nurse','nurse',true),
+              ($13,$5,$12,'nurse','nurse',true)`,
+      [ids.nurse,ids.clinicA,ids.nurseUser,ids.nurseB,ids.clinicB,ids.nurseBUser,ids.auditor,ids.auditorUser,ids.inactive,ids.inactiveUser,ids.multiStaffA,ids.multiUser,ids.multiStaffB]
     )
     await client.query(
       `INSERT INTO public.visits (id,clinic_id,status) VALUES
@@ -123,6 +128,11 @@ async function main() {
 
     await setActor(ids.nurseUser)
     await expectDenied(() => advance(ids.visitCross), 'cross-clinic visit ID')
+
+    // The same auth user may have distinct staff memberships in multiple clinics.
+    await setActor(ids.multiUser)
+    const multiClinic = await advance(ids.visitCross)
+    assert.equal(multiClinic.rows[0].journey.status,'discharged','actor membership is resolved for the target visit clinic, not chosen arbitrarily')
 
     await setActor(ids.auditorUser)
     await expectDenied(() => advance(ids.visitLab), 'auditor role')
