@@ -258,7 +258,7 @@
       "filename": "165_backfill_completed_encounters.sql",
       "git_blob_sha": "ee40d619ec9f5f4f4bf94f84f0d4073e06d7113e",
       "status": "unresolved_data_backfill",
-      "evidence": "Current aggregate re-evaluation of the migration's transition logic found 4 of 14 currently waiting_lab/waiting_pharmacy/billing encounters that would transition under today's state (1 billing→discharged, 2 waiting_lab→billing, 1 waiting_lab→discharged, 1 waiting_pharmacy→discharged; correction: 5 total transitions). This does not prove whether historical candidates were processed; new visits may have entered these states after the one-time migration. Do not replay."
+      "evidence": "A read-only re-evaluation of the current transition logic found 5 of 14 currently waiting_lab/waiting_pharmacy/billing encounters that would transition now (1 billing→discharged, 2 waiting_lab→billing, 1 waiting_lab→discharged, 1 waiting_pharmacy→discharged). This does not prove whether historical candidates were processed; new visits may have entered these states after the one-time migration. Do not replay."
     },
     {
       "filename": "166_lab_state_aware_encounter_reconciliation.sql",
