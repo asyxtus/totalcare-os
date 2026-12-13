@@ -82,11 +82,6 @@ BEGIN
       MESSAGE = 'Action restricted: your staff account or clinic is inactive, or this record belongs to another clinic or staff session';
   END IF;
 
-  IF v_staff.effective_role NOT IN ('nurse'::public.staff_role, 'admin'::public.staff_role) THEN
-    RAISE EXCEPTION USING ERRCODE = '42501',
-      MESSAGE = 'Action restricted: your active role must be Nurse or Administrator to submit triage';
-  END IF;
-
   IF p_triage_priority IS NULL OR p_triage_priority NOT IN ('routine', 'urgent', 'critical') THEN
     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Invalid triage priority';
   END IF;
@@ -155,6 +150,11 @@ BEGIN
            COALESCE(v_saved.response->'flags', '[]'::jsonb),
            true;
     RETURN;
+  END IF;
+
+  IF v_staff.effective_role NOT IN ('nurse'::public.staff_role, 'admin'::public.staff_role) THEN
+    RAISE EXCEPTION USING ERRCODE = '42501',
+      MESSAGE = 'Action restricted: your active role must be Nurse or Administrator to submit triage';
   END IF;
 
   INSERT INTO public.offline_mutation_idempotency (
@@ -306,11 +306,6 @@ BEGIN
       MESSAGE = 'Action restricted: your staff account or clinic is inactive, or this record belongs to another clinic or staff session';
   END IF;
 
-  IF v_staff.effective_role NOT IN ('doctor'::public.staff_role, 'admin'::public.staff_role) THEN
-    RAISE EXCEPTION USING ERRCODE = '42501',
-      MESSAGE = 'Action restricted: your active role must be Doctor or Administrator to create a prescription';
-  END IF;
-
   IF p_items IS NULL THEN
     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Invalid prescription items data: provide a JSON array';
   END IF;
@@ -402,6 +397,11 @@ BEGIN
     RETURN QUERY
     SELECT true, NULLIF(v_saved.response->>'prescription_id', '')::uuid, true;
     RETURN;
+  END IF;
+
+  IF v_staff.effective_role NOT IN ('doctor'::public.staff_role, 'admin'::public.staff_role) THEN
+    RAISE EXCEPTION USING ERRCODE = '42501',
+      MESSAGE = 'Action restricted: your active role must be Doctor or Administrator to create a prescription';
   END IF;
 
   INSERT INTO public.offline_mutation_idempotency (
