@@ -28,22 +28,24 @@ export default async function PatientBillingAccountPage({
 
   const { data: invoices, error: invoicesError } = await supabase
     .from('invoices')
-    .select('id, invoice_number, total_amount_xaf, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf))')
+    .select('id, invoice_number, total_amount_xaf, patient_total_xaf, patient_paid_xaf, insurer_total_xaf, insurer_paid_xaf, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required))')
     .eq('patient_id', id)
     .order('created_at', { ascending: false })
 
   const invoiceIds = (invoices ?? []).map((inv) => inv.id)
 
-  // Also fetch service charges with no invoice — these are genuinely owed
-  // but won't appear in the invoices list. Common with lab charges ordered
-  // after the consultation invoice was already created.
-  const { data: uninvoicedCharges } = await supabase
+  // service_charges are linked to invoices through invoice_items, not an
+  // invoice_id column on service_charges. Build the set from the actual link.
+  const invoicedChargeIds = new Set((invoices ?? []).flatMap((inv: any) =>
+    (inv.invoice_items ?? []).map((item: any) => item.service_charge_id)
+  ))
+  const { data: pendingCharges } = await supabase
     .from('service_charges')
-    .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, status')
+    .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required, status')
     .eq('patient_id', id)
     .in('status', ['pending', 'partial'])
-    .is('invoice_id', null)
     .order('created_at', { ascending: false })
+  const uninvoicedCharges = (pendingCharges ?? []).filter(sc => !invoicedChargeIds.has(sc.id))
 
   const { data: payments, error: paymentsError } = invoiceIds.length > 0
     ? await supabase
@@ -91,16 +93,11 @@ export default async function PatientBillingAccountPage({
           borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: '1rem',
         }}>
           <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-warning-text)', margin: '0 0 8px' }}>
-            {lang === 'fr' ? '⚠ Frais non facturés en attente de paiement' : '⚠ Uninvoiced charges pending payment'}
-          </p>
-          <p style={{ fontSize: '11px', color: 'var(--color-warning-text)', margin: '0 0 10px' }}>
-            {lang === 'fr'
-              ? 'Ces frais ont été générés (laboratoire, pharmacie, etc.) mais ne font partie d\'aucune facture. Ils doivent être encaissés séparément.'
-              : 'These charges were generated (lab, pharmacy, etc.) but are not part of any invoice. They must be collected separately.'}
+            {lang === 'fr' ? 'Frais non facturés en attente de paiement' : 'Uninvoiced charges pending payment'}
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}>
-            {(uninvoicedCharges ?? []).map((sc: any) => {
-              const owed = Number(sc.patient_portion_xaf ?? sc.amount_xaf) - Number(sc.amount_paid_xaf ?? 0)
+            {uninvoicedCharges.map((sc: any) => {
+              const owed = Number(sc.patient_portion_xaf ?? sc.amount_xaf) - Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)
               const CATEGORY: Record<string, { fr: string; en: string }> = {
                 lab: { fr: 'Laboratoire', en: 'Laboratory' },
                 pharmacy: { fr: 'Pharmacie', en: 'Pharmacy' },
@@ -109,21 +106,27 @@ export default async function PatientBillingAccountPage({
               }
               const cat = CATEGORY[sc.category] ?? { fr: sc.category, en: sc.category }
               return (
-                <div key={sc.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                  <span>{sc.description} <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>— {lang === 'fr' ? cat.fr : cat.en}</span></span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{owed.toLocaleString(locale)} FCFA</span>
+                <div key={sc.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '13px' }}>
+                  <span>
+                    {sc.description} <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>— {lang === 'fr' ? cat.fr : cat.en}</span>
+                    {sc.payment_reconciliation_required && <span style={{ display: 'block', fontSize: '11px', color: 'var(--color-critical-text)' }}>{lang === 'fr' ? 'Ancien paiement à rapprocher — encaissement bloqué' : 'Legacy payment needs reconciliation — collection blocked'}</span>}
+                  </span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{Math.max(0, owed).toLocaleString(locale)} FCFA</span>
                 </div>
               )
             })}
           </div>
-          <CollectPaymentForm
-            invoiceId={null}
-            chargeIds={(uninvoicedCharges ?? []).map((sc: any) => sc.id)}
-            totalOwed={(uninvoicedCharges ?? []).reduce((sum: number, sc: any) =>
-              sum + Number(sc.patient_portion_xaf ?? sc.amount_xaf) - Number(sc.amount_paid_xaf ?? 0), 0)}
-            lang={lang}
-            locale={locale}
-          />
+          {uninvoicedCharges.some((sc: any) => !sc.payment_reconciliation_required) && (
+            <CollectPaymentForm
+              invoiceId={null}
+              patientId={id}
+              chargeIds={uninvoicedCharges.filter((sc: any) => !sc.payment_reconciliation_required).map((sc: any) => sc.id)}
+              totalOwed={uninvoicedCharges.filter((sc: any) => !sc.payment_reconciliation_required).reduce((sum: number, sc: any) =>
+                sum + Math.max(0, Number(sc.patient_portion_xaf ?? sc.amount_xaf) - Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)), 0)}
+              lang={lang}
+              locale={locale}
+            />
+          )}
         </div>
       )}
 
@@ -132,15 +135,18 @@ export default async function PatientBillingAccountPage({
       )}
 
       {(invoices ?? []).map((inv: any) => {
-        const paid = paidByInvoice.get(inv.id) ?? 0
-        // Patient-owed total, per item, using patient_portion_xaf when
-        // insurance applies — this directly feeds CollectPaymentForm's
-        // amount below.
-        const patientOwed = (inv.invoice_items ?? []).reduce((sum: number, item: any) => {
-          const portion = item.service_charges?.patient_portion_xaf
-          return sum + Number(portion != null ? portion : item.amount_xaf)
-        }, 0)
-        const balance = patientOwed - paid
+        const invoiceCharges = (inv.invoice_items ?? []).map((item: any) => item.service_charges).filter(Boolean)
+        const patientOwed = Number(inv.patient_total_xaf ?? (inv.invoice_items ?? []).reduce((sum: number, item: any) =>
+          sum + Number(item.service_charges?.patient_portion_xaf ?? item.amount_xaf), 0))
+        const patientPaid = Number(inv.patient_paid_xaf ?? invoiceCharges.reduce((sum: number, sc: any) =>
+          sum + Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0), 0))
+        const balance = Math.max(0, patientOwed - patientPaid)
+        const hasLegacyHold = invoiceCharges.some((sc: any) => sc.payment_reconciliation_required)
+        const payableChargeIds = (inv.invoice_items ?? []).filter((item: any) => {
+          const sc = item.service_charges
+          return sc && !sc.payment_reconciliation_required &&
+            Number(sc.patient_portion_xaf ?? item.amount_xaf) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)
+        }).map((item: any) => item.service_charge_id)
         const invoicePayments = (payments ?? []).filter((p: any) => p.invoice_id === inv.id)
 
         return (
@@ -178,7 +184,8 @@ export default async function PatientBillingAccountPage({
               </div>
             </div>
 
-            {balance > 0 && <CollectPaymentForm invoiceId={inv.id} balance={balance} />}
+            {balance > 0 && hasLegacyHold && <p style={{ fontSize: '11px', color: 'var(--color-critical-text)' }}>{lang === 'fr' ? 'Un ancien paiement doit être rapproché avant tout nouvel encaissement sur cette facture.' : 'A legacy payment must be reconciled before collecting this invoice again.'}</p>}
+            {balance > 0 && !hasLegacyHold && <CollectPaymentForm invoiceId={inv.id} chargeIds={payableChargeIds} patientId={id} balance={balance} />}
 
             {invoicePayments.length > 0 && (
               <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--color-border-subtle)' }}>
