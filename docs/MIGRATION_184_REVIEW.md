@@ -2,7 +2,7 @@
 
 **File:** `migrations/184_offline_sync_rpc_hardening.sql`  
 **Branch:** `audit/offline-sync-hardening`  
-**Status:** Prepared for review; not approved for production execution.
+**Status:** Applied to the live Supabase database on 2026-12-13 after explicit user approval. Application code remains in the open draft PR.
 
 ## Purpose
 
@@ -107,14 +107,14 @@ Tests must use disposable clinic/staff/visit fixtures and separate authenticated
 
 - The current live database has PostgreSQL 17 and the built-in `pg_catalog.sha256(bytea)` function. This was confirmed by read-only catalog queries.
 - The current staff role enum includes `nurse`, `doctor`, and `admin`; `active_role` is the selected role and is used by the existing `current_staff_role()` helper.
-- The live idempotency table has the unique `(clinic_id, operation_id)` key and currently has no request_hash column.
+- Before migration 184, the live idempotency table had the unique `(clinic_id, operation_id)` key and no request_hash column. Migration 184 added the nullable SHA-256 request_hash column and format constraint.
 - The live visit/vitals/triage-assessment and prescription/product/batch column definitions were inspected read-only.
-- SQL has not been executed against production. CI includes a disposable PostgreSQL 17 fixture and integration tests for the migration; the latest run must pass before production approval.
+- Before deployment, the SQL was tested against a disposable PostgreSQL 17 fixture. GitHub Actions run #107 passed the PostgreSQL integration suite, TypeScript check and production build. The migration was subsequently applied to production after explicit approval.
 - The Supabase CLI is not installed in the current working environment, so this file was added directly to the existing numbered-migration repository convention. Do not claim it was generated with `supabase migration new`.
 
 ## Production status
 
-No production DDL, function, grant, data, or migration-ledger changes have been made for migration 184. The manifest records this migration as `prepared_not_applied` and `not_approved`.
+This status section records the pre-deployment review state. The migration was later approved and applied; see the production deployment record below.
 
 ## Production deployment record — 2026-12-13
 
