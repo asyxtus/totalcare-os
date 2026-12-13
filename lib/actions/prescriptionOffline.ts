@@ -80,14 +80,6 @@ export async function createPrescriptionIdempotent(
   }
 
   const staff = await getCurrentStaff()
-  if (!['doctor', 'admin'].includes(staff.role)) {
-    return {
-      blocked: true,
-      error: staff.preferredLanguage === 'fr'
-        ? "Action réservée aux médecins ou à un administrateur. Votre rôle actif actuel ne permet pas de créer une ordonnance. Changez de rôle si vous y êtes autorisé, ou contactez l'administrateur de la clinique."
-        : 'Restricted action: only a Doctor or Administrator can create a prescription. Your current active role does not have this permission. Switch roles if authorized, or contact your clinic administrator.',
-    }
-  }
   if (staff.clinicId !== payload.clinicId || staff.staffId !== payload.staffId) {
     return { blocked: true, error: 'This offline prescription belongs to a different clinical session. Review it from the Sync Center.' }
   }
