@@ -128,7 +128,7 @@ export default function CashierCollectForm({
         {new Set(charges.map(c => c.invoice_id ?? 'none')).size > 1 && (
           <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', margin: '0 0 16px' }}>
             {lang === 'fr'
-              ? 'Réparti automatiquement sur plusieurs factures.'
+              ? 'Un seul paiement et un seul reçu couvriront les frais sélectionnés, même sur plusieurs factures.'
               : 'One payment and one receipt will cover the selected charges across invoices.'}
           </p>
         )}
