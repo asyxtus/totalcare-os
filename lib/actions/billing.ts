@@ -204,19 +204,19 @@ export async function closeShift(shiftId: string, formData: FormData) {
   return { success: true }
 }
 
-export async function reversePaymentAction(paymentId: string, reason: string) {
-  const staff = await getCurrentStaff()
+export async function reversePaymentAction(paymentId: string, reason: string, operationId?: string) {
+  await getCurrentStaff()
   const supabase = await createClient()
 
   if (!reason.trim()) return { error: 'Un motif est requis pour annuler un paiement.' }
 
-  const { error } = await supabase.rpc('reverse_payment', {
+  const { error } = await supabase.rpc('reverse_payment_atomic', {
     p_payment_id: paymentId,
-    p_reversed_by: staff.staffId,
     p_reason: reason,
+    p_operation_id: operationId || randomUUID(),
   })
 
-  if (error) return friendlyError('reverse_payment', 'Impossible d\'annuler ce paiement.', error)
+  if (error) return friendlyError('reverse_payment_atomic', 'Impossible d\'annuler ce paiement.', error)
 
   revalidatePath('/billing')
   return { success: true }
