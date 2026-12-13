@@ -19,7 +19,7 @@ const ids = {
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
   invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204),
   legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303), reversedPayment:id(304),
-  claim:id(401), labOrder:id(110), labItem:id(111),
+  claim:id(401), labOrder:id(110), labItem:id(111), staleCharge:id(112),
 }
 async function actor(userId) {
   await client.query('RESET ROLE')
@@ -76,10 +76,11 @@ async function main() {
       ($10,$2,$3,$4,'lab','New patient charge B',500,0,'pending',500,0,NULL),
       ($11,$2,$3,$4,'lab','New uninvoiced charge',200,0,'pending',200,0,NULL),
       ($12,$2,$3,$4,'lab','Concurrency charge',100,0,'pending',100,0,NULL),
-      ($13,$14,$15,$16,'lab','Cross-clinic charge',100,0,'pending',100,0,NULL)`,
+      ($13,$14,$15,$16,'lab','Cross-clinic charge',100,0,'pending',100,0,NULL),
+      ($17,$2,$3,$4,'lab','Stale gross test charge',600,0,'pending',600,2400,$5)`,
       [ids.legacyCharge,ids.clinicA,ids.patientA,ids.visitA,ids.insurer,
        ids.directCharge,ids.heldCharge,ids.invoiceBackfillCharge,ids.chargeA,ids.chargeB,
-       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB])
+       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB,ids.staleCharge])
     await client.query(`INSERT INTO public.invoices(id,clinic_id,patient_id,visit_id,invoice_number,total_amount_xaf,amount_paid_xaf,status)
       VALUES ($1,$2,$3,$4,'LEGACY-1',1000,100,'partial'),
              ($5,$2,$3,$4,'LEGACY-2',400,75,'partial'),
@@ -126,6 +127,19 @@ async function main() {
     assert.equal(createdInvoiceCheck.rows[0].total_amount_xaf,'300.00')
     assert.equal(createdInvoiceCheck.rows[0].patient_total_xaf,'300.00')
     assert.equal(createdInvoiceCheck.rows[0].insurer_total_xaf,'0.00')
+    await expectRejected(
+      ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.uninvoicedCharge,ids.concurrentCharge],ids.receptionist]),
+      /already linked to an invoice/
+    )
+    const staleInvoice=await client.query('SELECT public.open_invoice_for_charge($1,$2) AS invoice_id',[ids.staleCharge,ids.receptionist])
+    const staleInvoiceCheck=await client.query(
+      'SELECT total_amount_xaf,patient_total_xaf,insurer_total_xaf FROM public.invoices WHERE id=$1',[staleInvoice.rows[0].invoice_id]
+    )
+    assert.deepEqual(staleInvoiceCheck.rows[0],{total_amount_xaf:'3000.00',patient_total_xaf:'600.00',insurer_total_xaf:'2400.00'})
+    await expectRejected(
+      ()=>client.query('SELECT public.open_invoice_for_charge($1,$2)',[ids.staleCharge,ids.receptionist]),
+      /already linked to an invoice/
+    )
     await expectRejected(
       ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.chargeB,ids.crossClinicCharge],ids.receptionist]),
       /All charges must belong to one patient, clinic and encounter/
