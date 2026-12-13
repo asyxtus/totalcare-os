@@ -115,3 +115,17 @@ Tests must use disposable clinic/staff/visit fixtures and separate authenticated
 ## Production status
 
 No production DDL, function, grant, data, or migration-ledger changes have been made for migration 184. The manifest records this migration as `prepared_not_applied` and `not_approved`.
+
+## Production deployment record — 2026-12-13
+
+Migration `184_offline_sync_rpc_hardening.sql` was applied to the live TotalCareOS Supabase project after explicit user approval.
+
+- Supabase migration version: `20261213144023`.
+- Migration Git blob SHA: `2c28778054918897066a3e093a40159657986cf1`.
+- The custom `public.schema_migrations` ledger records `184_offline_sync_rpc_hardening.sql`.
+- Post-deployment verification confirmed both RPCs exist; `anon` cannot execute either; `authenticated` can execute both; and both functions have the pinned `pg_catalog, public, pg_temp` search path.
+- The `request_hash` column and SHA-256 format constraint exist.
+- No existing `triage_capture` or `prescription-order` idempotency rows required legacy hash backfill.
+- Supabase critical security checks returned no findings.
+
+The migration is additive: it adds one nullable column and installs/restricts two RPCs. It does not modify existing patient rows, prescriptions, stock quantities, or stock movements. The PostgreSQL 17 integration suite passed in GitHub Actions run 107 before deployment. A real authenticated clinic-user end-to-end workflow has not yet been exercised after deployment. The application changes remain in the open draft PR; database deployment does not mean that PR has been merged or the production frontend redeployed.
