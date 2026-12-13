@@ -103,7 +103,7 @@ async function main() {
     await client.query('INSERT INTO public.lab_orders (id,visit_id) VALUES ($1,$2),($3,$4)',[ids.orderLab,ids.visitLab,ids.orderReopen,ids.visitReopen])
     await client.query(
       `INSERT INTO public.lab_order_items (id,lab_order_id,status,billing_status)
-       VALUES ($1,$2,'completed','paid'),($3,$4,'pending','paid')`,
+       VALUES ($1,$2,'pending','paid'),($3,$4,'pending','paid')`,
       [ids.labItem,ids.orderLab,ids.reopenItem,ids.orderReopen]
     )
     await client.query('INSERT INTO public.prescriptions (id,visit_id,status) VALUES ($1,$2,\'pending\')',[ids.prescription,ids.visitPharmacy])
