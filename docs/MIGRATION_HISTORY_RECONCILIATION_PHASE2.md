@@ -8,7 +8,7 @@
 
 ## Executive summary
 
-The first-pass manifest now classifies all 62 repository migration files that are absent from the live ledger. It is deliberately evidence-based and does not treat a missing ledger filename as proof that the migration's SQL is unapplied.
+The reconciliation classified the 62 historical repository migration files absent from the live ledger. The manifest now also tracks the newly prepared migration 184 separately as `prepared_not_applied` and `not_approved`. It is deliberately evidence-based and does not treat a missing ledger filename as proof that the migration's SQL is unapplied.
 
 | Classification | Files | Meaning |
 |---|---:|---|
@@ -20,11 +20,11 @@ The first-pass manifest now classifies all 62 repository migration files that ar
 | `unresolved_data_backfill` | 1 | One-time data backfill cannot be inferred from current schema metadata |
 | **Total** | **62** | |
 
-The detailed manifest is `migrations/reconciliation-manifest.json`. Every entry includes the filename, Git blob SHA, evidence classification and the specific evidence checked. The runner validates those blob SHAs so an audited historical migration cannot silently change after review.
+The detailed manifest is `migrations/reconciliation-manifest.json`. It contains 63 entries: the 62 historical reconciliation entries plus migration 184. Every entry includes the filename, Git blob SHA, evidence classification and the specific evidence checked. The runner validates those blob SHAs so a reviewed migration cannot silently change after review.
 
 ## 1. Confirmed missing effects
 
-Five migration files have specific missing effects:
+Five historical migration files have specific missing effects:
 
 | File | Missing effect | Operational significance |
 |---|---|---|
@@ -150,3 +150,21 @@ The migration syntax and manifest-validation step passed in workflow run **#27**
 ## Safety boundary
 
 No production schema, function, policy, trigger, index, table, data, or migration ledger was changed during Phase 2. No patient rows or clinical note contents were queried. No migration was executed, no baseline was run, and no exploit attempts were made.
+
+
+## 9. Migration 184 prepared — offline sync RPC restoration
+
+A new forward migration, `migrations/184_offline_sync_rpc_hardening.sql`, has been added to the feature branch. It restores both offline RPCs already called by the application:
+
+- `save_triage_idempotent`
+- `create_prescription_idempotent`
+
+It does not replay historical migrations 177 or 179. The migration adds SHA-256 request hashes to the existing idempotency table, serializes first submissions with a transaction advisory lock, binds actor identity to `auth.uid()`, derives authorization from `COALESCE(active_role, role)`, checks active clinic membership and clinic-scoped records, and rejects operation-ID reuse with changed payloads or a different staff identity.
+
+Triage preserves critical-vital review behavior. Prescription creation checks aggregate quantities for repeated product lines and explicitly does not dispense or decrement stock. Both functions pin their search paths, revoke execution from PUBLIC/anon and grant only authenticated execution.
+
+The triage and prescription server actions now provide immediate English/French role-restriction messages and explain server-side staff/clinic, assigned-doctor, and idempotency conflicts. Blocked work remains in the encrypted outbox and is not represented as synchronized.
+
+Detailed acceptance tests and review caveats are in `docs/MIGRATION_184_REVIEW.md`. The migration is recorded in the manifest as `prepared_not_applied` with `execution: not_approved`.
+
+**No production SQL has been executed for migration 184.** It remains pending CI and isolated PostgreSQL validation; do not apply it to the live database yet.
