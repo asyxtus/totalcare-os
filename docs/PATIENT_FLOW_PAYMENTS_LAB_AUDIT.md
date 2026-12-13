@@ -126,7 +126,7 @@ The journey resolver is useful because it separates patient-level outstanding ba
 | Multiple payment records for one patient handover | More receipts and reconciliation complexity | One patient-level payment with multiple allocations |
 | Separate invoiced and uninvoiced charge collection | Two financial paths for same obligation | All billable items use service-charge allocations; invoice is a document/grouping layer |
 | Lab completion trigger plus action-level advance call | Confirmed duplicate reconciliation call | Keep one transition owner |
-| Lab completion audit trigger plus action-level audit insert | Can create duplicate completion events | One authoritative database audit event |
+| Lab completion audit trigger plus action-level audit insert | Trigger uses auth user ID where staff ID is required and suppresses FK errors; app insert errors are ignored | One authoritative database audit event with resolved staff identity |
 | Result-by-result network writes | Partial saves and retry complexity | One atomic save-results-and-complete RPC per lab item |
 | Consultation completion split across many RPC/table writes | Partial clinical/financial state | One atomic consultation completion RPC |
 | Patient-level cashier amount distributed across invoices in browser | Sequential requests; partial collection possible; only first receipt opened | One server-side payment allocation RPC, one receipt |
