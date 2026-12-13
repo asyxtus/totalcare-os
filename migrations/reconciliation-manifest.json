@@ -396,7 +396,7 @@
     },
     {
       "filename": "186_atomic_patient_and_insurer_payment_engine.sql",
-      "git_blob_sha": "6a8e8644b79fcb6965e57f948ae7fe445efab81b",
+      "git_blob_sha": "f9a1fbccda3e63c043bc0ea9c884d854385b83ce",
       "status": "prepared_not_applied",
       "evidence": "Prepared on branch audit/offline-sync-hardening; current migration blob SHA verified. Not applied to the live database. Migration introduces independent patient/insurer receivables, historical allocation reconstruction with reconciliation holds for untraceable legacy receipts, one-payment multi-charge patient collection, one-payment insurer claim remittance, actor binding to auth.uid(), and operation UUID idempotency. Requires PostgreSQL 17 integration tests and explicit production approval before application."
     }
