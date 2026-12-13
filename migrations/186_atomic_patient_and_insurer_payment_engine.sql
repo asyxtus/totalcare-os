@@ -597,12 +597,12 @@ BEGIN
     SELECT 1 FROM public.service_charges sc
     WHERE sc.id=ANY(p_service_charge_ids)
       AND (sc.status='void' OR sc.payment_reconciliation_required
-        OR greatest(coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf,0)<=0)
+        OR greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0)<=0)
   ) THEN
     RAISE EXCEPTION 'A selected charge is void, already settled, or held for legacy payment reconciliation';
   END IF;
 
-  SELECT coalesce(sum(greatest(coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf,0)),0)
+  SELECT coalesce(sum(greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0)),0)
     INTO v_due
   FROM public.service_charges sc WHERE sc.id=ANY(p_service_charge_ids);
   IF p_total_amount_xaf > v_due THEN
@@ -631,7 +631,7 @@ BEGIN
   v_remaining := p_total_amount_xaf;
   FOR v_charge IN
     SELECT sc.id,sc.visit_id,sc.created_at,
-      greatest(coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf,0) AS outstanding
+      greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0) AS outstanding
     FROM public.service_charges sc
     WHERE sc.id=ANY(p_service_charge_ids)
     ORDER BY sc.created_at,sc.id
@@ -644,7 +644,7 @@ BEGIN
     SET patient_paid_xaf=patient_paid_xaf+v_alloc,
         amount_paid_xaf=amount_paid_xaf+v_alloc,
         status=CASE
-          WHEN patient_paid_xaf+v_alloc>=coalesce(patient_portion_xaf,amount_xaf) THEN 'paid'::public.service_charge_status
+          WHEN patient_paid_xaf+v_alloc>=coalesce(patient_portion_xaf,greatest(amount_xaf-coalesce(insurer_portion_xaf,0),0)) THEN 'paid'::public.service_charge_status
           ELSE 'partial'::public.service_charge_status
         END
     WHERE id=v_charge.id;
@@ -945,7 +945,7 @@ BEGIN
     PERFORM pg_catalog.set_config('app.skip_encounter_reconcile','on',true);
     FOR v_allocation IN
       SELECT pa.service_charge_id,pa.amount_xaf,sc.patient_paid_xaf,
-             coalesce(sc.patient_portion_xaf,sc.amount_xaf) AS patient_due
+             coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0)) AS patient_due
       FROM public.payment_allocations pa
       JOIN public.service_charges sc ON sc.id=pa.service_charge_id
       WHERE pa.payment_id=p_payment_id
@@ -958,7 +958,7 @@ BEGIN
       SET patient_paid_xaf=sc.patient_paid_xaf-v_allocation.amount_xaf,
           amount_paid_xaf=greatest(sc.amount_paid_xaf-v_allocation.amount_xaf,0),
           status=CASE
-            WHEN sc.patient_paid_xaf-v_allocation.amount_xaf>=coalesce(sc.patient_portion_xaf,sc.amount_xaf)
+            WHEN sc.patient_paid_xaf-v_allocation.amount_xaf>=coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))
               THEN 'paid'::public.service_charge_status
             WHEN sc.patient_paid_xaf-v_allocation.amount_xaf>0 THEN 'partial'::public.service_charge_status
             ELSE 'pending'::public.service_charge_status
@@ -1102,7 +1102,7 @@ BEGIN
   JOIN public.invoice_items ii ON ii.invoice_id=i.id
   JOIN public.service_charges sc ON sc.id=ii.service_charge_id
   WHERE i.id=p_invoice_id AND NOT sc.payment_reconciliation_required
-    AND greatest(coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf,0)>0
+    AND greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0)>0
   GROUP BY i.patient_id;
   IF v_patient_id IS NULL OR coalesce(cardinality(v_charge_ids),0)=0 THEN
     RAISE EXCEPTION 'Invoice has no payable service charges';
@@ -1357,14 +1357,14 @@ RETURNS TABLE(
 )
 LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $function$
 SELECT p.id,p.full_name,p.patient_code,count(sc.id),
- sum(coalesce(sc.patient_portion_xaf,sc.amount_xaf)),sum(sc.patient_paid_xaf),
- sum(coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf),
+ sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))),sum(sc.patient_paid_xaf),
+ sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf),
  bool_or(coalesce(v.is_emergency,false)),
  array_agg(DISTINCT ii.invoice_id) FILTER(WHERE ii.invoice_id IS NOT NULL),
  jsonb_agg(jsonb_build_object(
    'id',sc.id,'invoice_id',ii.invoice_id,'description',sc.description,'category',sc.category,
-   'amount',coalesce(sc.patient_portion_xaf,sc.amount_xaf),'paid',sc.patient_paid_xaf,
-   'balance',coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf,
+   'amount',coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0)),'paid',sc.patient_paid_xaf,
+   'balance',coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,
    'invoiced',(ii.invoice_id IS NOT NULL),'visit_date',v.created_at,'visit_status',v.status,
    'insurer_owes',greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0)
  ) ORDER BY sc.created_at ASC)
@@ -1374,10 +1374,10 @@ LEFT JOIN public.visits v ON v.id=sc.visit_id
 LEFT JOIN public.invoice_items ii ON ii.service_charge_id=sc.id
 WHERE sc.clinic_id=p_clinic_id AND sc.status IN ('pending','partial')
  AND NOT sc.payment_reconciliation_required
- AND coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf>0
+ AND coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf>0
 GROUP BY p.id,p.full_name,p.patient_code
-HAVING sum(coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf)>0
-ORDER BY sum(coalesce(sc.patient_portion_xaf,sc.amount_xaf)-sc.patient_paid_xaf) DESC
+HAVING sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf)>0
+ORDER BY sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf) DESC
 $function$;
 
 REVOKE ALL ON FUNCTION public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid) FROM PUBLIC,anon;
