@@ -28,7 +28,7 @@ Both RPCs are `SECURITY DEFINER` because they perform a small atomic multi-table
 - Cross-clinic visit, consultation and product references are rejected.
 - EXECUTE is revoked from PUBLIC and anon and granted only to authenticated.
 
-The server actions perform the same role check for immediate user feedback, but database authorization remains authoritative.
+The server actions translate database authorization failures into clear messages, while the database remains authoritative. The RPC checks for an already-committed, identical operation before enforcing the active role for a new write. This deliberate ordering allows the same active staff account to recover a committed operation after switching roles, without permitting a new operation under the wrong role.
 
 ## Idempotency contract
 
@@ -66,7 +66,7 @@ Old rows with a NULL request hash are deliberately not replayed by these new RPC
 
 ## Staff-facing restriction messages
 
-The triage and prescription server actions now block unauthorized active roles before calling the RPC and return clear English/French explanations. They also translate database authorization failures, wrong-doctor restrictions, inactive clinic/session mismatches and operation-ID payload mismatches into blocked Sync Center entries.
+The triage and prescription server actions translate database authorization failures, wrong-doctor restrictions, inactive clinic/session mismatches and operation-ID conflicts into clear English/French blocked Sync Center entries. The database authorizes every new write using the selected active role; identical committed retries remain recoverable after a role switch.
 
 A blocked operation remains in the encrypted local outbox. It is not reported as synchronized and is not automatically retried as a transient network failure.
 
@@ -105,7 +105,7 @@ Tests must use disposable clinic/staff/visit fixtures and separate authenticated
 - The current staff role enum includes `nurse`, `doctor`, and `admin`; `active_role` is the selected role and is used by the existing `current_staff_role()` helper.
 - The live idempotency table has the unique `(clinic_id, operation_id)` key and currently has no request_hash column.
 - The live visit/vitals/triage-assessment and prescription/product/batch column definitions were inspected read-only.
-- SQL has not been executed against production. CI and isolated PostgreSQL execution tests remain required before production approval.
+- SQL has not been executed against production. CI includes a disposable PostgreSQL 17 fixture and integration tests for the migration; the latest run must pass before production approval.
 - The Supabase CLI is not installed in the current working environment, so this file was added directly to the existing numbered-migration repository convention. Do not claim it was generated with `supabase migration new`.
 
 ## Production status
