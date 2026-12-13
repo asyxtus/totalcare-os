@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+import pg from 'pg'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const connectionString = process.env.MIGRATION_TEST_DATABASE_URL
+if (!connectionString) throw new Error('MIGRATION_TEST_DATABASE_URL is required')
+const client = new pg.Client({ connectionString })
+
+const id = n => `00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
+const ids = {
+  clinicA:id(1), clinicB:id(2), patientA:id(11), patientB:id(12),
+  receptionist:id(21), receptionistUser:id(31), otherStaff:id(22), otherUser:id(32),
+  auditor:id(23), auditorUser:id(33), insurer:id(41),
+  visitA:id(51), visitB:id(52),
+  legacyCharge:id(101), directCharge:id(102), heldCharge:id(103), invoiceBackfillCharge:id(104),
+  chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
+  invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204),
+  legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303),
+  claim:id(401),
+}
+async function actor(userId) {
+  await client.query('RESET ROLE')
+  await client.query('SET ROLE authenticated')
+  await client.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[userId])
+}
+async function expectRejected(fn, pattern) {
+  let error
+  try { await fn() } catch (e) { error=e }
+  assert.ok(error,'Expected database operation to reject')
+  if (pattern) assert.match(error.message,pattern)
+  return error
+}
+async function collect(db, patientId, chargeIds, amount, operationId, splits=[{method:'cash',amount,provider_transaction_ref:null}]) {
+  return db.query(
+    'SELECT public.collect_patient_payment($1,$2::uuid[],$3,$4::jsonb,$5) AS payment_id',
+    [patientId,chargeIds,amount,JSON.stringify(splits),operationId]
+  )
+}
+async function main() {
+  await client.connect()
+  try {
+    await client.query('DROP SCHEMA IF EXISTS auth CASCADE')
+    await client.query('DROP SCHEMA IF EXISTS public CASCADE')
+    await client.query('CREATE SCHEMA public')
+    await client.query('GRANT ALL ON SCHEMA public TO postgres')
+    await client.query(readFileSync(join(root,'tests/migrations/186_fixture.sql'),'utf8'))
+
+    await client.query(`
+      INSERT INTO public.clinics(id,is_active) VALUES ($1,true),($2,true);
+      INSERT INTO public.patients(id,clinic_id,full_name,patient_code) VALUES
+        ($3,$1,'Synthetic Patient A','TEST-A'),($4,$2,'Synthetic Patient B','TEST-B');
+      INSERT INTO public.staff(id,clinic_id,auth_user_id,role,active_role,is_active) VALUES
+        ($5,$1,$6,'receptionist','receptionist',true),
+        ($7,$2,$8,'receptionist','receptionist',true),
+        ($9,$1,$10,'auditor','auditor',true);
+      INSERT INTO public.insurers(id,clinic_id,name) VALUES ($11,$1,'Synthetic Insurer');
+      INSERT INTO public.visits(id,clinic_id,patient_id,status) VALUES
+        ($12,$1,$3,'billing'),($13,$2,$4,'billing');
+      INSERT INTO public.service_charges(
+        id,clinic_id,patient_id,visit_id,category,description,amount_xaf,amount_paid_xaf,status,
+        patient_portion_xaf,insurer_portion_xaf,insurer_id
+      ) VALUES
+        ($14,$1,$3,$12,'consultation','Legacy insured charge',1000,100,'partial',700,300,$11),
+        ($15,$1,$3,$12,'lab','Legacy direct payment',300,50,'partial',300,0,NULL),
+        ($16,$1,$3,$12,'lab','Legacy untraceable collection',200,40,'partial',200,0,NULL),
+        ($17,$1,$3,$12,'lab','Legacy invoice payment',400,75,'partial',400,0,NULL),
+        ($18,$1,$3,$12,'lab','New insured charge A',1000,0,'pending',700,300,$11),
+        ($19,$1,$3,$12,'lab','New patient charge B',500,0,'pending',500,0,NULL),
+        ($20,$1,$3,$12,'lab','New uninvoiced charge',200,0,'pending',200,0,NULL),
+        ($21,$1,$3,$12,'lab','Concurrency charge',100,0,'pending',100,0,NULL);
+      INSERT INTO public.invoices(id,clinic_id,patient_id,visit_id,invoice_number,total_amount_xaf,amount_paid_xaf,status)
+      VALUES ($22,$1,$3,$12,'LEGACY-1',1000,100,'partial'),
+             ($23,$1,$3,$12,'LEGACY-2',400,75,'partial'),
+             ($24,$1,$3,$12,'NEW-A',1000,0,'unpaid'),
+             ($25,$1,$3,$12,'NEW-B',500,0,'unpaid');
+      INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf)
+      VALUES ($22,$14,1000),($23,$17,400),($24,$18,1000),($25,$19,500);
+      INSERT INTO public.payments(id,clinic_id,invoice_id,patient_id,total_amount_xaf,received_by,status)
+      VALUES ($26,$1,$22,$3,100,$5,'completed'),
+             ($27,$1,NULL,$3,50,$5,'completed'),
+             ($28,$1,$23,$3,75,$5,'completed');
+      INSERT INTO public.payment_splits(payment_id,method,amount_xaf)
+      VALUES ($26,'cash',100),($27,'cash',50),($28,'cash',75);
+      INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf)
+      VALUES ($26,$14,100);
+      INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
+      VALUES
+        ($1,$5,'billing.direct_charge_collection','service_charge',$15,
+          jsonb_build_object('payment_id',$27::text,'charge_ids',jsonb_build_array($15::text),'amount',50,'method','cash')),
+        ($1,$5,'billing.direct_charge_collection','service_charge',$16,
+          jsonb_build_object('charge_ids',jsonb_build_array($16::text),'amount',40,'method','cash'));
+      INSERT INTO public.insurance_claims(id,clinic_id,insurer_id,claim_number,status,total_claimed_xaf)
+      VALUES ($29,$1,$11,'CLM-TEST-1','approved',600);
+      INSERT INTO public.insurance_claim_items(claim_id,service_charge_id,amount_xaf)
+      VALUES ($29,$14,300),($29,$18,300);
+    `,[
+      ids.clinicA,ids.clinicB,ids.patientA,ids.patientB,
+      ids.receptionist,ids.receptionistUser,ids.otherStaff,ids.otherUser,
+      ids.auditor,ids.auditorUser,ids.insurer,ids.visitA,ids.visitB,
+      ids.legacyCharge,ids.directCharge,ids.heldCharge,ids.invoiceBackfillCharge,
+      ids.chargeA,ids.chargeB,ids.uninvoicedCharge,ids.concurrentCharge,
+      ids.invoiceLegacy,ids.invoiceBackfill,ids.invoiceA,ids.invoiceB,
+      ids.legacyPayment,ids.directPayment,ids.invoiceBackfillPayment,ids.claim
+    ])
+
+    const migration=readFileSync(join(root,'migrations/186_atomic_patient_and_insurer_payment_engine.sql'),'utf8')
+    await client.query(migration)
+
+    const backfill=await client.query(`
+      SELECT
+        (SELECT patient_paid_xaf FROM public.service_charges WHERE id=$1) AS allocated_invoice,
+        (SELECT patient_paid_xaf FROM public.service_charges WHERE id=$2) AS direct_receipt,
+        (SELECT payment_reconciliation_required FROM public.service_charges WHERE id=$3) AS held,
+        (SELECT patient_paid_xaf FROM public.service_charges WHERE id=$4) AS reconstructed_invoice,
+        (SELECT patient_total_xaf FROM public.invoices WHERE id=$5) AS invoice_patient_total,
+        (SELECT insurer_total_xaf FROM public.invoices WHERE id=$5) AS invoice_insurer_total
+    `,[ids.legacyCharge,ids.directCharge,ids.heldCharge,ids.invoiceBackfillCharge,ids.invoiceLegacy])
+    assert.deepEqual(backfill.rows[0],{
+      allocated_invoice:'100.00',direct_receipt:'50.00',held:true,
+      reconstructed_invoice:'75.00',invoice_patient_total:'700.00',invoice_insurer_total:'300.00'
+    })
+
+    const acl=await client.query(`
+      SELECT has_function_privilege('anon','public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid)','EXECUTE') anon_exec,
+             has_function_privilege('authenticated','public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid)','EXECUTE') auth_exec
+    `)
+    assert.deepEqual(acl.rows[0],{anon_exec:false,auth_exec:true})
+
+    await actor(ids.receptionistUser)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA],100, id(900)),/splits must sum/)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA],701,id(901)),/exceeds/)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA,ids.chargeA],100,id(902)),/Duplicate/)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.heldCharge],20,id(903)),/held for legacy/)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA,ids.legacyCharge],100,id(904)),/already settled|held/)
+
+    const op=id(910)
+    const first=await collect(client,ids.patientA,[ids.chargeA,ids.chargeB],800,op)
+    const paymentId=first.rows[0].payment_id
+    const replay=await collect(client,ids.patientA,[ids.chargeA,ids.chargeB],800,op)
+    assert.equal(replay.rows[0].payment_id,paymentId,'same actor/payload returns original payment')
+    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA,ids.chargeB],700,op),/different actor or payment payload/)
+
+    const payment=await client.query('SELECT invoice_id,patient_id,payer_type,total_amount_xaf FROM public.payments WHERE id=$1',[paymentId])
+    assert.equal(payment.rows[0].invoice_id,null,'multi-invoice collection is not attached to one invoice')
+    assert.equal(payment.rows[0].patient_id,ids.patientA)
+    assert.equal(payment.rows[0].payer_type,'patient')
+    const allocations=await client.query('SELECT count(*)::int n,sum(amount_xaf) total FROM public.payment_allocations WHERE payment_id=$1',[paymentId])
+    assert.deepEqual(allocations.rows[0],{n:2,total:'800.00'})
+    const chargeBalances=await client.query('SELECT id,patient_paid_xaf,status::text FROM public.service_charges WHERE id=ANY($1::uuid[]) ORDER BY id',[ [ids.chargeA,ids.chargeB] ])
+    const a=chargeBalances.rows.find(x=>x.id===ids.chargeA)
+    const b=chargeBalances.rows.find(x=>x.id===ids.chargeB)
+    assert.equal(a.patient_paid_xaf,'700.00')
+    assert.equal(a.status,'paid')
+    assert.equal(b.patient_paid_xaf,'200.00')
+    assert.equal(b.status,'partial')
+    const invoiceBalances=await client.query('SELECT id,patient_paid_xaf,amount_paid_xaf,status::text FROM public.invoices WHERE id=ANY($1::uuid[])',[ [ids.invoiceA,ids.invoiceB] ])
+    assert.equal(invoiceBalances.rows.find(x=>x.id===ids.invoiceA).patient_paid_xaf,'700.00')
+    assert.equal(invoiceBalances.rows.find(x=>x.id===ids.invoiceB).patient_paid_xaf,'200.00')
+
+    await actor(ids.otherUser)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.uninvoicedCharge],10,op),/No active staff membership/)
+    await actor(ids.auditorUser)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.uninvoicedCharge],10,id(911)),/not authorized/)
+    await client.query("SELECT set_config('request.jwt.claim.sub','',false)")
+    await expectRejected(()=>collect(client,ids.patientA,[ids.uninvoicedCharge],10,id(912)),/Authentication is required/)
+
+    await actor(ids.receptionistUser)
+    const insurerOp=id(920)
+    const insurerPayment=await client.query(
+      'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,200,insurerOp]
+    )
+    const insurerPaymentId=insurerPayment.rows[0].payment_id
+    const insurerReplay=await client.query(
+      'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,200,insurerOp]
+    )
+    assert.equal(insurerReplay.rows[0].payment_id,insurerPaymentId)
+    const insurerRecord=await client.query('SELECT patient_id,insurer_id,payer_type FROM public.payments WHERE id=$1',[insurerPaymentId])
+    assert.equal(insurerRecord.rows[0].patient_id,null)
+    assert.equal(insurerRecord.rows[0].insurer_id,ids.insurer)
+    assert.equal(insurerRecord.rows[0].payer_type,'insurer')
+    const insurerAlloc=await client.query('SELECT count(*)::int n,sum(amount_xaf) total,min(payer_type) payer FROM public.payment_allocations WHERE payment_id=$1',[insurerPaymentId])
+    assert.deepEqual(insurerAlloc.rows[0],{n:1,total:'200.00',payer:'insurer'})
+    const insurerBalance=await client.query('SELECT insurer_paid_xaf,patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.legacyCharge])
+    assert.equal(insurerBalance.rows[0].insurer_paid_xaf,'200.00')
+    assert.equal(insurerBalance.rows[0].patient_paid_xaf,'700.00','insurer payment does not reduce patient balance')
+
+    const secondInsurer=await client.query(
+      'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,400,id(921)]
+    )
+    const claimStatus=await client.query('SELECT status FROM public.insurance_claims WHERE id=$1',[ids.claim])
+    assert.equal(claimStatus.rows[0].status,'paid')
+    assert.ok(secondInsurer.rows[0].payment_id)
+
+    // An audit-trigger failure must roll back payment, splits, allocations and balances.
+    await client.query(`
+      CREATE FUNCTION public.fail_patient_payment_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.action='billing.patient_payment_collected' THEN RAISE EXCEPTION 'forced audit failure'; END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER fail_patient_payment_audit BEFORE INSERT ON public.audit_log
+      FOR EACH ROW EXECUTE FUNCTION public.fail_patient_payment_audit();
+    `)
+    const before=await client.query('SELECT patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.uninvoicedCharge])
+    await expectRejected(()=>collect(client,ids.patientA,[ids.uninvoicedCharge],50,id(930)),/forced audit failure/)
+    const after=await client.query('SELECT patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.uninvoicedCharge])
+    assert.equal(after.rows[0].patient_paid_xaf,before.rows[0].patient_paid_xaf)
+    const rolledBack=await client.query('SELECT count(*)::int n FROM public.payments WHERE total_amount_xaf=50 AND patient_id=$1',[ids.patientA])
+    assert.equal(rolledBack.rows[0].n,1,'only the historical direct receipt remains; failed transaction created no payment')
+    await client.query('DROP TRIGGER fail_patient_payment_audit ON public.audit_log')
+    await client.query('DROP FUNCTION public.fail_patient_payment_audit()')
+
+    // Concurrent cashiers cannot both collect more than the remaining balance.
+    const c2=new pg.Client({connectionString})
+    await c2.connect()
+    try {
+      const setup=async db=>{
+        await db.query('SET ROLE authenticated')
+        await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[ids.receptionistUser])
+      }
+      await setup(client); await setup(c2)
+      const attempts=await Promise.allSettled([
+        collect(client,ids.patientA,[ids.concurrentCharge],80,id(940)),
+        collect(c2,ids.patientA,[ids.concurrentCharge],80,id(941)),
+      ])
+      assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1,'only one concurrent over-collection may succeed')
+      assert.equal(attempts.filter(x=>x.status==='rejected').length,1)
+      const concurrentBalance=await client.query('SELECT patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.concurrentCharge])
+      assert.equal(concurrentBalance.rows[0].patient_paid_xaf,'80.00')
+    } finally { await c2.end() }
+
+    console.log('✓ Migration 186 PostgreSQL 17 integration tests passed.')
+    console.log('  Covered historical allocation reconciliation/holds, ACLs, actor binding, patient and insurer balances, multi-invoice single receipt, partial allocations, idempotency, over-collection, rollback, and concurrency.')
+  } finally { await client.end() }
+}
+main().catch(error=>{console.error('✗ Migration 186 integration tests failed:',error);process.exitCode=1})
