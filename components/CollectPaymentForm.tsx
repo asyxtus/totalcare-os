@@ -43,7 +43,7 @@ export default function CollectPaymentForm({
     try {
       let result
       if (invoiceId) {
-        result = await collectPayment(invoiceId, formData, operationIdRef.current ?? (operationIdRef.current = crypto.randomUUID()))
+        result = await collectPayment(invoiceId, formData, operationIdRef.current ?? (operationIdRef.current = crypto.randomUUID()), chargeIds)
       } else if (chargeIds && chargeIds.length > 0) {
         result = await collectChargesDirectly(chargeIds, formData, patientId, operationIdRef.current ?? (operationIdRef.current = crypto.randomUUID()))
       } else {
