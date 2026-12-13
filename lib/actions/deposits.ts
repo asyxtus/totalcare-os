@@ -34,7 +34,7 @@ export async function recordDepositAction(patientId: string, formData: FormData,
   return { success: true, paymentId }
 }
 
-export async function applyDepositAction(patientId: string, invoiceId: string, formData: FormData) {
+export async function applyDepositAction(patientId: string, invoiceId: string, formData: FormData, operationId: string) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
 
@@ -51,5 +51,5 @@ export async function applyDepositAction(patientId: string, invoiceId: string, f
 
   if (error) return friendlyError('apply_deposit_to_invoice', 'Impossible d\'appliquer le dépôt.', error)
 
-  return { success: true }
+  return { success: true, paymentId }
 }
