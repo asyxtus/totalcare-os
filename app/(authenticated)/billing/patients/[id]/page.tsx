@@ -32,8 +32,6 @@ export default async function PatientBillingAccountPage({
     .eq('patient_id', id)
     .order('created_at', { ascending: false })
 
-  const invoiceIds = (invoices ?? []).map((inv) => inv.id)
-
   // service_charges are linked to invoices through invoice_items, not an
   // invoice_id column on service_charges. Build the set from the actual link.
   const invoicedChargeIds = new Set((invoices ?? []).flatMap((inv: any) =>
