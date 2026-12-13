@@ -1,101 +1,122 @@
-# Migration 186 — Atomic patient payment engine (implementation plan)
+# Migration 186 — Atomic patient and insurer payment engine
 
 ## Status
 
-Design and schema review only. This document does not change the live database. Migration 186 must be implemented, integration-tested, reviewed, and separately approved before production application.
+<badge>Prepared — not applied to production</badge>
 
-## Why this is next
+Implementation is on `audit/offline-sync-hardening`. Migration 186, application changes, a synthetic PostgreSQL 17 fixture, and an integration test script are committed to PR #4. The latest CI run must pass and the diff must be reviewed before requesting production approval. No production database schema or data has been changed by migration 186.
 
-The patient-flow audit found a critical integrity defect in `collectChargesDirectly`: the application records a payment and payment split, then marks every selected service charge fully paid without validating that the amount collected equals the selected balances. Charge updates and audit writes are separate requests whose errors are ignored. A partial payment can therefore be represented as a fully settled charge, and a failure can leave a payment without matching allocations.
+## 1. Payment caller and invoice trace
 
-The cashier UI also distributes one cash handover across invoice groups by making several independent RPC calls. This can create multiple payment records and receipts for one handover; the UI opens only the first receipt.
+### Invoice creation
+- `open_invoice_for_charge(uuid,uuid)` creates a gross invoice and a gross invoice item.
+- `open_invoice_for_charges(uuid[],uuid)` creates one invoice for a same-patient/same-clinic/same-encounter set of charges. The old implementation did not robustly validate that all selected charges belonged to the same patient, clinic, and encounter.
+- The selected-laboratory preparation workflow calls `open_invoice_for_charges`.
+- No other live public function that directly inserts patient invoices was found in the database function-body scan.
 
-## Target behavior
+### Payment writers and callers
+- `create_payment(invoice_id, amount, staff_id, splits)` was the common invoice payment writer. It capped against gross invoice total and allocated against gross service-charge amount.
+- `collectPayment` served invoice-based patient collection.
+- `collectChargesDirectly` served uninvoiced patient collection. It wrote a payment then marked all selected charges paid without allocating the actual amount charge-by-charge; separate audit and balance writes were not atomic.
+- `collect_selected_lab_payment` calculated the patient portion but delegated to gross-based `create_payment`.
+- `apply_deposit_to_invoice` calls `create_payment` with the deposit method.
+- `record_claim_payment` looped claim items and created a separate payment for each item, even though one insurer remittance may cover many items. It also marked the claim paid after any positive remittance.
+- `CashierCollectForm` split one handover into multiple invoice RPC calls and a direct-charge fallback; the UI opened only the first receipt.
+- The reception laboratory cashier had a separate selected-item payment caller. It now routes through the common patient collection RPC.
+- Payment receipt rendering previously assumed one invoice. It now renders all payment allocations, including insurer remittances.
 
-Introduce one authenticated, transactional database operation for a patient payment that:
+### Insurance calculations and existing balance semantics
+- `apply_insurance_split()` derives `patient_portion_xaf` and `insurer_portion_xaf` from coverage.
+- `auto_close_service_charge()` considers the patient portion when determining patient-facing paid status.
+- The old invoice and `create_payment` path used gross charge value. The selected-lab path used patient liability. The old insurer remittance path also called `create_payment`, so payer type was not represented independently in the allocation ledger.
+- The `payment_method` enum in the live database supports `cash`, `momo`, `orange_money`, `mixed`, `deposit`, and `insurance`. The cashier UI no longer offers unsupported card/transfer methods.
 
-1. Accepts one patient, a set of selected service-charge IDs, the amount tendered, one or more payment-method splits, and a client-generated operation UUID.
-2. Resolves the actor from `auth.uid()`; does not trust a caller-supplied staff ID. Requires an active staff membership in the same active clinic and an allowed cashier/collection role.
-3. Locks the selected charges and relevant invoices in deterministic order; verifies every charge belongs to the same clinic and patient, is not void, and has a positive outstanding patient balance.
-4. Computes the amount due from persisted financial fields on the server. Rejects overpayment, invalid split totals, duplicate charge IDs, foreign-clinic/patient IDs, and stale selections. Partial collection is allowed only when the allocations explicitly reconcile to the amount received; no selected charge is marked paid unless its patient balance is actually settled.
-5. Creates exactly one payment, its split rows, and one or more `payment_allocations` in the same transaction. Supports charges attached to one invoice, several invoices, or no invoice, without creating a separate payment for each group.
-6. Updates each charge and all affected invoice balances from the actual allocations, preserving the clinic's existing insurance/patient-portion semantics.
-7. Writes an attributable audit event and returns one payment ID for one receipt.
-8. Reconciles each affected encounter at most once, with failures rolling back the entire payment.
-9. Uses a request table with a unique (clinic, operation UUID) key and canonical request hash. A retry with the same actor and same payload returns the original payment; reuse with a different actor or payload is rejected.
+## 2. Canonical financial model
 
-## Required financial-model check before implementation
+The migration adopts a gross statement with two independently reconciled receivables:
 
-The live schema has both `amount_xaf` and `patient_portion_xaf` / `insurer_portion_xaf` on service charges. Existing invoice collection allocates against `amount_xaf`, while direct-charge and selected-lab collection paths use `patient_portion_xaf` when present. The audit also found that the reception UI's exact `price_xaf` source was not fully traced.
+| Field | Meaning |
+|---|---|
+| `service_charges.amount_xaf` | Gross charge value |
+| `patient_portion_xaf` | Amount owed by the patient |
+| `insurer_portion_xaf` | Amount owed by the insurer |
+| `patient_paid_xaf` | Receipts allocated to the patient share only |
+| `insurer_paid_xaf` | Remittances allocated to the insurer share only |
+| `invoices.total_amount_xaf` | Gross invoice face value; preserved for historical/audit continuity |
+| `invoices.patient_total_xaf` / `insurer_total_xaf` | Invoice's patient and insurer receivable components |
+| `invoices.patient_paid_xaf` / `insurer_paid_xaf` | Payer-specific amounts received |
+| `invoices.amount_paid_xaf` | Total money received from both payers; invoice status remains based on gross face value |
 
-Before changing the allocation formula, trace:
-- invoice creation and invoice-item amount calculation;
-- the `apply_insurance_split` trigger;
-- how `amount_paid_xaf` is intended to represent patient collections versus total charge settlement;
-- insurer claim / reimbursement workflow, if present;
-- lab queue pricing and selected-lab payment callers.
+Patient collection reduces only patient receivables. Insurer remittance reduces only insurer receivables. A patient can be fully settled while the insurer balance remains outstanding; the gross invoice remains partially settled until both payer portions are received. New multi-charge patient payments are not attached to one invoice; each allocation updates its associated invoice's patient-paid and total-paid balances.
 
-Do not silently treat an insured charge's gross amount as the patient's payable amount, or vice versa. The final RPC must use one documented, consistent definition and update invoice totals accordingly.
+The allocation ledger now has `payer_type` (`patient` or `insurer`). Insurer remittances are represented as one payment with `patient_id=NULL`, an `insurer_id`, one insurance split, and multiple insurer allocations.
 
-## Application changes
+## 3. Historical unpaid invoice and payment reconciliation
 
-- Add a server action that calls the single payment RPC and obtains the authenticated staff identity server-side.
-- Replace the cashier form's per-invoice loop and direct-charge fallback with one RPC call using the selected charge IDs.
-- Generate and retain one operation UUID for the submission so retries are idempotent.
-- Open one receipt only after the server confirms success. On failure, keep the form open and show the exact blocked reason; never display a success state for a partial/unknown result.
-- Keep the legacy invoice-only collection action available until all callers are migrated and verified. Do not remove legacy RPCs in this migration unless caller analysis proves they are unused.
+The production read-only audit used aggregate-only queries; no patient names or clinical rows were exported.
 
-## Security and database requirements
+Observed at audit time:
+- 135 invoices; no invoice without invoice items and no gross invoice-item total mismatch.
+- 25 invoices were open at the latest open-invoice check; none lacked items or had a gross item-total mismatch.
+- 152 completed payment records totalling 1,000,170 XAF.
+- 28 completed payments had no allocation rows (295,850 XAF): 25 direct/no-invoice payments (258,850 XAF) and 3 invoice-linked payments (37,000 XAF).
+- 168 existing allocation rows totalled 704,320 XAF. Existing payment splits were cash/deposit; no completed payment had an insurance split in the audited snapshot.
+- 36 direct-collection audit events were found. 25 include both a payment ID and charge IDs; 11 lack a payment ID and total 76,600 XAF.
+- The live dataset includes insured service charges, so gross and patient portions are materially different.
 
-- Pin `search_path` and schema-qualify all objects in any SECURITY DEFINER function.
-- Revoke EXECUTE from PUBLIC and anon; grant only the required authenticated role.
-- Bind actor to `auth.uid()` inside the database function.
-- Enforce same-clinic and same-patient scope in the database, not only in server actions.
-- Use row locks and deterministic lock ordering to prevent concurrent over-collection.
-- Keep payment, split, allocation, charge, invoice, idempotency, and audit writes in one transaction.
-- Preserve and test the existing lab/imaging synchronization and payment-allocation audit triggers.
-- Do not query or export patient rows during testing; use synthetic fixtures only.
+Migration 186:
+1. Backfills payer-specific balances from existing allocation rows.
+2. Reconstructs allocation rows for historical direct payments only where the payment record and audit event both identify the payment and ordered charge IDs.
+3. Reconstructs the three invoice-linked payments with missing allocation rows from their invoice-item charge set.
+4. Preserves unallocated residual money on the payment/invoice as `unapplied_amount_xaf`; it does not invent allocations beyond the patient liability.
+5. Places legacy charges on `payment_reconciliation_required` hold when the audit trail has no payment ID or when the old paid field cannot be reconciled to traceable receipts. Held charges are excluded from cashier collection and displayed with a clear block reason in the patient account. They must be manually reconciled before collection resumes.
+6. Preserves historical gross invoice totals; patient/insurer components are stored separately. No bulk rewrite of invoice face values occurs.
 
-## Minimum integration test matrix
+This is intentionally conservative: the system must not charge a patient twice, and it must not fabricate a receipt to make old totals appear to reconcile.
 
-- unauthenticated and anon callers denied; authenticated authorized actor succeeds;
-- caller-supplied staff spoofing denied; inactive staff, inactive clinic, disallowed role denied;
-- cross-clinic and cross-patient charge IDs denied;
-- empty, duplicate, void, already-settled, or stale charge selections denied;
-- split sum mismatch, zero/negative amount, and overpayment denied;
-- partial payment produces partial charge/invoice balances and exact allocations;
-- exact payment settles only the charges whose patient balances are fully covered;
-- one payment and one receipt for charges spanning multiple invoices and uninvoiced charges;
-- same operation UUID + same actor + same payload replays the original payment;
-- same operation UUID with changed payload or different actor is rejected;
-- concurrent attempts cannot over-collect a charge or invoice;
-- a forced audit/trigger failure rolls back all payment and balance writes;
-- insurance patient/insurer portions reconcile according to the verified financial model;
-- lab and imaging synchronization triggers remain correct;
-- encounter reconciliation occurs once per affected visit and does not cause duplicate audit events;
-- existing invoice-only `create_payment` callers remain compatible during rollout;
-- TypeScript, production build, PostgreSQL 17 integration suite, migration manifest validation, and Supabase security checks pass.
+## 4. Migration 186 implementation
 
-## Rollout order
+- Adds payer-specific charge, invoice, payment, and allocation fields.
+- Adds `payment_operation_requests`, unique by clinic and operation UUID, with actor and SHA-256 request hash.
+- Adds `collect_patient_payment(patient_id, charge_ids, amount, splits, operation_id)`: actor bound to `auth.uid()`; active same-clinic staff; cashier-role allowlist; deterministic row locks; one payment; split rows; multiple FIFO allocations; invoice/charge updates; audit; encounter reconciliation; idempotent replay.
+- Adds `record_insurance_claim_payment(claim_id, amount, operation_id)`: one insurer payment and receipt across all claim items; separate insurer allocations; actor bound to `auth.uid()`; idempotent replay; claim is marked paid only when all claim receivables are settled.
+- Keeps `create_payment` and `record_claim_payment` as compatibility wrappers into the new actor-verified engine. Deposit application remains a patient-side payment.
+- Updates invoice creation to snapshot gross, patient, and insurer totals.
+- Updates insurer claim creation and aging calculations to use outstanding insurer balance, not the original coverage amount.
+- Updates cashier queue balances and the lab allocation audit trigger so a partial patient allocation cannot mark a laboratory item fully paid.
+- Revokes PUBLIC/anon execution from the new RPCs and grants authenticated execution only; pins SECURITY DEFINER search paths.
 
-1. Complete the financial-model and caller trace.
-2. Implement migration 186 and a disposable PostgreSQL 17 fixture/test suite.
-3. Implement the server action and cashier UI changes behind the new RPC.
-4. Run CI and review the complete diff; update the reconciliation manifest.
-5. Request explicit production approval.
-6. Apply migration 186 and verify function ACLs, actor binding, schema state, and critical Supabase security checks.
-7. Deploy the application changes only after the database RPC is live; confirm the deployed app version and perform controlled cashier workflow tests before enabling routine use.
+## 5. Application changes
 
+- Cashier collection now calls one patient-payment action with the full selected charge set; it no longer loops over invoice groups or separately collects uninvoiced charges.
+- One payment UUID is retained for retries while the payload remains unchanged. Changing amount, method, or reference resets the operation UUID.
+- Patient billing accounts calculate patient balances from patient-specific totals and paid amounts; insurer payments do not reduce the patient's balance.
+- Legacy reconciliation holds are visible and block collection with an explicit reason.
+- Reception lab collection uses the same patient-payment RPC and patient portion balance.
+- Insurance claim remittance now uses the one-payment insurer RPC and opens one receipt.
+- The receipt displays all allocations and identifies whether each allocation is patient or insurer money.
 
-## Live schema findings from pre-implementation trace
+## 6. PostgreSQL 17 test coverage
 
-The live database confirms the insurance mismatch is real and must be resolved before choosing the new payment allocation formula:
+`tests/migrations/186_fixture.sql` and `scripts/test-migration-186.mjs` use synthetic data only. The suite covers:
+- legacy invoice/direct-payment allocation backfill and untraceable legacy holds;
+- anon denied / authenticated allowed ACLs;
+- actor identity, same-clinic membership, role restrictions, cross-clinic rejection;
+- invalid split totals, overpayment, duplicate IDs, held charges;
+- one patient payment and one receipt across multiple invoices, with partial FIFO allocations;
+- payer-specific invoice and charge balances;
+- idempotent replay and rejection of changed payload/different actor;
+- one insurer payment with multiple claim allocations and no reduction of patient balance;
+- forced audit failure rollback;
+- concurrent cashiers cannot over-collect.
 
-- `apply_insurance_split()` sets `insurer_portion_xaf` and `patient_portion_xaf` from the coverage percentage on a new service charge.
-- `auto_close_service_charge()` considers a charge paid when `amount_paid_xaf` reaches the patient portion.
-- `open_invoice_for_charge()` currently creates the invoice total and invoice-item amount from gross `service_charges.amount_xaf`, not the patient portion.
-- `create_payment()` caps collection against gross `invoices.total_amount_xaf` and allocates against gross `service_charges.amount_xaf`.
-- The selected-lab payment RPC calculates the patient portion, then delegates to the gross-based `create_payment()`.
-- The payment-allocation audit trigger updates the associated lab item to paid when an allocation is inserted.
+The workflow runs the migration 186 integration suite on PostgreSQL 17, alongside migrations 184/185, TypeScript, and production build.
 
-Therefore the same insured service charge currently has two different balance definitions in the collection path: patient liability for service-charge closure, but gross charge value for invoice totals and standard invoice allocation. Migration 186 must first define and test the canonical patient receivable, insurer receivable, and invoice-total semantics. It must not simply replace `create_payment()` or bulk-mark invoices paid. The migration should include a backwards-compatible reconciliation strategy for existing open invoices, or explicitly limit the new RPC to new/validated invoices until historical balances are reconciled.
+## 7. Remaining review and rollout gates
+
+- Review the final migration and application diff against live function/table definitions.
+- Confirm the new integration workflow passes after the final commit.
+- Review npm audit findings separately; the earlier workflow reported high/critical dependency vulnerabilities.
+- Confirm the UI build and the app's deployed version. PR #4 is still a draft and unmerged.
+- Migration 186 has **not** been applied to production. Explicit approval is required before any production DDL or data backfill.
+- After approval and application, verify function ACLs, idempotency constraints, payer-specific balances, held-charge counts, and Supabase critical security checks. Deploy the frontend only after the new RPCs are live.
