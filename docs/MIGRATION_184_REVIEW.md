@@ -85,6 +85,8 @@ A blocked operation remains in the encrypted local outbox. It is not reported as
 | Critical vital flag | Saved once; visit remains in triage for review |
 | Non-critical triage | Saved once; existing completion routine advances visit |
 | Same triage operation ID and identical payload | Original response replayed; no duplicate writes |
+| Same triage operation replayed after an active-role switch by the same staff member | Existing result returned; no duplicate writes |
+| New triage operation after switching away from Nurse/Administrator | Denied with explicit active-role reason |
 | Same triage operation ID with changed payload | Rejected |
 | Two concurrent identical triage submissions | One write; the other replays |
 | Doctor active role prescribes own consultation | Allowed |
@@ -94,6 +96,8 @@ A blocked operation remains in the encrypted local outbox. It is not reported as
 | Product ID from another clinic | Denied |
 | Repeated product lines exceed aggregate stock | Denied |
 | Same prescription operation ID and identical payload | Original prescription ID replayed |
+| Same prescription operation replayed after an active-role switch by the same staff member | Existing prescription returned; no duplicate |
+| New prescription after switching away from Doctor/Administrator | Denied with explicit active-role reason |
 | Same prescription operation ID with changed payload | Rejected |
 | Prescription created | No stock movement or decrement |
 
