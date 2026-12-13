@@ -83,7 +83,7 @@ These checks confirm principal object presence, not complete equivalence of ever
 
 ## 5. Unresolved migration 165 backfill
 
-Migration 165 iterates over visits in selected statuses and calls `advance_encounter_status`. Current status counts cannot prove whether historical eligible rows were processed at the time of migration. New visits can naturally enter those statuses after a successful backfill.
+Migration 165 iterates over visits in selected statuses and calls `advance_encounter_status`. Current status counts cannot prove whether historical eligible rows were processed at the time of migration. A read-only re-evaluation of the current transition logic found 5 of 14 currently waiting_lab/waiting_pharmacy/billing encounters that would transition now (1 billing→discharged, 2 waiting_lab→billing, 1 waiting_lab→discharged, 1 waiting_pharmacy→discharged). New visits can naturally enter those statuses after a successful backfill.
 
 Do not replay migration 165. Before deciding whether it was applied, design a controlled, read-only candidate query using timestamps, linked lab/pharmacy state and the migration's exact transition logic. Any repair should be a new reviewed forward migration, not a blind replay.
 
