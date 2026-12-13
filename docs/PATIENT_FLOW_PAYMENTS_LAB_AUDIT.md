@@ -102,7 +102,7 @@ The result action `lib/actions/lab.ts:saveResultsAndComplete`:
 **Confirmed issues:**
 
 - Result rows are saved in separate requests. If the third of four results fails, earlier results remain committed, but the item may not be completed. Retrying requires the application to reconcile existing result rows.
-- The action writes `laboratory.item_performed` to the audit log. The live database trigger `audit_lab_order_item_transition` also writes `laboratory.item_performed` when status changes to completed. This can produce duplicate audit events for one completion.
+- The action writes `laboratory.item_performed` to the audit log. The live database trigger `audit_lab_order_item_transition` also writes `laboratory.item_performed` when status changes to completed. This leaves the audit trail dependent on the unchecked application insert and can silently omit the event if that insert fails.
 - The live trigger `trg_reconcile_encounter_after_lab_item_change` already calls `advance_encounter_status` after status, billing-status or service-charge-linkage changes. The result action then calls the same reconciliation RPC again. That second call is redundant for this trigger-covered path.
 - `complete_lab_order_item` also contains manual encounter-status handling after it updates the lab item. Because the AFTER UPDATE trigger runs as part of that update and may already move the visit, this creates overlapping transition ownership.
 
@@ -215,7 +215,7 @@ Do not treat a deferred item as an unpaid item that is already ready for specime
 2. Combine selected lab preparation and collection into one RPC.
 3. Combine consultation completion writes into one transaction.
 4. Combine result save and lab item completion into one transaction.
-5. Remove duplicate encounter advancement and duplicate lab completion audit writes.
+5. Remove duplicate encounter advancement and repair the lab audit triggers so actor attribution resolves `auth.uid()` to `staff.id`; never swallow audit failures without a durable fallback.
 6. Ensure one receipt is generated for one patient handover, even when allocated to multiple charges.
 
 ### P2 — improve day-to-day usability
