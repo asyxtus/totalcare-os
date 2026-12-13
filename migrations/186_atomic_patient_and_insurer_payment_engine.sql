@@ -662,7 +662,7 @@ BEGIN
   INTO v_due
   FROM public.insurance_claim_items ici
   JOIN public.service_charges sc ON sc.id=ici.service_charge_id
-  WHERE ici.claim_id=p_claim_id AND sc.status<>'void';
+  WHERE ici.claim_id=p_claim_id AND sc.status<>'void' AND NOT sc.payment_reconciliation_required;
   IF p_amount_received_xaf>v_due THEN
     RAISE EXCEPTION 'Remittance exceeds the outstanding insurer claim balance of % FCFA',v_due;
   END IF;
@@ -682,7 +682,7 @@ BEGIN
       greatest(least(coalesce(sc.insurer_portion_xaf,0),ici.amount_xaf)-sc.insurer_paid_xaf,0) AS outstanding
     FROM public.insurance_claim_items ici
     JOIN public.service_charges sc ON sc.id=ici.service_charge_id
-    WHERE ici.claim_id=p_claim_id AND sc.status<>'void'
+    WHERE ici.claim_id=p_claim_id AND sc.status<>'void' AND NOT sc.payment_reconciliation_required
     ORDER BY sc.created_at,sc.id
   LOOP
     EXIT WHEN v_remaining<=0;
@@ -1070,6 +1070,7 @@ BEGIN
     INTO v_total
   FROM public.service_charges sc
   WHERE sc.clinic_id=p_clinic_id AND sc.insurer_id=p_insurer_id AND sc.status<>'void'
+    AND NOT sc.payment_reconciliation_required
     AND greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0)>0
     AND NOT EXISTS(SELECT 1 FROM public.insurance_claim_items ici WHERE ici.service_charge_id=sc.id);
   IF v_total<=0 THEN RAISE EXCEPTION 'No unclaimed insurer balance exists for this insurer'; END IF;
@@ -1080,6 +1081,7 @@ BEGIN
   SELECT v_claim_id,sc.id,greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0)
   FROM public.service_charges sc
   WHERE sc.clinic_id=p_clinic_id AND sc.insurer_id=p_insurer_id AND sc.status<>'void'
+    AND NOT sc.payment_reconciliation_required
     AND greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0)>0
     AND NOT EXISTS(SELECT 1 FROM public.insurance_claim_items ici WHERE ici.service_charge_id=sc.id);
   INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
@@ -1108,12 +1110,13 @@ WITH receivables AS (
   JOIN public.insurance_claims claim ON claim.id=ici.claim_id
   JOIN public.service_charges sc ON sc.id=ici.service_charge_id
   WHERE claim.clinic_id=p_clinic_id AND claim.status IN ('submitted','under_review','approved','partially_approved')
+    AND NOT sc.payment_reconciliation_required
   UNION ALL
   SELECT sc.insurer_id,greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0),
     'unclaimed'::text,
     greatest(0,current_date-date(timezone('Africa/Douala',sc.created_at)))
   FROM public.service_charges sc
-  WHERE sc.clinic_id=p_clinic_id AND sc.insurer_id IS NOT NULL AND coalesce(sc.insurer_portion_xaf,0)>0
+  WHERE sc.clinic_id=p_clinic_id AND sc.insurer_id IS NOT NULL AND NOT sc.payment_reconciliation_required AND coalesce(sc.insurer_portion_xaf,0)>0
     AND greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0)>0
     AND NOT EXISTS(SELECT 1 FROM public.insurance_claim_items ici WHERE ici.service_charge_id=sc.id)
 )
@@ -1148,6 +1151,7 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $function$
   JOIN public.patients p ON p.id=sc.patient_id
   WHERE claim.clinic_id=p_clinic_id AND claim.insurer_id=p_insurer_id
     AND claim.status IN ('submitted','under_review','approved','partially_approved')
+    AND NOT sc.payment_reconciliation_required
     AND greatest(least(coalesce(sc.insurer_portion_xaf,0),ici.amount_xaf)-sc.insurer_paid_xaf,0)>0
   UNION ALL
   SELECT sc.id,p.full_name,p.patient_code,sc.description,sc.category::text,
@@ -1156,7 +1160,7 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $function$
     greatest(0,current_date-date(timezone('Africa/Douala',sc.created_at))),sc.created_at
   FROM public.service_charges sc
   JOIN public.patients p ON p.id=sc.patient_id
-  WHERE sc.clinic_id=p_clinic_id AND sc.insurer_id=p_insurer_id
+  WHERE sc.clinic_id=p_clinic_id AND sc.insurer_id=p_insurer_id AND NOT sc.payment_reconciliation_required
     AND greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0)>0
     AND NOT EXISTS(SELECT 1 FROM public.insurance_claim_items ici WHERE ici.service_charge_id=sc.id)
   ORDER BY 10 DESC
