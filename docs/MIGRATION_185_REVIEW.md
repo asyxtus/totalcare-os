@@ -2,7 +2,7 @@
 
 **File:** `migrations/185_harden_encounter_status_transition.sql`  
 **Branch:** `audit/offline-sync-hardening`  
-**Status:** Prepared and under review; not applied to production.
+**Status:** Applied to live Supabase production on 2026-12-13 after explicit user approval. Supabase migration version: `20261213162253`.
 
 ## Purpose
 
@@ -52,4 +52,8 @@ Coverage includes missing authentication, anon/authenticated ACLs, cross-clinic 
 
 This migration does not repair payment allocation, invoice duplication, lab order authorization, consultation atomicity, or result-entry partial writes. Those are separate patient-flow audit findings and should be addressed in their own reviewed migrations and application changes.
 
-No production SQL has been executed for migration 185. The manifest records it as `prepared_not_applied` and `not_approved`.
+## Production application and verification (2026-12-13)
+
+Migration 185 was applied to the live TotalCareOS Supabase project after explicit user approval. Post-apply catalog verification confirmed the function definition, `SECURITY DEFINER`, pinned `search_path = pg_catalog, public, pg_temp`, no EXECUTE for `PUBLIC` or `anon`, and EXECUTE for `authenticated`. The Supabase migration history records version `20261213162253` (`harden_encounter_status_transition`). The custom application ledger `public.schema_migrations` remains at 110 rows and does not record this migration; do not confuse the two ledgers.
+
+The critical Supabase security issue check returned no findings after application. This is not a full production workflow certification. The integration tests ran against a disposable PostgreSQL 17 database; authenticated browser workflows and production trigger paths still require operational validation. Calls made without an end-user JWT (for example, service-role/background contexts) are intentionally rejected and must be reviewed before those contexts rely on this RPC.
