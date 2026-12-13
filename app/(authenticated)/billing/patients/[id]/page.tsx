@@ -28,7 +28,7 @@ export default async function PatientBillingAccountPage({
 
   const { data: invoices, error: invoicesError } = await supabase
     .from('invoices')
-    .select('id, invoice_number, total_amount_xaf, patient_total_xaf, patient_paid_xaf, insurer_total_xaf, insurer_paid_xaf, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required))')
+    .select('id, invoice_number, total_amount_xaf, patient_total_xaf, patient_paid_xaf, insurer_total_xaf, insurer_paid_xaf, unapplied_amount_xaf, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required))')
     .eq('patient_id', id)
     .order('created_at', { ascending: false })
 
@@ -135,15 +135,19 @@ export default async function PatientBillingAccountPage({
       {(invoices ?? []).map((inv: any) => {
         const invoiceCharges = (inv.invoice_items ?? []).map((item: any) => item.service_charges).filter(Boolean)
         const patientOwed = Number(inv.patient_total_xaf ?? (inv.invoice_items ?? []).reduce((sum: number, item: any) =>
-          sum + Number(item.service_charges?.patient_portion_xaf ?? item.amount_xaf), 0))
+          sum + Number(item.service_charges?.patient_portion_xaf ?? Math.max(Number(item.amount_xaf) - Number(item.service_charges?.insurer_portion_xaf ?? 0), 0)), 0))
         const patientPaid = Number(inv.patient_paid_xaf ?? invoiceCharges.reduce((sum: number, sc: any) =>
           sum + Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0), 0))
         const balance = Math.max(0, patientOwed - patientPaid)
+        const insurerOwed = Number(inv.insurer_total_xaf ?? invoiceCharges.reduce((sum: number, sc: any) => sum + Number(sc.insurer_portion_xaf ?? 0), 0))
+        const insurerPaid = Number(inv.insurer_paid_xaf ?? invoiceCharges.reduce((sum: number, sc: any) => sum + Number(sc.insurer_paid_xaf ?? 0), 0))
+        const insurerBalance = Math.max(0, insurerOwed - insurerPaid)
+        const unappliedCredit = Number(inv.unapplied_amount_xaf ?? 0)
         const hasLegacyHold = invoiceCharges.some((sc: any) => sc.payment_reconciliation_required)
         const payableChargeIds = (inv.invoice_items ?? []).filter((item: any) => {
           const sc = item.service_charges
           return sc && !sc.payment_reconciliation_required &&
-            Number(sc.patient_portion_xaf ?? item.amount_xaf) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)
+            Number(sc.patient_portion_xaf ?? Math.max(Number(item.amount_xaf) - Number(sc.insurer_portion_xaf ?? 0), 0)) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)
         }).map((item: any) => item.service_charge_id)
         const invoiceChargeIdSet = new Set((inv.invoice_items ?? []).map((item: any) => item.service_charge_id))
         const invoicePaymentMap = new Map<string, any>()
@@ -191,9 +195,15 @@ export default async function PatientBillingAccountPage({
                 <p style={{ fontSize: '15px', fontWeight: 600, margin: 0, fontFamily: 'var(--font-mono)' }}>
                   {Number(inv.total_amount_xaf).toLocaleString(locale)} FCFA
                 </p>
-                <p style={{ fontSize: '12px', margin: '2px 0 0', color: balance > 0 ? 'var(--color-critical-text)' : 'var(--color-success-text)' }}>
-                  {balance > 0 ? `${lang==='fr'?'Solde':'Balance'} : ${balance.toLocaleString(locale)} FCFA` : lang==='fr'?'Payée':'Paid'}
+                <p style={{ fontSize: '12px', margin: '2px 0 0', color: balance > 0 ? 'var(--color-critical-text)' : insurerBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
+                  {balance > 0
+                    ? `${lang==='fr'?'Solde patient':'Patient balance'} : ${balance.toLocaleString(locale)} FCFA`
+                    : insurerBalance > 0
+                      ? `${lang==='fr'?'En attente assurance':'Insurer pending'} : ${insurerBalance.toLocaleString(locale)} FCFA`
+                      : lang==='fr'?'Payée':'Paid'}
                 </p>
+                {insurerBalance > 0 && <p style={{ fontSize: '11px', margin: '2px 0 0', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Solde assurance':'Insurer balance'} : {insurerBalance.toLocaleString(locale)} FCFA</p>}
+                {unappliedCredit > 0 && <p style={{ fontSize: '11px', margin: '2px 0 0', color: 'var(--color-warning-text)' }}>{lang==='fr'?'Crédit non affecté':'Unapplied payment credit'} : {unappliedCredit.toLocaleString(locale)} FCFA</p>
               </div>
             </div>
 
