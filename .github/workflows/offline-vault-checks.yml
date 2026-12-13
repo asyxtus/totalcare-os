@@ -11,6 +11,7 @@ on:
       - 'scripts/check-migration-184.mjs'
       - 'scripts/test-migration-184.mjs'
       - 'scripts/test-migration-185.mjs'
+      - 'scripts/test-migration-186.mjs'
       - 'tests/migrations/**'
       - 'package.json'
       - 'package-lock.json'
@@ -52,6 +53,7 @@ jobs:
           node --check scripts/check-migration-184.mjs
           node --check scripts/test-migration-184.mjs
           node --check scripts/test-migration-185.mjs
+          node --check scripts/test-migration-186.mjs
           node scripts/migrate.mjs --check-manifest
           node scripts/check-migration-184.mjs
       - name: PostgreSQL 17 migration 184 integration tests
@@ -60,6 +62,10 @@ jobs:
           MIGRATION_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/totalcare_migration_test
       - name: PostgreSQL 17 migration 185 integration tests
         run: node scripts/test-migration-185.mjs
+        env:
+          MIGRATION_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/totalcare_migration_test
+      - name: PostgreSQL 17 migration 186 integration tests
+        run: node scripts/test-migration-186.mjs
         env:
           MIGRATION_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/totalcare_migration_test
       - name: TypeScript check
