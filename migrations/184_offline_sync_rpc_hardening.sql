@@ -311,9 +311,13 @@ BEGIN
       MESSAGE = 'Action restricted: your active role must be Doctor or Administrator to create a prescription';
   END IF;
 
-  IF p_items IS NULL OR pg_catalog.jsonb_typeof(p_items) <> 'array'
-     OR pg_catalog.jsonb_array_length(p_items) = 0
-     OR pg_catalog.jsonb_array_length(p_items) > 100 THEN
+  IF p_items IS NULL THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Invalid prescription items data: provide a JSON array';
+  END IF;
+  IF pg_catalog.jsonb_typeof(p_items) <> 'array' THEN
+    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Invalid prescription items data: provide a JSON array';
+  END IF;
+  IF pg_catalog.jsonb_array_length(p_items) = 0 OR pg_catalog.jsonb_array_length(p_items) > 100 THEN
     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'Invalid prescription items data: provide between 1 and 100 medication items';
   END IF;
 
@@ -456,7 +460,10 @@ BEGIN
         AND p.clinic_id = p_clinic_id
       FOR UPDATE;
 
-      IF NOT FOUND OR NOT v_product.is_active THEN
+      IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Medication product is invalid or inactive';
+      END IF;
+      IF v_product.is_active IS DISTINCT FROM true THEN
         RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Medication product is invalid or inactive';
       END IF;
 
