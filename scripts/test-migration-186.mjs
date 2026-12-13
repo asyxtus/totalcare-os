@@ -19,7 +19,7 @@ const ids = {
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
   invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204),
   legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303),
-  claim:id(401),
+  claim:id(401), labOrder:id(110), labItem:id(111),
 }
 async function actor(userId) {
   await client.query('RESET ROLE')
@@ -111,6 +111,8 @@ async function main() {
 
     const migration=readFileSync(join(root,'migrations/186_atomic_patient_and_insurer_payment_engine.sql'),'utf8')
     await client.query(migration)
+    await client.query('INSERT INTO public.lab_orders(id,visit_id) VALUES ($1,$2)',[ids.labOrder,ids.visitA])
+    await client.query('INSERT INTO public.lab_order_items(id,lab_order_id,service_charge_id,clinic_id) VALUES ($1,$2,$3,$4)',[ids.labItem,ids.labOrder,ids.chargeB,ids.clinicA])
 
     const backfill=await client.query(`
       SELECT
@@ -165,6 +167,16 @@ async function main() {
     const invoiceBalances=await client.query('SELECT id,patient_paid_xaf,amount_paid_xaf,status::text FROM public.invoices WHERE id=ANY($1::uuid[])',[ [ids.invoiceLegacy,ids.invoiceB] ])
     assert.equal(invoiceBalances.rows.find(x=>x.id===ids.invoiceLegacy).patient_paid_xaf,'700.00')
     assert.equal(invoiceBalances.rows.find(x=>x.id===ids.invoiceB).patient_paid_xaf,'200.00')
+    const labPartial=await client.query('SELECT billing_status FROM public.lab_order_items WHERE id=$1',[ids.labItem])
+    assert.equal(labPartial.rows[0].billing_status,'pending_payment','partial patient collection must not mark the lab item paid')
+    const firstEncounterCalls=await client.query('SELECT count(*)::int n FROM public.encounter_reconcile_calls WHERE visit_id=$1',[ids.visitA])
+    assert.equal(firstEncounterCalls.rows[0].n,1,'one payment spanning multiple charges reconciles the visit once')
+
+    await collect(client,ids.patientA,[ids.chargeB],300,id(915))
+    const labPaid=await client.query('SELECT billing_status FROM public.lab_order_items WHERE id=$1',[ids.labItem])
+    assert.equal(labPaid.rows[0].billing_status,'paid','full patient collection clears the linked lab item')
+    const secondEncounterCalls=await client.query('SELECT count(*)::int n FROM public.encounter_reconcile_calls WHERE visit_id=$1',[ids.visitA])
+    assert.equal(secondEncounterCalls.rows[0].n,2,'lab-item trigger is suppressed and the second payment reconciles once')
 
     await actor(ids.otherUser)
     await expectRejected(()=>collect(client,ids.patientA,[ids.uninvoicedCharge],10,op),/No active staff membership/)
