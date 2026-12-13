@@ -47,6 +47,16 @@ CREATE TABLE public.invoices(
  amount_paid_xaf numeric(12,2) NOT NULL DEFAULT 0,status public.invoice_status NOT NULL DEFAULT 'unpaid',
  created_by uuid,created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE FUNCTION public.generate_invoice_number()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  NEW.invoice_number := coalesce(NEW.invoice_number,'TEST-'||substr(NEW.id::text,1,8));
+  RETURN NEW;
+END
+$;
+CREATE TRIGGER trg_invoice_number BEFORE INSERT ON public.invoices
+FOR EACH ROW WHEN (NEW.invoice_number IS NULL)
+EXECUTE FUNCTION public.generate_invoice_number();
 CREATE TABLE public.invoice_items(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),invoice_id uuid NOT NULL REFERENCES public.invoices(id),
  service_charge_id uuid NOT NULL REFERENCES public.service_charges(id),amount_xaf numeric(12,2) NOT NULL,
