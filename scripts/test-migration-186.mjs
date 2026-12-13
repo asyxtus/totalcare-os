@@ -280,7 +280,7 @@ async function main() {
     await expectRejected(()=>collect(client,ids.patientA,[ids.uninvoicedCharge],50,id(930)),/forced audit failure/)
     const after=await client.query('SELECT patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.uninvoicedCharge])
     assert.equal(after.rows[0].patient_paid_xaf,before.rows[0].patient_paid_xaf)
-    const rolledBack=await client.query('SELECT count(*)::int n FROM public.payments WHERE total_amount_xaf=50 AND patient_id=$1 AND status='completed'',[ids.patientA])
+    const rolledBack=await client.query("SELECT count(*)::int n FROM public.payments WHERE total_amount_xaf=50 AND patient_id=$1 AND status='completed'",[ids.patientA])
     assert.equal(rolledBack.rows[0].n,1,'only the historical direct receipt remains; failed transaction created no payment')
     await client.query('RESET ROLE')
     await client.query('DROP TRIGGER fail_patient_payment_audit ON public.audit_log')
