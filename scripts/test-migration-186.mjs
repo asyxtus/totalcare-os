@@ -100,9 +100,9 @@ async function main() {
     await client.query(`INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
       VALUES
         ($1,$2,'billing.direct_charge_collection','service_charge',$3,
-          jsonb_build_object('payment_id',$4::text,'charge_ids',jsonb_build_array($3::text),'amount',50,'method','cash')),
-        ($1,$2,'billing.direct_charge_collection','service_charge',$5,
-          jsonb_build_object('charge_ids',jsonb_build_array($5::text),'amount',40,'method','cash'))`,
+          jsonb_build_object('payment_id',$4::uuid::text,'charge_ids',jsonb_build_array($3::uuid::text),'amount',50,'method','cash')),
+        ($1,$2,'billing.direct_charge_collection','service_charge',$5::uuid,
+          jsonb_build_object('charge_ids',jsonb_build_array($5::uuid::text),'amount',40,'method','cash'))`,
       [ids.clinicA,ids.receptionist,ids.directCharge,ids.directPayment,ids.heldCharge])
     await client.query('INSERT INTO public.insurance_claims(id,clinic_id,insurer_id,claim_number,status,total_claimed_xaf) VALUES ($1,$2,$3,\'CLM-TEST-1\',\'approved\',600)',
       [ids.claim,ids.clinicA,ids.insurer])
