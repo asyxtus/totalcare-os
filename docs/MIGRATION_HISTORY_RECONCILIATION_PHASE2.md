@@ -87,6 +87,14 @@ Migration 165 iterates over visits in selected statuses and calls `advance_encou
 
 Do not replay migration 165. Before deciding whether it was applied, design a controlled, read-only candidate query using timestamps, linked lab/pharmacy state and the migration's exact transition logic. Any repair should be a new reviewed forward migration, not a blind replay.
 
+
+
+## 5A. High-priority authorization issue in encounter advancement
+
+The current `advance_encounter_status(uuid)` implementation is SECURITY DEFINER and executable by `authenticated`. A read-only catalog/function inspection confirmed that its body contains neither an `auth.uid()` check nor a current-clinic membership check. It accepts only a visit UUID, locks and may update that visit, then returns the encounter journey.
+
+This means the application-level call to the RPC is not sufficient tenant isolation: an authenticated caller who can invoke the function may attempt to advance a visit outside their clinic by supplying its UUID. This is a high-priority cross-tenant workflow mutation risk. Do not solve this by revoking the RPC blindly because legitimate workflow callers depend on it. The forward fix must derive the caller's active staff identity and clinic from trusted database state, verify visit ownership and role/workflow eligibility, and test cross-clinic negative cases. No exploit attempt was made and no data was changed.
+
 ## 6. Migration runner hardened
 
 The old runner had two unsafe behaviours:
