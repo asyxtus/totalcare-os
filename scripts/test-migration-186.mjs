@@ -214,6 +214,16 @@ async function main() {
       'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,200,insurerOp]
     )
     assert.equal(insurerReplay.rows[0].payment_id,insurerPaymentId)
+    await client.query("UPDATE public.staff SET active_role='receptionist' WHERE id=$1",[ids.receptionist])
+    const insurerRoleReplay=await client.query(
+      'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,200,insurerOp]
+    )
+    assert.equal(insurerRoleReplay.rows[0].payment_id,insurerPaymentId,'same actor can replay after role change')
+    await expectRejected(
+      ()=>client.query('SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,1,id(922)]),
+      /not authorized/
+    )
+    await client.query("UPDATE public.staff SET active_role='billing_clerk' WHERE id=$1",[ids.receptionist])
     const insurerRecord=await client.query('SELECT patient_id,insurer_id,payer_type FROM public.payments WHERE id=$1',[insurerPaymentId])
     assert.equal(insurerRecord.rows[0].patient_id,null)
     assert.equal(insurerRecord.rows[0].insurer_id,ids.insurer)
@@ -234,6 +244,13 @@ async function main() {
     const secondInsurerPaymentId=secondInsurer.rows[0].payment_id
     await actor(ids.adminUser)
     await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[secondInsurerPaymentId,'Insurer remittance correction',id(926)])
+    await client.query("UPDATE public.staff SET active_role='billing_clerk' WHERE id=$1",[ids.adminStaff])
+    await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[secondInsurerPaymentId,'Insurer remittance correction',id(926)])
+    await expectRejected(
+      ()=>client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[secondInsurerPaymentId,'New reversal',id(936)]),
+      /Only an active clinic administrator/
+    )
+    await client.query("UPDATE public.staff SET active_role='admin' WHERE id=$1",[ids.adminStaff])
     const claimAfterReversal=await client.query('SELECT status FROM public.insurance_claims WHERE id=$1',[ids.claim])
     assert.equal(claimAfterReversal.rows[0].status,'approved','reversing insurer money reopens the claim receivable')
     const insurerAfterReversal=await client.query('SELECT insurer_paid_xaf,patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.legacyCharge])
