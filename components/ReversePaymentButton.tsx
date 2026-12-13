@@ -27,6 +27,9 @@ export default function ReversePaymentButton({ paymentId, onSuccess }: { payment
       setSubmitting(false)
     } else {
       operationIdRef.current = null
+      setSubmitting(false)
+      setShowReason(false)
+      setReason('')
       router.refresh()
       onSuccess?.()
     }
