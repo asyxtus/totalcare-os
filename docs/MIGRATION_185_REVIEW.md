@@ -13,7 +13,7 @@ The signature is unchanged so existing application callers and the laboratory re
 ## Authorization contract
 
 - Requires a non-null `auth.uid()`.
-- Resolves the actor from `public.staff.auth_user_id = auth.uid()`.
+- Resolves the target visit's clinic first, then finds the matching `public.staff` membership with `auth_user_id = auth.uid()` and that clinic ID. This supports a single auth user with separate staff memberships in multiple clinics without selecting an arbitrary clinic.
 - Requires active staff membership and an active clinic.
 - Uses the staff member's selected role: `COALESCE(active_role, role)`.
 - Allows operational roles: admin, doctor, nurse, pharmacist, lab_technician, receptionist and billing_clerk. Auditor is explicitly excluded.
