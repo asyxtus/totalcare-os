@@ -85,3 +85,17 @@ Do not silently treat an insured charge's gross amount as the patient's payable 
 5. Request explicit production approval.
 6. Apply migration 186 and verify function ACLs, actor binding, schema state, and critical Supabase security checks.
 7. Deploy the application changes only after the database RPC is live; confirm the deployed app version and perform controlled cashier workflow tests before enabling routine use.
+
+
+## Live schema findings from pre-implementation trace
+
+The live database confirms the insurance mismatch is real and must be resolved before choosing the new payment allocation formula:
+
+- `apply_insurance_split()` sets `insurer_portion_xaf` and `patient_portion_xaf` from the coverage percentage on a new service charge.
+- `auto_close_service_charge()` considers a charge paid when `amount_paid_xaf` reaches the patient portion.
+- `open_invoice_for_charge()` currently creates the invoice total and invoice-item amount from gross `service_charges.amount_xaf`, not the patient portion.
+- `create_payment()` caps collection against gross `invoices.total_amount_xaf` and allocates against gross `service_charges.amount_xaf`.
+- The selected-lab payment RPC calculates the patient portion, then delegates to the gross-based `create_payment()`.
+- The payment-allocation audit trigger updates the associated lab item to paid when an allocation is inserted.
+
+Therefore the same insured service charge currently has two different balance definitions in the collection path: patient liability for service-charge closure, but gross charge value for invoice totals and standard invoice allocation. Migration 186 must first define and test the canonical patient receivable, insurer receivable, and invoice-total semantics. It must not simply replace `create_payment()` or bulk-mark invoices paid. The migration should include a backwards-compatible reconciliation strategy for existing open invoices, or explicitly limit the new RPC to new/validated invoices until historical balances are reconciled.
