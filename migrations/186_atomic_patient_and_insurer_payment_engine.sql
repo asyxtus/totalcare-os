@@ -875,14 +875,41 @@ DECLARE
   v_invoice record;
   v_visit record;
   v_allocation record;
+  v_deposit_application_amount numeric(12,2):=0;
+  v_deposit_funding_amount numeric(12,2):=0;
 BEGIN
   IF v_uid IS NULL OR p_payment_id IS NULL OR p_operation_id IS NULL
      OR nullif(trim(p_reason),'') IS NULL THEN
     RAISE EXCEPTION 'Authentication, payment, reason and operation ID are required' USING ERRCODE='42501';
   END IF;
 
-  SELECT * INTO v_payment FROM public.payments WHERE id=p_payment_id FOR UPDATE;
+  SELECT * INTO v_payment FROM public.payments WHERE id=p_payment_id;
   IF v_payment.id IS NULL THEN RAISE EXCEPTION 'Payment not found' USING ERRCODE='42501'; END IF;
+
+  -- Deposit workflows lock the patient deposit ledger before payment rows and
+  -- service charges, matching the apply-deposit lock order.
+  SELECT coalesce(sum(amount_xaf),0) INTO v_deposit_application_amount
+  FROM public.patient_deposit_ledger
+  WHERE payment_id=p_payment_id AND entry_type='application';
+  SELECT coalesce(sum(amount_xaf),0) INTO v_deposit_funding_amount
+  FROM public.patient_deposit_ledger
+  WHERE payment_id=p_payment_id AND entry_type='deposit';
+  IF v_deposit_application_amount>0 OR v_deposit_funding_amount>0 THEN
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended('deposit:'||v_payment.clinic_id::text||':'||v_payment.patient_id::text,0)
+    );
+    PERFORM 1 FROM public.patient_deposit_ledger
+    WHERE clinic_id=v_payment.clinic_id AND patient_id=v_payment.patient_id
+    ORDER BY created_at,id FOR UPDATE;
+    SELECT coalesce(sum(amount_xaf),0) INTO v_deposit_application_amount
+    FROM public.patient_deposit_ledger
+    WHERE payment_id=p_payment_id AND entry_type='application';
+    SELECT coalesce(sum(amount_xaf),0) INTO v_deposit_funding_amount
+    FROM public.patient_deposit_ledger
+    WHERE payment_id=p_payment_id AND entry_type='deposit';
+  END IF;
+
+  SELECT * INTO v_payment FROM public.payments WHERE id=p_payment_id FOR UPDATE;
 
   SELECT s.id,coalesce(s.active_role,s.role)::text
     INTO v_staff_id,v_role
@@ -916,6 +943,10 @@ BEGIN
 
   IF v_payment.status<>'completed' THEN
     RAISE EXCEPTION 'Only completed payments can be reversed';
+  END IF;
+  IF v_deposit_funding_amount>0
+     AND coalesce(v_payment.unapplied_amount_xaf,0)<>v_payment.total_amount_xaf THEN
+    RAISE EXCEPTION 'Reverse all deposit applications before reversing the original deposit receipt';
   END IF;
   IF v_payment.payer_type NOT IN ('patient','insurer') THEN
     RAISE EXCEPTION 'Payment payer type is not reconcilable';
@@ -1029,6 +1060,41 @@ BEGIN
   UPDATE public.payments
   SET status='reversed',reversed_by=v_staff_id,reversed_at=pg_catalog.now(),reversed_reason=trim(p_reason),unapplied_amount_xaf=0
   WHERE id=p_payment_id;
+
+  IF v_deposit_application_amount>0 THEN
+    INSERT INTO public.patient_deposit_ledger(
+      clinic_id,patient_id,entry_type,amount_xaf,method,staff_id,notes
+    ) VALUES(v_payment.clinic_id,v_payment.patient_id,'deposit',v_deposit_application_amount,
+      'deposit',v_staff_id,'Restored deposit after reversal of payment '||p_payment_id::text);
+  ELSIF v_deposit_funding_amount>0 THEN
+    INSERT INTO public.patient_deposit_ledger(
+      clinic_id,patient_id,entry_type,amount_xaf,method,staff_id,notes,payment_id
+    ) VALUES(v_payment.clinic_id,v_payment.patient_id,'application',v_deposit_funding_amount,
+      'deposit',v_staff_id,'Deposit receipt reversed',p_payment_id);
+  END IF;
+
+  IF v_deposit_application_amount>0 OR v_deposit_funding_amount>0 THEN
+    WITH deposits AS (
+      SELECT id,payment_id,amount_xaf,
+        sum(amount_xaf) OVER(ORDER BY created_at,id) AS cumulative_end,
+        coalesce(sum(amount_xaf) OVER(ORDER BY created_at,id
+          ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS cumulative_start
+      FROM public.patient_deposit_ledger
+      WHERE clinic_id=v_payment.clinic_id AND patient_id=v_payment.patient_id AND entry_type='deposit'
+    ), applied AS (
+      SELECT coalesce(sum(amount_xaf),0) total_applied
+      FROM public.patient_deposit_ledger
+      WHERE clinic_id=v_payment.clinic_id AND patient_id=v_payment.patient_id AND entry_type='application'
+    ), remaining AS (
+      SELECT payment_id,
+        greatest(cumulative_end-applied.total_applied,0)
+         -greatest(cumulative_start-applied.total_applied,0) AS balance
+      FROM deposits CROSS JOIN applied
+      WHERE payment_id IS NOT NULL
+    )
+    UPDATE public.payments p SET unapplied_amount_xaf=remaining.balance
+    FROM remaining WHERE p.id=remaining.payment_id AND p.status='completed';
+  END IF;
 
   IF v_payment.payer_type='insurer' THEN
     UPDATE public.insurance_claims ic
