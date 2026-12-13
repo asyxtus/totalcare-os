@@ -5,7 +5,7 @@
   "branch": "audit/offline-sync-hardening",
   "ledger_table": "public.schema_migrations",
   "repository_migration_files": 173,
-  "live_ledger_rows": 109,
+  "live_ledger_rows": 110,
   "unrecorded_files": 64,
   "files": [
     {
