@@ -4,9 +4,9 @@
   "repository": "asyxtus/totalcare-os",
   "branch": "audit/offline-sync-hardening",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 171,
+  "repository_migration_files": 172,
   "live_ledger_rows": 109,
-  "unrecorded_files": 62,
+  "unrecorded_files": 63,
   "files": [
     {
       "filename": "117_patient_insurance_update.sql",
@@ -379,6 +379,13 @@
       "git_blob_sha": "0dd20dd139ba744fe5b46eddab29d39cf840036d",
       "status": "partial",
       "evidence": "prepare_selected_lab_payment exists; final function body/schema behavior has not been compared line by line."
+    },
+    {
+      "filename": "184_offline_sync_rpc_hardening.sql",
+      "git_blob_sha": "0078280567d0562a813819c6f9e693a470bb1a46",
+      "status": "prepared_not_applied",
+      "execution": "not_approved",
+      "evidence": "New forward migration restoring save_triage_idempotent and create_prescription_idempotent. Enforces auth.uid()-bound active staff and clinic, selected active_role, payload-hash idempotency with transaction advisory locking, cross-tenant record checks, and no prescription stock decrement. Added on audit branch only; no production execution. Pending CI and detailed review."
     }
   ]
 }
