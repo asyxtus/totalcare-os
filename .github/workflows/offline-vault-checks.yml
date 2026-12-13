@@ -8,6 +8,9 @@ on:
       - 'lib/offline/**'
       - 'migrations/**'
       - 'scripts/migrate.mjs'
+      - 'scripts/check-migration-184.mjs'
+      - 'scripts/test-migration-184.mjs'
+      - 'tests/migrations/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/offline-vault-checks.yml'
@@ -18,6 +21,20 @@ on:
 jobs:
   typecheck:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: totalcare_migration_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d totalcare_migration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -34,6 +51,10 @@ jobs:
           node --check scripts/check-migration-184.mjs
           node scripts/migrate.mjs --check-manifest
           node scripts/check-migration-184.mjs
+      - name: PostgreSQL 17 migration 184 integration tests
+        run: node scripts/test-migration-184.mjs
+        env:
+          MIGRATION_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/totalcare_migration_test
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Production build
