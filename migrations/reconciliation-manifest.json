@@ -4,9 +4,9 @@
   "repository": "asyxtus/totalcare-os",
   "branch": "audit/offline-sync-hardening",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 172,
+  "repository_migration_files": 173,
   "live_ledger_rows": 109,
-  "unrecorded_files": 63,
+  "unrecorded_files": 64,
   "files": [
     {
       "filename": "117_patient_insurance_update.sql",
@@ -252,7 +252,7 @@
       "filename": "164_advance_encounter_status.sql",
       "git_blob_sha": "7eabb128693112fa9ace7edc3fff1634cbc110f1",
       "status": "effect_present_superseded",
-      "evidence": "advance_encounter_status(uuid) is present, but the live SECURITY DEFINER function is executable by authenticated and contains no auth.uid() or current-clinic check. This is a high-priority cross-tenant mutation risk; actor/visit authorization must be added before retaining authenticated EXECUTE."
+      "evidence": "Historical implementation is superseded by migration 185, which adds authenticated active-staff and same-clinic authorization and transition audit logging."
     },
     {
       "filename": "165_backfill_completed_encounters.sql",
@@ -263,8 +263,8 @@
     {
       "filename": "166_lab_state_aware_encounter_reconciliation.sql",
       "git_blob_sha": "d55b40973ab7848757cfbf081d49df272671b483",
-      "status": "partial",
-      "evidence": "advance_encounter_status(uuid) is present with later lab-aware logic, but the live SECURITY DEFINER function is executable by authenticated and contains no auth.uid() or current-clinic check. Treat as a high-priority cross-tenant mutation risk pending DB-level actor/visit authorization."
+      "status": "effect_present_superseded",
+      "evidence": "Historical implementation is superseded by migration 185, which adds authenticated active-staff and same-clinic authorization and transition audit logging."
     },
     {
       "filename": "167_lab_state_transition_trigger.sql",
@@ -386,6 +386,13 @@
       "status": "applied_live",
       "execution": "applied",
       "evidence": "Applied to live TotalCareOS Supabase project on 2026-12-13 after explicit user approval. Supabase migration version 20261213144023; custom public.schema_migrations ledger also records this filename. Post-apply checks confirmed both RPCs exist, anon EXECUTE is denied, authenticated EXECUTE is granted, search_path is pinned, request_hash column/check exist, no legacy triage_capture or prescription-order idempotency rows needed backfill, and critical security checks returned no findings. Git blob SHA remains 2c28778054918897066a3e093a40159657986cf1."
+    },
+    {
+      "filename": "185_harden_encounter_status_transition.sql",
+      "git_blob_sha": "3bd86604ec506f370d5d34c851eeb3129dc1ce8c",
+      "status": "prepared_not_applied",
+      "execution": "not_approved",
+      "evidence": "Prepared on audit/offline-sync-hardening. Replaces advance_encounter_status(uuid) with auth.uid()-bound active-staff/active-clinic authorization, same-clinic visit locking, role allowlist, pinned search_path, and transition audit logging. PostgreSQL 17 disposable integration tests are added; not applied to production."
     }
   ]
 }
