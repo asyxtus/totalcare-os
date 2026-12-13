@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS public.payment_operation_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   clinic_id uuid NOT NULL REFERENCES public.clinics(id) ON DELETE CASCADE,
   operation_id uuid NOT NULL,
-  operation_type text NOT NULL CHECK (operation_type IN ('patient_collection','insurer_claim_collection')),
+  operation_type text NOT NULL CHECK (operation_type IN ('patient_collection','insurer_claim_collection','payment_reversal')),
   actor_staff_id uuid NOT NULL REFERENCES public.staff(id),
   request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'),
   payment_id uuid NOT NULL REFERENCES public.payments(id),
@@ -728,6 +728,220 @@ BEGIN
 END;
 $function$;
 
+-- Reversals must unwind the same payer-specific allocation ledger. This
+-- operation is admin-only, actor-bound, idempotent, and handles payments
+-- spanning multiple invoices.
+CREATE OR REPLACE FUNCTION public.reverse_payment_atomic(
+  p_payment_id uuid,
+  p_reason text,
+  p_operation_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, auth, pg_temp
+AS $function$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_payment record;
+  v_staff_id uuid;
+  v_role text;
+  v_payload jsonb;
+  v_hash text;
+  v_existing public.payment_operation_requests%ROWTYPE;
+  v_invoice record;
+  v_visit record;
+  v_allocation record;
+BEGIN
+  IF v_uid IS NULL OR p_payment_id IS NULL OR p_operation_id IS NULL
+     OR nullif(trim(p_reason),'') IS NULL THEN
+    RAISE EXCEPTION 'Authentication, payment, reason and operation ID are required' USING ERRCODE='42501';
+  END IF;
+
+  SELECT * INTO v_payment FROM public.payments WHERE id=p_payment_id FOR UPDATE;
+  IF v_payment.id IS NULL THEN RAISE EXCEPTION 'Payment not found' USING ERRCODE='42501'; END IF;
+
+  SELECT s.id,coalesce(s.active_role,s.role)::text
+    INTO v_staff_id,v_role
+  FROM public.staff s
+  JOIN public.clinics c ON c.id=s.clinic_id
+  WHERE s.auth_user_id=v_uid AND s.clinic_id=v_payment.clinic_id
+    AND s.is_active AND c.is_active
+  ORDER BY s.id LIMIT 1 FOR SHARE OF s,c;
+  IF v_staff_id IS NULL THEN RAISE EXCEPTION 'No active staff membership in this clinic' USING ERRCODE='42501'; END IF;
+  IF v_role IS NULL OR v_role<>'admin' THEN
+    RAISE EXCEPTION 'Only an active clinic administrator may reverse a payment' USING ERRCODE='42501';
+  END IF;
+
+  v_payload:=jsonb_build_object('operation_type','payment_reversal',
+    'payment_id',p_payment_id,'reason',trim(p_reason));
+  v_hash:=encode(pg_catalog.sha256(convert_to(v_payload::text,'UTF8')),'hex');
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_payment.clinic_id::text||':'||p_operation_id::text,0)
+  );
+  SELECT * INTO v_existing FROM public.payment_operation_requests
+  WHERE clinic_id=v_payment.clinic_id AND operation_id=p_operation_id;
+  IF FOUND THEN
+    IF v_existing.operation_type<>'payment_reversal'
+       OR v_existing.actor_staff_id<>v_staff_id OR v_existing.request_hash<>v_hash
+       OR v_existing.payment_id<>p_payment_id THEN
+      RAISE EXCEPTION 'Operation ID was already used with a different actor or reversal request';
+    END IF;
+    RETURN;
+  END IF;
+
+  IF v_payment.status<>'completed' THEN
+    RAISE EXCEPTION 'Only completed payments can be reversed';
+  END IF;
+  IF v_payment.payer_type NOT IN ('patient','insurer') THEN
+    RAISE EXCEPTION 'Payment payer type is not reconcilable';
+  END IF;
+
+  PERFORM 1 FROM public.service_charges sc
+  JOIN public.payment_allocations pa ON pa.service_charge_id=sc.id
+  WHERE pa.payment_id=p_payment_id
+  ORDER BY sc.id FOR UPDATE OF sc;
+
+  IF v_payment.payer_type='patient' THEN
+    IF EXISTS (
+      SELECT 1 FROM public.payment_allocations pa
+      WHERE pa.payment_id=p_payment_id AND pa.payer_type<>'patient'
+    ) THEN RAISE EXCEPTION 'Payment allocations do not match the patient payer'; END IF;
+
+    PERFORM pg_catalog.set_config('app.skip_encounter_reconcile','on',true);
+    FOR v_allocation IN
+      SELECT pa.service_charge_id,pa.amount_xaf,sc.patient_paid_xaf,
+             coalesce(sc.patient_portion_xaf,sc.amount_xaf) AS patient_due
+      FROM public.payment_allocations pa
+      JOIN public.service_charges sc ON sc.id=pa.service_charge_id
+      WHERE pa.payment_id=p_payment_id
+      ORDER BY sc.id
+    LOOP
+      IF v_allocation.patient_paid_xaf<v_allocation.amount_xaf THEN
+        RAISE EXCEPTION 'Patient allocation ledger is inconsistent; manual reconciliation is required';
+      END IF;
+      UPDATE public.service_charges sc
+      SET patient_paid_xaf=sc.patient_paid_xaf-v_allocation.amount_xaf,
+          amount_paid_xaf=greatest(sc.amount_paid_xaf-v_allocation.amount_xaf,0),
+          status=CASE
+            WHEN sc.patient_paid_xaf-v_allocation.amount_xaf>=coalesce(sc.patient_portion_xaf,sc.amount_xaf)
+              THEN 'paid'::public.service_charge_status
+            WHEN sc.patient_paid_xaf-v_allocation.amount_xaf>0 THEN 'partial'::public.service_charge_status
+            ELSE 'pending'::public.service_charge_status
+          END
+      WHERE sc.id=v_allocation.service_charge_id;
+    END LOOP;
+  ELSE
+    IF EXISTS (
+      SELECT 1 FROM public.payment_allocations pa
+      WHERE pa.payment_id=p_payment_id AND pa.payer_type<>'insurer'
+    ) THEN RAISE EXCEPTION 'Payment allocations do not match the insurer payer'; END IF;
+
+    FOR v_allocation IN
+      SELECT pa.service_charge_id,pa.amount_xaf,sc.insurer_paid_xaf
+      FROM public.payment_allocations pa
+      JOIN public.service_charges sc ON sc.id=pa.service_charge_id
+      WHERE pa.payment_id=p_payment_id
+      ORDER BY sc.id
+    LOOP
+      IF v_allocation.insurer_paid_xaf<v_allocation.amount_xaf THEN
+        RAISE EXCEPTION 'Insurer allocation ledger is inconsistent; manual reconciliation is required';
+      END IF;
+      UPDATE public.service_charges sc
+      SET insurer_paid_xaf=sc.insurer_paid_xaf-v_allocation.amount_xaf
+      WHERE sc.id=v_allocation.service_charge_id;
+    END LOOP;
+  END IF;
+
+  FOR v_invoice IN
+    SELECT ii.invoice_id,
+      coalesce(sum(pa.amount_xaf) FILTER(WHERE pa.payer_type='patient'),0) AS patient_amount,
+      coalesce(sum(pa.amount_xaf) FILTER(WHERE pa.payer_type='insurer'),0) AS insurer_amount
+    FROM public.payment_allocations pa
+    JOIN public.invoice_items ii ON ii.service_charge_id=pa.service_charge_id
+    WHERE pa.payment_id=p_payment_id
+    GROUP BY ii.invoice_id
+    ORDER BY ii.invoice_id
+  LOOP
+    UPDATE public.invoices i
+    SET patient_paid_xaf=greatest(i.patient_paid_xaf-v_invoice.patient_amount,0),
+        insurer_paid_xaf=greatest(i.insurer_paid_xaf-v_invoice.insurer_amount,0),
+        amount_paid_xaf=greatest(i.amount_paid_xaf-v_invoice.patient_amount-v_invoice.insurer_amount,0),
+        status=CASE
+          WHEN i.amount_paid_xaf-v_invoice.patient_amount-v_invoice.insurer_amount>=i.total_amount_xaf
+            THEN 'paid'::public.invoice_status
+          WHEN i.amount_paid_xaf-v_invoice.patient_amount-v_invoice.insurer_amount>0
+            THEN 'partial'::public.invoice_status
+          ELSE 'unpaid'::public.invoice_status
+        END
+    WHERE i.id=v_invoice.invoice_id;
+  END LOOP;
+
+  IF v_payment.invoice_id IS NOT NULL AND coalesce(v_payment.unapplied_amount_xaf,0)>0 THEN
+    UPDATE public.invoices i
+    SET unapplied_amount_xaf=greatest(i.unapplied_amount_xaf-v_payment.unapplied_amount_xaf,0),
+        amount_paid_xaf=greatest(i.amount_paid_xaf-v_payment.unapplied_amount_xaf,0),
+        status=CASE
+          WHEN i.amount_paid_xaf-v_payment.unapplied_amount_xaf>=i.total_amount_xaf THEN 'paid'::public.invoice_status
+          WHEN i.amount_paid_xaf-v_payment.unapplied_amount_xaf>0 THEN 'partial'::public.invoice_status
+          ELSE 'unpaid'::public.invoice_status
+        END
+    WHERE i.id=v_payment.invoice_id;
+  END IF;
+
+  UPDATE public.payments
+  SET status='reversed',reversed_by=v_staff_id,reversed_at=pg_catalog.now(),reversal_reason=trim(p_reason)
+  WHERE id=p_payment_id;
+
+  IF v_payment.payer_type='insurer' THEN
+    UPDATE public.insurance_claims ic
+    SET status='approved'
+    WHERE ic.status='paid'
+      AND EXISTS (
+        SELECT 1 FROM public.insurance_claim_items ici
+        JOIN public.service_charges sc ON sc.id=ici.service_charge_id
+        JOIN public.payment_allocations pa ON pa.service_charge_id=sc.id
+        WHERE pa.payment_id=p_payment_id AND ici.claim_id=ic.id
+          AND greatest(least(coalesce(sc.insurer_portion_xaf,0),ici.amount_xaf)-sc.insurer_paid_xaf,0)>0
+      );
+  ELSE
+    FOR v_visit IN
+      SELECT DISTINCT sc.visit_id
+      FROM public.payment_allocations pa
+      JOIN public.service_charges sc ON sc.id=pa.service_charge_id
+      WHERE pa.payment_id=p_payment_id AND sc.visit_id IS NOT NULL
+      ORDER BY sc.visit_id
+    LOOP
+      PERFORM public.advance_encounter_status(v_visit.visit_id);
+    END LOOP;
+  END IF;
+
+  INSERT INTO public.payment_operation_requests(
+    clinic_id,operation_id,operation_type,actor_staff_id,request_hash,payment_id
+  ) VALUES(v_payment.clinic_id,p_operation_id,'payment_reversal',v_staff_id,v_hash,p_payment_id);
+
+  INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
+  VALUES(v_payment.clinic_id,v_staff_id,'billing.payment_reversed','payment',p_payment_id,
+    jsonb_build_object('payer_type',v_payment.payer_type,'reason',trim(p_reason),
+      'operation_id',p_operation_id));
+END;
+$function$;
+
+-- Backward-compatible signature; authorization and balance updates are still
+-- performed by the auth.uid()-bound atomic reversal function.
+CREATE OR REPLACE FUNCTION public.reverse_payment(
+  p_payment_id uuid,p_reversed_by uuid,p_reason text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path=pg_catalog,public,auth,pg_temp
+AS $function$
+BEGIN
+  PERFORM public.reverse_payment_atomic(p_payment_id,p_reason,gen_random_uuid());
+END;
+$function$;
+
 -- Compatibility for the deposit application path. It now allocates only to
 -- the patient portion and uses the same actor-verified transactional engine.
 CREATE OR REPLACE FUNCTION public.create_payment(
@@ -978,6 +1192,10 @@ REVOKE ALL ON FUNCTION public.collect_patient_payment(uuid,uuid[],numeric,jsonb,
 GRANT EXECUTE ON FUNCTION public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.record_insurance_claim_payment(uuid,numeric,uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.record_insurance_claim_payment(uuid,numeric,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.reverse_payment_atomic(uuid,text,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.reverse_payment_atomic(uuid,text,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.reverse_payment(uuid,uuid,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.reverse_payment(uuid,uuid,text) TO authenticated;
 REVOKE ALL ON FUNCTION public.create_payment(uuid,numeric,uuid,jsonb) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.create_payment(uuid,numeric,uuid,jsonb) TO authenticated;
 REVOKE ALL ON FUNCTION public.record_claim_payment(uuid,uuid,numeric,uuid) FROM PUBLIC,anon;
