@@ -98,7 +98,7 @@ async function main() {
              ($10,$2,$11,$4,3000,$5,'completed')`,
       [ids.legacyPayment,ids.clinicA,ids.invoiceLegacy,ids.patientA,ids.receptionist,
        ids.directPayment,ids.invoiceBackfillPayment,ids.invoiceBackfill,ids.reversedPayment,ids.overpaidPayment,ids.invoiceOverpaid])
-    await client.query('INSERT INTO public.payment_splits(payment_id,method,amount_xaf) VALUES ($1,\'cash\',100),($2,\'cash\',50),($3,\'cash\',75),($4,\'cash\',50)',
+    await client.query('INSERT INTO public.payment_splits(payment_id,method,amount_xaf) VALUES ($1,\'cash\',100),($2,\'cash\',50),($3,\'cash\',75),($4,\'cash\',50),($5,\'cash\',3000)',
       [ids.legacyPayment,ids.directPayment,ids.invoiceBackfillPayment,ids.reversedPayment,ids.overpaidPayment])
     await client.query('INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf) VALUES ($1,$2,100),($3,$2,50),($4,$5,3000)',
       [ids.legacyPayment,ids.legacyCharge,ids.reversedPayment,ids.overpaidPayment,ids.staleCharge])
