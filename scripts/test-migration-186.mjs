@@ -53,9 +53,10 @@ async function main() {
       ($1,$2,'Synthetic Patient A','TEST-A'),($3,$4,'Synthetic Patient B','TEST-B')`,
       [ids.patientA,ids.clinicA,ids.patientB,ids.clinicB])
     await client.query(`INSERT INTO public.staff(id,clinic_id,auth_user_id,role,active_role,is_active) VALUES
-      ($1,$2,$3,'receptionist','receptionist',true),
+      ($1,$2,$3,'billing_clerk','billing_clerk',true),
       ($4,$5,$6,'receptionist','receptionist',true),
-      ($7,$2,$8,'auditor','auditor',true)`,
+      ($7,$2,$8,'auditor','auditor',true),
+      ($9,$2,$10,'billing_clerk','billing_clerk',true)`,
       [ids.receptionist,ids.clinicA,ids.receptionistUser,ids.otherStaff,ids.clinicB,ids.otherUser,ids.auditor,ids.auditorUser,ids.secondStaff,ids.secondUser])
     await client.query('INSERT INTO public.insurers(id,clinic_id,name) VALUES ($1,$2,$3)',[ids.insurer,ids.clinicA,'Synthetic Insurer'])
     await client.query('INSERT INTO public.visits(id,clinic_id,patient_id,status) VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
@@ -141,8 +142,11 @@ async function main() {
     const op=id(910)
     const first=await collect(client,ids.patientA,[ids.legacyCharge,ids.chargeB],800,op)
     const paymentId=first.rows[0].payment_id
-    const replay=await collect(client,ids.patientA,[ids.chargeA,ids.chargeB],800,op)
+    const replay=await collect(client,ids.patientA,[ids.legacyCharge,ids.chargeB],800,op)
     assert.equal(replay.rows[0].payment_id,paymentId,'same actor/payload returns original payment')
+    await actor(ids.secondUser)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.legacyCharge,ids.chargeB],800,op),/different actor or payment payload/)
+    await actor(ids.receptionistUser)
     await expectRejected(()=>collect(client,ids.patientA,[ids.legacyCharge,ids.chargeB],700,op),/different actor or payment payload/)
 
     const payment=await client.query('SELECT invoice_id,patient_id,payer_type,total_amount_xaf FROM public.payments WHERE id=$1',[paymentId])
