@@ -13,7 +13,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
 const ids = {
   clinicA:id(1), clinicB:id(2), patientA:id(11), patientB:id(12),
   receptionist:id(21), receptionistUser:id(31), otherStaff:id(22), otherUser:id(32),
-  auditor:id(23), auditorUser:id(33), insurer:id(41),
+  auditor:id(23), auditorUser:id(33), secondStaff:id(24), secondUser:id(34), insurer:id(41),
   visitA:id(51), visitB:id(52),
   legacyCharge:id(101), directCharge:id(102), heldCharge:id(103), invoiceBackfillCharge:id(104),
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
@@ -56,7 +56,7 @@ async function main() {
       ($1,$2,$3,'receptionist','receptionist',true),
       ($4,$5,$6,'receptionist','receptionist',true),
       ($7,$2,$8,'auditor','auditor',true)`,
-      [ids.receptionist,ids.clinicA,ids.receptionistUser,ids.otherStaff,ids.clinicB,ids.otherUser,ids.auditor,ids.auditorUser])
+      [ids.receptionist,ids.clinicA,ids.receptionistUser,ids.otherStaff,ids.clinicB,ids.otherUser,ids.auditor,ids.auditorUser,ids.secondStaff,ids.secondUser])
     await client.query('INSERT INTO public.insurers(id,clinic_id,name) VALUES ($1,$2,$3)',[ids.insurer,ids.clinicA,'Synthetic Insurer'])
     await client.query('INSERT INTO public.visits(id,clinic_id,patient_id,status) VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
       [ids.visitA,ids.clinicA,ids.patientA,'billing',ids.visitB,ids.clinicB,ids.patientB,'billing'])
@@ -151,7 +151,7 @@ async function main() {
     assert.equal(payment.rows[0].payer_type,'patient')
     const allocations=await client.query('SELECT count(*)::int n,sum(amount_xaf) total FROM public.payment_allocations WHERE payment_id=$1',[paymentId])
     assert.deepEqual(allocations.rows[0],{n:2,total:'800.00'})
-    const chargeBalances=await client.query('SELECT id,patient_paid_xaf,status::text FROM public.service_charges WHERE id=ANY($1::uuid[]) ORDER BY id',[ [ids.chargeA,ids.chargeB] ])
+    const chargeBalances=await client.query('SELECT id,patient_paid_xaf,status::text FROM public.service_charges WHERE id=ANY($1::uuid[]) ORDER BY id',[ [ids.legacyCharge,ids.chargeB] ])
     const a=chargeBalances.rows.find(x=>x.id===ids.legacyCharge)
     const b=chargeBalances.rows.find(x=>x.id===ids.chargeB)
     assert.equal(a.patient_paid_xaf,'700.00')
