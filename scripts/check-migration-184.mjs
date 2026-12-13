@@ -25,6 +25,7 @@ const prescription = functionBody('create_prescription_idempotent')
 assert.equal((sql.match(/CREATE OR REPLACE FUNCTION public\./g) ?? []).length, 2, 'Migration must define exactly the two offline RPCs')
 assert.match(sql, /ADD COLUMN IF NOT EXISTS request_hash text/i)
 assert.match(sql, /request_hash_sha256_check/i)
+assert.match(sql, /NOTIFY pgrst, 'reload schema'/i)
 
 for (const [name, body] of [['triage', triage], ['prescription', prescription]]) {
   assert.match(body, /SECURITY DEFINER/i, `${name}: expected explicit privileged workflow function`)
