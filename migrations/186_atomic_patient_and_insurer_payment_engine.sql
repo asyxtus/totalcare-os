@@ -26,6 +26,26 @@ ALTER TABLE public.payments ALTER COLUMN patient_id DROP NOT NULL;
 ALTER TABLE public.payment_allocations
   ADD COLUMN IF NOT EXISTS payer_type text NOT NULL DEFAULT 'patient';
 
+ALTER TABLE public.service_charges
+  DROP CONSTRAINT IF EXISTS service_charges_payer_paid_nonnegative_check;
+ALTER TABLE public.service_charges
+  ADD CONSTRAINT service_charges_payer_paid_nonnegative_check
+  CHECK (patient_paid_xaf >= 0 AND insurer_paid_xaf >= 0);
+
+ALTER TABLE public.invoices
+  DROP CONSTRAINT IF EXISTS invoices_payer_balances_nonnegative_check;
+ALTER TABLE public.invoices
+  ADD CONSTRAINT invoices_payer_balances_nonnegative_check
+  CHECK (patient_total_xaf >= 0 AND insurer_total_xaf >= 0
+    AND patient_paid_xaf >= 0 AND insurer_paid_xaf >= 0 AND unapplied_amount_xaf >= 0);
+
+ALTER TABLE public.payments
+  DROP CONSTRAINT IF EXISTS payments_unapplied_nonnegative_check;
+ALTER TABLE public.payments
+  ADD CONSTRAINT payments_unapplied_nonnegative_check
+  CHECK (unapplied_amount_xaf >= 0);
+
+
 ALTER TABLE public.payment_allocations
   DROP CONSTRAINT IF EXISTS payment_allocations_payer_type_check;
 ALTER TABLE public.payment_allocations
@@ -736,7 +756,8 @@ BEGIN
   WHERE sc.id=ANY(p_service_charge_ids) AND sc.status<>'void'
   HAVING count(*)=cardinality(p_service_charge_ids)
      AND count(DISTINCT sc.clinic_id)=1 AND count(DISTINCT sc.patient_id)=1
-     AND count(DISTINCT sc.visit_id)=1;
+     AND count(DISTINCT sc.visit_id)<=1
+     AND (count(sc.visit_id)=0 OR count(sc.visit_id)=count(*));
   IF v_count IS NULL THEN RAISE EXCEPTION 'All charges must belong to one patient, clinic and encounter'; END IF;
   INSERT INTO public.invoices(
     clinic_id,patient_id,visit_id,total_amount_xaf,patient_total_xaf,insurer_total_xaf,created_by
