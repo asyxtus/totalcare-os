@@ -50,12 +50,15 @@ export default async function PatientBillingAccountPage({
       Number(sc.patient_portion_xaf ?? sc.amount_xaf) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0))
   )
 
-  const { data: payments, error: paymentsError } = invoiceIds.length > 0
+  const patientChargeIds = [...new Set([
+    ...invoicedChargeIds,
+    ...uninvoicedCharges.map((charge: any) => charge.id),
+  ])]
+  const { data: paymentAllocations, error: paymentsError } = patientChargeIds.length > 0
     ? await supabase
-        .from('payments')
-        .select('id, invoice_id, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf)')
-        .in('invoice_id', invoiceIds)
-        .order('created_at', { ascending: false })
+        .from('payment_allocations')
+        .select('service_charge_id, amount_xaf, payer_type, payments(id, payer_type, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf))')
+        .in('service_charge_id', patientChargeIds)
     : { data: [], error: null }
 
   const rpcErrors = [invoicesError?.message, paymentsError?.message].filter(Boolean)
@@ -144,7 +147,22 @@ export default async function PatientBillingAccountPage({
           return sc && !sc.payment_reconciliation_required &&
             Number(sc.patient_portion_xaf ?? item.amount_xaf) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)
         }).map((item: any) => item.service_charge_id)
-        const invoicePayments = (payments ?? []).filter((p: any) => p.invoice_id === inv.id)
+        const invoiceChargeIdSet = new Set((inv.invoice_items ?? []).map((item: any) => item.service_charge_id))
+        const invoicePaymentMap = new Map<string, any>()
+        for (const allocation of paymentAllocations ?? []) {
+          if (!invoiceChargeIdSet.has(allocation.service_charge_id)) continue
+          const rawPayment = allocation.payments as any
+          const payment = Array.isArray(rawPayment) ? rawPayment[0] : rawPayment
+          if (!payment) continue
+          const existing = invoicePaymentMap.get(payment.id) ?? {
+            ...payment, allocatedAmount: 0, payerType: allocation.payer_type ?? payment.payer_type,
+          }
+          existing.allocatedAmount += Number(allocation.amount_xaf)
+          invoicePaymentMap.set(payment.id, existing)
+        }
+        const invoicePayments = [...invoicePaymentMap.values()].sort((a, b) =>
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        )
 
         return (
           <div key={inv.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '10px' }}>
@@ -189,9 +207,10 @@ export default async function PatientBillingAccountPage({
                 {invoicePayments.map((p: any) => (
                   <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', padding: '3px 0' }}>
                     <span style={{ color: p.status === 'reversed' ? 'var(--color-text-secondary)' : 'var(--color-text-primary)', textDecoration: p.status === 'reversed' ? 'line-through' : 'none' }}>
-                      {new Date(p.created_at).toLocaleDateString(locale)} · {Number(p.total_amount_xaf).toLocaleString(locale)} FCFA · {(p.payment_splits ?? []).map((s: any) => s.method).join(', ')}
+                      {new Date(p.created_at).toLocaleDateString(locale)} · {Number(p.allocatedAmount).toLocaleString(locale)} FCFA {lang === 'fr' ? 'affectés' : 'allocated'} · {(p.payment_splits ?? []).map((s: any) => s.method).join(', ')}
                     </span>
-                    {p.status === 'completed' && <ReversePaymentButton paymentId={p.id} />}
+                    <Link href={`/print/payments/${p.id}`} target="_blank" style={{ fontSize: '11px', color: 'var(--color-accent)' }}>{lang === 'fr' ? 'Reçu' : 'Receipt'}</Link>
+                    {p.status === 'completed' && p.payerType === 'patient' && <ReversePaymentButton paymentId={p.id} />}
                   </div>
                 ))}
               </div>
