@@ -11,7 +11,7 @@
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { collectPayment, collectChargesDirectly } from '@/lib/actions/billing'
+import { collectPatientPaymentAction } from '@/lib/actions/billing'
 import { useLang } from '@/lib/i18n/LangContext'
 
 interface ChargeRow {
@@ -38,6 +38,7 @@ export default function CashierCollectForm({
   const [method, setMethod] = useState('cash')
   const [reference, setReference] = useState('')
   const submitLock = useRef(false)
+  const [operationId, setOperationId] = useState<string | null>(null)
 
   const inputStyle: React.CSSProperties = {
     padding: '8px 12px', border: '1px solid var(--color-border)',
@@ -50,66 +51,34 @@ export default function CashierCollectForm({
     if (submitLock.current) return
     submitLock.current = true
 
-    let remaining = parseFloat(amount)
-    if (!remaining || remaining <= 0) {
+    const total = Number(amount)
+    const ids = [...new Set((chargeIds.length ? chargeIds : charges.map(c => c.id)).filter(Boolean))]
+    if (!Number.isFinite(total) || total <= 0 || total > balanceXaf) {
       setError(lang === 'fr' ? 'Montant invalide.' : 'Invalid amount.')
       submitLock.current = false
       return
     }
+    if (!ids.length) {
+      setError(lang === 'fr' ? 'Aucun frais sélectionné.' : 'No service charges selected.')
+      submitLock.current = false
+      return
+    }
+
     setError(null)
     setSubmitting(true)
+    const requestId = operationId ?? crypto.randomUUID()
+    setOperationId(requestId)
 
     try {
-      // Group charges by invoice_id (null = uninvoiced), oldest-first order
-      // preserved from the server (charges array is already sorted by
-      // created_at asc). Distribute the entered amount across groups in
-      // order, capping each group at its own total balance.
-      const byInvoice = new Map<string | null, ChargeRow[]>()
-      for (const c of charges) {
-        const key = c.invoice_id
-        const list = byInvoice.get(key) ?? []
-        list.push(c)
-        byInvoice.set(key, list)
-      }
-
-      let firstPaymentId: string | null = null
-      let lastError: string | null = null
-
-      for (const [invoiceId, group] of byInvoice) {
-        if (remaining <= 0) break
-        const groupBalance = group.reduce((s, c) => s + c.balance, 0)
-        if (groupBalance <= 0) continue
-        const chunk = Math.min(remaining, groupBalance)
-        remaining -= chunk
-
-        const formData = new FormData()
-        formData.set('amount_xaf', String(chunk))
-        formData.set('payment_method', method)
-        if (reference) formData.set('reference', reference)
-
-        let result: any
-        if (invoiceId) {
-          result = await collectPayment(invoiceId, formData)
-        } else {
-          result = await collectChargesDirectly(group.map(c => c.id), formData, patientId)
-        }
-
-        if (result && 'error' in result && result.error) {
-          lastError = result.error
-          break
-        }
-        if (!firstPaymentId && result?.paymentId) firstPaymentId = result.paymentId
-      }
-
-      if (lastError) {
-        setError(lastError)
+      const result = await collectPatientPaymentAction(patientId, ids, total, method, reference, requestId)
+      if (result && 'error' in result && result.error) {
+        setError(result.error)
         return
       }
-
-      if (firstPaymentId) {
-        window.open(`/print/payments/${firstPaymentId}`, '_blank')
+      if ('paymentId' in result && result.paymentId) {
+        window.open('/print/payments/' + result.paymentId, '_blank')
       }
-
+      setOperationId(null)
       setOpen(false)
       router.refresh()
     } catch (err) {
@@ -160,7 +129,7 @@ export default function CashierCollectForm({
           <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', margin: '0 0 16px' }}>
             {lang === 'fr'
               ? 'Réparti automatiquement sur plusieurs factures.'
-              : 'Automatically split across multiple invoices.'}
+              : 'One payment and one receipt will cover the selected charges across invoices.'}
           </p>
         )}
         {new Set(charges.map(c => c.invoice_id ?? 'none')).size <= 1 && <div style={{ marginBottom: '16px' }} />}
@@ -170,7 +139,7 @@ export default function CashierCollectForm({
             <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '4px' }}>
               {lang === 'fr' ? 'Montant encaissé (FCFA)' : 'Amount collected (FCFA)'}
             </label>
-            <input type="number" value={amount} onChange={e => setAmount(e.target.value)}
+            <input type="number" value={amount} onChange={e => { setAmount(e.target.value); setOperationId(null) }}
               required min="1" max={balanceXaf} autoFocus disabled={submitting} style={{ ...inputStyle, width: '100%' }} />
           </div>
 
@@ -178,12 +147,10 @@ export default function CashierCollectForm({
             <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '4px' }}>
               {lang === 'fr' ? 'Mode de paiement' : 'Payment method'}
             </label>
-            <select value={method} onChange={e => setMethod(e.target.value)} disabled={submitting} style={{ ...inputStyle, width: '100%' }}>
+            <select value={method} onChange={e => { setMethod(e.target.value); setOperationId(null) }} disabled={submitting} style={{ ...inputStyle, width: '100%' }}>
               <option value="cash">{lang === 'fr' ? 'Espèces' : 'Cash'}</option>
               <option value="momo">MTN MoMo</option>
               <option value="orange_money">Orange Money</option>
-              <option value="card">{lang === 'fr' ? 'Carte bancaire' : 'Bank card'}</option>
-              <option value="transfer">{lang === 'fr' ? 'Virement' : 'Transfer'}</option>
             </select>
           </div>
 
@@ -192,7 +159,7 @@ export default function CashierCollectForm({
               <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '4px' }}>
                 {lang === 'fr' ? 'Référence transaction' : 'Transaction reference'}
               </label>
-              <input type="text" value={reference} onChange={e => setReference(e.target.value)}
+              <input type="text" value={reference} onChange={e => { setReference(e.target.value); setOperationId(null) }}
                 placeholder={lang === 'fr' ? 'ex. ID MoMo' : 'e.g. MoMo ID'}
                 disabled={submitting} style={{ ...inputStyle, width: '100%' }} />
             </div>
