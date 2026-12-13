@@ -383,9 +383,9 @@
     {
       "filename": "184_offline_sync_rpc_hardening.sql",
       "git_blob_sha": "2c28778054918897066a3e093a40159657986cf1",
-      "status": "prepared_not_applied",
-      "execution": "not_approved",
-      "evidence": "New forward migration restoring save_triage_idempotent and create_prescription_idempotent. Enforces auth.uid()-bound active staff and clinic, selected active_role for new writes, payload-hash idempotency with transaction advisory locking, safe replay after role switches for the same active staff identity, cross-tenant record checks, safe JSON/stock validation, and no prescription stock decrement. Added on audit branch only; no production execution. Pending PostgreSQL 17 integration CI and review."
+      "status": "applied_live",
+      "execution": "applied",
+      "evidence": "Applied to live TotalCareOS Supabase project on 2026-12-13 after explicit user approval. Supabase migration version 20261213144023; custom public.schema_migrations ledger also records this filename. Post-apply checks confirmed both RPCs exist, anon EXECUTE is denied, authenticated EXECUTE is granted, search_path is pinned, request_hash column/check exist, no legacy triage_capture or prescription-order idempotency rows needed backfill, and critical security checks returned no findings. Git blob SHA remains 2c28778054918897066a3e093a40159657986cf1."
     }
   ]
 }
