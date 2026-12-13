@@ -77,10 +77,11 @@ This is intentionally conservative: the system must not charge a patient twice, 
 ## 4. Migration 186 implementation
 
 - Adds payer-specific charge, invoice, payment, and allocation fields.
-- Adds `payment_operation_requests`, unique by clinic and operation UUID, with actor and SHA-256 request hash.
+- Adds `payment_operation_requests`, unique by clinic and operation UUID, with actor and SHA-256 request hash for patient collection, insurer remittance, and payment reversal.
 - Adds `collect_patient_payment(patient_id, charge_ids, amount, splits, operation_id)`: actor bound to `auth.uid()`; active same-clinic staff; cashier-role allowlist; deterministic row locks; one payment; split rows; multiple FIFO allocations; invoice/charge updates; audit; encounter reconciliation; idempotent replay.
 - Adds `record_insurance_claim_payment(claim_id, amount, operation_id)`: one insurer payment and receipt across all claim items; separate insurer allocations; actor bound to `auth.uid()`; idempotent replay; claim is marked paid only when all claim receivables are settled.
-- Keeps `create_payment` and `record_claim_payment` as compatibility wrappers into the new actor-verified engine. Deposit application remains a patient-side payment.
+- Adds `reverse_payment_atomic(payment_id, reason, operation_id)`: admin-only, auth.uid()-bound, idempotent reversal across all allocations/invoices; patient reversals restore patient balances and reconcile each encounter once, insurer reversals restore insurer balances and reopen claims where money is now outstanding.
+- Keeps `create_payment`, `record_claim_payment`, and the legacy `reverse_payment` signature as compatibility wrappers into the new actor-verified engine. Deposit application remains a patient-side payment.
 - Updates invoice creation to snapshot gross, patient, and insurer totals.
 - Updates insurer claim creation and aging calculations to use outstanding insurer balance, not the original coverage amount.
 - Updates cashier queue balances and the lab allocation audit trigger so a partial patient allocation cannot mark a laboratory item fully paid.
@@ -95,6 +96,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - Reception lab collection uses the same patient-payment RPC and patient portion balance.
 - Insurance claim remittance now uses the one-payment insurer RPC and opens one receipt.
 - The receipt displays all allocations and identifies whether each allocation is patient or insurer money.
+- Patient invoice history is now derived from allocation rows, so a single payment spanning several invoices appears against each invoice with its allocated amount and the same receipt link. Patient-side reversals use the atomic reversal RPC.
 
 ## 6. PostgreSQL 17 test coverage
 
@@ -107,6 +109,8 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - payer-specific invoice and charge balances;
 - idempotent replay and rejection of changed payload/different actor;
 - one insurer payment with multiple claim allocations and no reduction of patient balance;
+- admin-only idempotent patient and insurer reversals, invoice/charge balance restoration, and insurer claim reopening;
+- lab item synchronization and one encounter reconciliation per affected visit even when several allocations are written;
 - forced audit failure rollback;
 - concurrent cashiers cannot over-collect.
 
