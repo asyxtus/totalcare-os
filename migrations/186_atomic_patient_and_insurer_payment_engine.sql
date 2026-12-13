@@ -1032,17 +1032,20 @@ RETURNS uuid LANGUAGE plpgsql SET search_path=pg_catalog,public AS $function$
 DECLARE
   v_charge public.service_charges%ROWTYPE;
   v_invoice_id uuid;
+  v_existing_invoice_id uuid;
+  v_link_count integer;
   v_patient numeric(12,2);
   v_insurer numeric(12,2);
   v_gross numeric(12,2);
 BEGIN
   SELECT * INTO v_charge FROM public.service_charges WHERE id=p_service_charge_id FOR UPDATE;
   IF NOT FOUND OR v_charge.status='void' THEN RAISE EXCEPTION 'Service charge not found or void'; END IF;
+  SELECT count(*),min(invoice_id) INTO v_link_count,v_existing_invoice_id
+  FROM public.invoice_items WHERE service_charge_id=p_service_charge_id;
+  IF v_link_count>1 THEN RAISE EXCEPTION 'Service charge is linked to multiple invoices; manual reconciliation is required'; END IF;
+  IF v_link_count=1 THEN RETURN v_existing_invoice_id; END IF;
   IF v_charge.payment_reconciliation_required THEN
     RAISE EXCEPTION 'This charge is held for legacy payment reconciliation';
-  END IF;
-  IF EXISTS(SELECT 1 FROM public.invoice_items WHERE service_charge_id=p_service_charge_id) THEN
-    RAISE EXCEPTION 'This service charge is already linked to an invoice';
   END IF;
 
   v_insurer:=coalesce(v_charge.insurer_portion_xaf,0);
@@ -1072,6 +1075,9 @@ DECLARE
   v_patient numeric(12,2);
   v_insurer numeric(12,2);
   v_count integer;
+  v_link_count integer;
+  v_linked_invoice_count integer;
+  v_existing_invoice_id uuid;
 BEGIN
   IF p_service_charge_ids IS NULL OR cardinality(p_service_charge_ids)=0 THEN
     RAISE EXCEPTION 'No charges provided';
@@ -1079,14 +1085,19 @@ BEGIN
   IF cardinality(p_service_charge_ids)<>(SELECT count(DISTINCT id) FROM unnest(p_service_charge_ids) x(id)) THEN
     RAISE EXCEPTION 'Duplicate service charge IDs are not allowed';
   END IF;
+  SELECT count(*),count(DISTINCT invoice_id),min(invoice_id)
+    INTO v_link_count,v_linked_invoice_count,v_existing_invoice_id
+  FROM public.invoice_items WHERE service_charge_id=ANY(p_service_charge_ids);
+  IF v_link_count>0 THEN
+    IF v_link_count=cardinality(p_service_charge_ids) AND v_linked_invoice_count=1 THEN
+      RETURN v_existing_invoice_id;
+    END IF;
+    RAISE EXCEPTION 'Selected charges are only partially linked or span multiple invoices; manual reconciliation is required';
+  END IF;
   IF EXISTS(
     SELECT 1 FROM public.service_charges sc
     WHERE sc.id=ANY(p_service_charge_ids) AND sc.payment_reconciliation_required
   ) THEN RAISE EXCEPTION 'One or more charges are held for legacy payment reconciliation'; END IF;
-  IF EXISTS(
-    SELECT 1 FROM public.invoice_items ii
-    WHERE ii.service_charge_id=ANY(p_service_charge_ids)
-  ) THEN RAISE EXCEPTION 'One or more service charges are already linked to an invoice'; END IF;
 
   SELECT min(sc.clinic_id::text)::uuid,min(sc.patient_id::text)::uuid,min(sc.visit_id::text)::uuid,
          sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))
