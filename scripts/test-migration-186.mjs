@@ -48,63 +48,65 @@ async function main() {
     await client.query('GRANT ALL ON SCHEMA public TO postgres')
     await client.query(readFileSync(join(root,'tests/migrations/186_fixture.sql'),'utf8'))
 
-    await client.query(`
-      INSERT INTO public.clinics(id,is_active) VALUES ($1,true),($2,true);
-      INSERT INTO public.patients(id,clinic_id,full_name,patient_code) VALUES
-        ($3,$1,'Synthetic Patient A','TEST-A'),($4,$2,'Synthetic Patient B','TEST-B');
-      INSERT INTO public.staff(id,clinic_id,auth_user_id,role,active_role,is_active) VALUES
-        ($5,$1,$6,'receptionist','receptionist',true),
-        ($7,$2,$8,'receptionist','receptionist',true),
-        ($9,$1,$10,'auditor','auditor',true);
-      INSERT INTO public.insurers(id,clinic_id,name) VALUES ($11,$1,'Synthetic Insurer');
-      INSERT INTO public.visits(id,clinic_id,patient_id,status) VALUES
-        ($12,$1,$3,'billing'),($13,$2,$4,'billing');
-      INSERT INTO public.service_charges(
-        id,clinic_id,patient_id,visit_id,category,description,amount_xaf,amount_paid_xaf,status,
-        patient_portion_xaf,insurer_portion_xaf,insurer_id
-      ) VALUES
-        ($14,$1,$3,$12,'consultation','Legacy insured charge',1000,100,'partial',700,300,$11),
-        ($15,$1,$3,$12,'lab','Legacy direct payment',300,50,'partial',300,0,NULL),
-        ($16,$1,$3,$12,'lab','Legacy untraceable collection',200,40,'partial',200,0,NULL),
-        ($17,$1,$3,$12,'lab','Legacy invoice payment',400,75,'partial',400,0,NULL),
-        ($18,$1,$3,$12,'lab','New insured charge A',1000,0,'pending',700,300,$11),
-        ($19,$1,$3,$12,'lab','New patient charge B',500,0,'pending',500,0,NULL),
-        ($20,$1,$3,$12,'lab','New uninvoiced charge',200,0,'pending',200,0,NULL),
-        ($21,$1,$3,$12,'lab','Concurrency charge',100,0,'pending',100,0,NULL);
-      INSERT INTO public.invoices(id,clinic_id,patient_id,visit_id,invoice_number,total_amount_xaf,amount_paid_xaf,status)
-      VALUES ($22,$1,$3,$12,'LEGACY-1',1000,100,'partial'),
-             ($23,$1,$3,$12,'LEGACY-2',400,75,'partial'),
-             ($24,$1,$3,$12,'NEW-A',1000,0,'unpaid'),
-             ($25,$1,$3,$12,'NEW-B',500,0,'unpaid');
-      INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf)
-      VALUES ($22,$14,1000),($23,$17,400),($24,$18,1000),($25,$19,500);
-      INSERT INTO public.payments(id,clinic_id,invoice_id,patient_id,total_amount_xaf,received_by,status)
-      VALUES ($26,$1,$22,$3,100,$5,'completed'),
-             ($27,$1,NULL,$3,50,$5,'completed'),
-             ($28,$1,$23,$3,75,$5,'completed');
-      INSERT INTO public.payment_splits(payment_id,method,amount_xaf)
-      VALUES ($26,'cash',100),($27,'cash',50),($28,'cash',75);
-      INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf)
-      VALUES ($26,$14,100);
-      INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
+    await client.query('INSERT INTO public.clinics(id,is_active) VALUES ($1,true),($2,true)',[ids.clinicA,ids.clinicB])
+    await client.query(`INSERT INTO public.patients(id,clinic_id,full_name,patient_code) VALUES
+      ($1,$2,'Synthetic Patient A','TEST-A'),($3,$4,'Synthetic Patient B','TEST-B')`,
+      [ids.patientA,ids.clinicA,ids.patientB,ids.clinicB])
+    await client.query(`INSERT INTO public.staff(id,clinic_id,auth_user_id,role,active_role,is_active) VALUES
+      ($1,$2,$3,'receptionist','receptionist',true),
+      ($4,$5,$6,'receptionist','receptionist',true),
+      ($7,$2,$8,'auditor','auditor',true)`,
+      [ids.receptionist,ids.clinicA,ids.receptionistUser,ids.otherStaff,ids.clinicB,ids.otherUser,ids.auditor,ids.auditorUser])
+    await client.query('INSERT INTO public.insurers(id,clinic_id,name) VALUES ($1,$2,$3)',[ids.insurer,ids.clinicA,'Synthetic Insurer'])
+    await client.query('INSERT INTO public.visits(id,clinic_id,patient_id,status) VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
+      [ids.visitA,ids.clinicA,ids.patientA,'billing',ids.visitB,ids.clinicB,ids.patientB,'billing'])
+    const crossClinicCharge=id(109)
+    ids.crossClinicCharge=crossClinicCharge
+    await client.query(`INSERT INTO public.service_charges(
+      id,clinic_id,patient_id,visit_id,category,description,amount_xaf,amount_paid_xaf,status,
+      patient_portion_xaf,insurer_portion_xaf,insurer_id
+    ) VALUES
+      ($1,$2,$3,$4,'consultation','Legacy insured charge',1000,100,'partial',700,300,$5),
+      ($6,$2,$3,$4,'lab','Legacy direct payment',300,50,'partial',300,0,NULL),
+      ($7,$2,$3,$4,'lab','Legacy untraceable collection',200,40,'partial',200,0,NULL),
+      ($8,$2,$3,$4,'lab','Legacy invoice payment',400,75,'partial',400,0,NULL),
+      ($9,$2,$3,$4,'lab','New insured charge A',1000,0,'pending',700,300,$5),
+      ($10,$2,$3,$4,'lab','New patient charge B',500,0,'pending',500,0,NULL),
+      ($11,$2,$3,$4,'lab','New uninvoiced charge',200,0,'pending',200,0,NULL),
+      ($12,$2,$3,$4,'lab','Concurrency charge',100,0,'pending',100,0,NULL),
+      ($13,$14,$15,$16,'lab','Cross-clinic charge',100,0,'pending',100,0,NULL)`,
+      [ids.legacyCharge,ids.clinicA,ids.patientA,ids.visitA,ids.insurer,
+       ids.directCharge,ids.heldCharge,ids.invoiceBackfillCharge,ids.chargeA,ids.chargeB,
+       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB])
+    await client.query(`INSERT INTO public.invoices(id,clinic_id,patient_id,visit_id,invoice_number,total_amount_xaf,amount_paid_xaf,status)
+      VALUES ($1,$2,$3,$4,'LEGACY-1',1000,100,'partial'),
+             ($5,$2,$3,$4,'LEGACY-2',400,75,'partial'),
+             ($6,$2,$3,$4,'NEW-A',1000,0,'unpaid'),
+             ($7,$2,$3,$4,'NEW-B',500,0,'unpaid')`,
+      [ids.invoiceLegacy,ids.clinicA,ids.patientA,ids.visitA,ids.invoiceBackfill,ids.invoiceA,ids.invoiceB])
+    await client.query('INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf) VALUES ($1,$2,1000),($3,$4,400),($5,$6,1000),($7,$8,500)',
+      [ids.invoiceLegacy,ids.legacyCharge,ids.invoiceBackfill,ids.invoiceBackfillCharge,ids.invoiceA,ids.chargeA,ids.invoiceB,ids.chargeB])
+    await client.query(`INSERT INTO public.payments(id,clinic_id,invoice_id,patient_id,total_amount_xaf,received_by,status)
+      VALUES ($1,$2,$3,$4,100,$5,'completed'),
+             ($6,$2,NULL,$4,50,$5,'completed'),
+             ($7,$2,$8,$4,75,$5,'completed')`,
+      [ids.legacyPayment,ids.clinicA,ids.invoiceLegacy,ids.patientA,ids.receptionist,
+       ids.directPayment,ids.invoiceBackfillPayment,ids.invoiceBackfill])
+    await client.query('INSERT INTO public.payment_splits(payment_id,method,amount_xaf) VALUES ($1,\'cash\',100),($2,\'cash\',50),($3,\'cash\',75)',
+      [ids.legacyPayment,ids.directPayment,ids.invoiceBackfillPayment])
+    await client.query('INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf) VALUES ($1,$2,100)',
+      [ids.legacyPayment,ids.legacyCharge])
+    await client.query(`INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
       VALUES
-        ($1,$5,'billing.direct_charge_collection','service_charge',$15,
-          jsonb_build_object('payment_id',$27::text,'charge_ids',jsonb_build_array($15::text),'amount',50,'method','cash')),
-        ($1,$5,'billing.direct_charge_collection','service_charge',$16,
-          jsonb_build_object('charge_ids',jsonb_build_array($16::text),'amount',40,'method','cash'));
-      INSERT INTO public.insurance_claims(id,clinic_id,insurer_id,claim_number,status,total_claimed_xaf)
-      VALUES ($29,$1,$11,'CLM-TEST-1','approved',600);
-      INSERT INTO public.insurance_claim_items(claim_id,service_charge_id,amount_xaf)
-      VALUES ($29,$14,300),($29,$18,300);
-    `,[
-      ids.clinicA,ids.clinicB,ids.patientA,ids.patientB,
-      ids.receptionist,ids.receptionistUser,ids.otherStaff,ids.otherUser,
-      ids.auditor,ids.auditorUser,ids.insurer,ids.visitA,ids.visitB,
-      ids.legacyCharge,ids.directCharge,ids.heldCharge,ids.invoiceBackfillCharge,
-      ids.chargeA,ids.chargeB,ids.uninvoicedCharge,ids.concurrentCharge,
-      ids.invoiceLegacy,ids.invoiceBackfill,ids.invoiceA,ids.invoiceB,
-      ids.legacyPayment,ids.directPayment,ids.invoiceBackfillPayment,ids.claim
-    ])
+        ($1,$2,'billing.direct_charge_collection','service_charge',$3,
+          jsonb_build_object('payment_id',$4::text,'charge_ids',jsonb_build_array($3::text),'amount',50,'method','cash')),
+        ($1,$2,'billing.direct_charge_collection','service_charge',$5,
+          jsonb_build_object('charge_ids',jsonb_build_array($5::text),'amount',40,'method','cash'))`,
+      [ids.clinicA,ids.receptionist,ids.directCharge,ids.directPayment,ids.heldCharge])
+    await client.query('INSERT INTO public.insurance_claims(id,clinic_id,insurer_id,claim_number,status,total_claimed_xaf) VALUES ($1,$2,$3,\'CLM-TEST-1\',\'approved\',600)',
+      [ids.claim,ids.clinicA,ids.insurer])
+    await client.query('INSERT INTO public.insurance_claim_items(claim_id,service_charge_id,amount_xaf) VALUES ($1,$2,300),($1,$3,300)',
+      [ids.claim,ids.legacyCharge,ids.chargeA])
 
     const migration=readFileSync(join(root,'migrations/186_atomic_patient_and_insurer_payment_engine.sql'),'utf8')
     await client.query(migration)
@@ -130,18 +132,18 @@ async function main() {
     assert.deepEqual(acl.rows[0],{anon_exec:false,auth_exec:true})
 
     await actor(ids.receptionistUser)
-    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA],100, id(900)),/splits must sum/)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA],100,id(900),[{method:'cash',amount:50,provider_transaction_ref:null}]),/splits must sum/)
     await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA],701,id(901)),/exceeds/)
     await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA,ids.chargeA],100,id(902)),/Duplicate/)
     await expectRejected(()=>collect(client,ids.patientA,[ids.heldCharge],20,id(903)),/held for legacy/)
-    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA,ids.legacyCharge],100,id(904)),/already settled|held/)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.crossClinicCharge],10,id(904)),/do not belong to this patient and clinic/)
 
     const op=id(910)
-    const first=await collect(client,ids.patientA,[ids.chargeA,ids.chargeB],800,op)
+    const first=await collect(client,ids.patientA,[ids.legacyCharge,ids.chargeB],800,op)
     const paymentId=first.rows[0].payment_id
     const replay=await collect(client,ids.patientA,[ids.chargeA,ids.chargeB],800,op)
     assert.equal(replay.rows[0].payment_id,paymentId,'same actor/payload returns original payment')
-    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA,ids.chargeB],700,op),/different actor or payment payload/)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.legacyCharge,ids.chargeB],700,op),/different actor or payment payload/)
 
     const payment=await client.query('SELECT invoice_id,patient_id,payer_type,total_amount_xaf FROM public.payments WHERE id=$1',[paymentId])
     assert.equal(payment.rows[0].invoice_id,null,'multi-invoice collection is not attached to one invoice')
@@ -150,14 +152,14 @@ async function main() {
     const allocations=await client.query('SELECT count(*)::int n,sum(amount_xaf) total FROM public.payment_allocations WHERE payment_id=$1',[paymentId])
     assert.deepEqual(allocations.rows[0],{n:2,total:'800.00'})
     const chargeBalances=await client.query('SELECT id,patient_paid_xaf,status::text FROM public.service_charges WHERE id=ANY($1::uuid[]) ORDER BY id',[ [ids.chargeA,ids.chargeB] ])
-    const a=chargeBalances.rows.find(x=>x.id===ids.chargeA)
+    const a=chargeBalances.rows.find(x=>x.id===ids.legacyCharge)
     const b=chargeBalances.rows.find(x=>x.id===ids.chargeB)
     assert.equal(a.patient_paid_xaf,'700.00')
     assert.equal(a.status,'paid')
     assert.equal(b.patient_paid_xaf,'200.00')
     assert.equal(b.status,'partial')
-    const invoiceBalances=await client.query('SELECT id,patient_paid_xaf,amount_paid_xaf,status::text FROM public.invoices WHERE id=ANY($1::uuid[])',[ [ids.invoiceA,ids.invoiceB] ])
-    assert.equal(invoiceBalances.rows.find(x=>x.id===ids.invoiceA).patient_paid_xaf,'700.00')
+    const invoiceBalances=await client.query('SELECT id,patient_paid_xaf,amount_paid_xaf,status::text FROM public.invoices WHERE id=ANY($1::uuid[])',[ [ids.invoiceLegacy,ids.invoiceB] ])
+    assert.equal(invoiceBalances.rows.find(x=>x.id===ids.invoiceLegacy).patient_paid_xaf,'700.00')
     assert.equal(invoiceBalances.rows.find(x=>x.id===ids.invoiceB).patient_paid_xaf,'200.00')
 
     await actor(ids.otherUser)
@@ -195,6 +197,7 @@ async function main() {
     assert.ok(secondInsurer.rows[0].payment_id)
 
     // An audit-trigger failure must roll back payment, splits, allocations and balances.
+    await client.query('RESET ROLE')
     await client.query(`
       CREATE FUNCTION public.fail_patient_payment_audit() RETURNS trigger LANGUAGE plpgsql AS $$
       BEGIN
@@ -210,6 +213,7 @@ async function main() {
     assert.equal(after.rows[0].patient_paid_xaf,before.rows[0].patient_paid_xaf)
     const rolledBack=await client.query('SELECT count(*)::int n FROM public.payments WHERE total_amount_xaf=50 AND patient_id=$1',[ids.patientA])
     assert.equal(rolledBack.rows[0].n,1,'only the historical direct receipt remains; failed transaction created no payment')
+    await client.query('RESET ROLE')
     await client.query('DROP TRIGGER fail_patient_payment_audit ON public.audit_log')
     await client.query('DROP FUNCTION public.fail_patient_payment_audit()')
 
