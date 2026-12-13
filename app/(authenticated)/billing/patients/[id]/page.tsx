@@ -45,7 +45,7 @@ export default async function PatientBillingAccountPage({
     .order('created_at', { ascending: false })
   const uninvoicedCharges = (pendingCharges ?? []).filter(sc =>
     !invoicedChargeIds.has(sc.id) && (sc.payment_reconciliation_required ||
-      Number(sc.patient_portion_xaf ?? sc.amount_xaf) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0))
+      Number(sc.patient_portion_xaf ?? Math.max(Number(sc.amount_xaf) - Number(sc.insurer_portion_xaf ?? 0), 0)) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0))
   )
 
   const patientChargeIds = [...new Set([
@@ -95,7 +95,7 @@ export default async function PatientBillingAccountPage({
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px' }}>
             {uninvoicedCharges.map((sc: any) => {
-              const owed = Number(sc.patient_portion_xaf ?? sc.amount_xaf) - Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)
+              const owed = Number(sc.patient_portion_xaf ?? Math.max(Number(sc.amount_xaf) - Number(sc.insurer_portion_xaf ?? 0), 0)) - Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)
               const CATEGORY: Record<string, { fr: string; en: string }> = {
                 lab: { fr: 'Laboratoire', en: 'Laboratory' },
                 pharmacy: { fr: 'Pharmacie', en: 'Pharmacy' },
@@ -120,7 +120,7 @@ export default async function PatientBillingAccountPage({
               patientId={id}
               chargeIds={uninvoicedCharges.filter((sc: any) => !sc.payment_reconciliation_required).map((sc: any) => sc.id)}
               totalOwed={uninvoicedCharges.filter((sc: any) => !sc.payment_reconciliation_required).reduce((sum: number, sc: any) =>
-                sum + Math.max(0, Number(sc.patient_portion_xaf ?? sc.amount_xaf) - Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)), 0)}
+                sum + Math.max(0, Number(sc.patient_portion_xaf ?? Math.max(Number(sc.amount_xaf) - Number(sc.insurer_portion_xaf ?? 0), 0)) - Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)), 0)}
               lang={lang}
               locale={locale}
             />
