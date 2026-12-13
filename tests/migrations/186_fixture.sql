@@ -82,10 +82,13 @@ CREATE TABLE public.insurance_claim_items(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),claim_id uuid NOT NULL REFERENCES public.insurance_claims(id),
  service_charge_id uuid NOT NULL UNIQUE REFERENCES public.service_charges(id),amount_xaf numeric(12,2) NOT NULL
 );
+CREATE TABLE public.lab_orders(id uuid PRIMARY KEY,visit_id uuid REFERENCES public.visits(id));
 CREATE TABLE public.lab_order_items(
- id uuid PRIMARY KEY DEFAULT gen_random_uuid(),service_charge_id uuid,clinic_id uuid,
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),lab_order_id uuid REFERENCES public.lab_orders(id),
+ service_charge_id uuid,clinic_id uuid,status text DEFAULT 'pending',
  billing_status text DEFAULT 'pending_payment',authorization_status text DEFAULT 'pending'
 );
+CREATE TABLE public.encounter_reconcile_calls(id bigserial PRIMARY KEY,visit_id uuid,called_at timestamptz DEFAULT now());
 CREATE TABLE public.audit_log(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),clinic_id uuid,staff_id uuid,action text NOT NULL,
  entity_type text,entity_id uuid,details jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -93,9 +96,45 @@ CREATE TABLE public.audit_log(
 );
 
 CREATE FUNCTION public.advance_encounter_status(p_visit_id uuid)
-RETURNS jsonb LANGUAGE sql AS $$
- SELECT jsonb_build_object('visit_id',id,'status',status) FROM public.visits WHERE id=p_visit_id
-$$;
+RETURNS jsonb LANGUAGE plpgsql AS $
+BEGIN
+  INSERT INTO public.encounter_reconcile_calls(visit_id) VALUES(p_visit_id);
+  RETURN (SELECT jsonb_build_object('visit_id',id,'status',status) FROM public.visits WHERE id=p_visit_id);
+END
+$;
+CREATE FUNCTION public.sync_lab_order_item_from_service_charge()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.status='paid' THEN
+    UPDATE public.lab_order_items SET billing_status='paid',authorization_status='paid'
+    WHERE service_charge_id=NEW.id AND billing_status NOT IN ('deferred','cancelled','paid');
+  END IF;
+  RETURN NEW;
+END
+$;
+CREATE FUNCTION public.reconcile_encounter_after_lab_item_change()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  PERFORM public.advance_encounter_status((SELECT visit_id FROM public.lab_orders WHERE id=NEW.lab_order_id));
+  RETURN NEW;
+END
+$;
+CREATE FUNCTION public.audit_lab_payment_allocation()
+RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN NEW; END $;
+
+CREATE TRIGGER trg_sync_lab_order_item_from_service_charge
+AFTER UPDATE OF status,amount_paid_xaf,patient_portion_xaf ON public.service_charges
+FOR EACH ROW EXECUTE FUNCTION public.sync_lab_order_item_from_service_charge();
+CREATE TRIGGER trg_reconcile_encounter_after_lab_item_change
+AFTER UPDATE OF status,billing_status,service_charge_id ON public.lab_order_items
+FOR EACH ROW WHEN (
+ OLD.status IS DISTINCT FROM NEW.status OR
+ OLD.billing_status IS DISTINCT FROM NEW.billing_status OR
+ OLD.service_charge_id IS DISTINCT FROM NEW.service_charge_id
+) EXECUTE FUNCTION public.reconcile_encounter_after_lab_item_change();
+CREATE TRIGGER trg_audit_lab_payment_allocation
+AFTER INSERT ON public.payment_allocations
+FOR EACH ROW EXECUTE FUNCTION public.audit_lab_payment_allocation();
 CREATE FUNCTION public.generate_next_claim_number(p_clinic_id uuid)
 RETURNS text LANGUAGE sql AS $$ SELECT 'CLM-00001'::text $$;
 GRANT USAGE ON SCHEMA public TO anon,authenticated;
