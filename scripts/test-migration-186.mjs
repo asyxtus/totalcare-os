@@ -127,19 +127,20 @@ async function main() {
     assert.equal(createdInvoiceCheck.rows[0].total_amount_xaf,'300.00')
     assert.equal(createdInvoiceCheck.rows[0].patient_total_xaf,'300.00')
     assert.equal(createdInvoiceCheck.rows[0].insurer_total_xaf,'0.00')
-    await expectRejected(
-      ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.uninvoicedCharge,ids.concurrentCharge],ids.receptionist]),
-      /already linked to an invoice/
+    const invoiceRetry=await client.query(
+      'SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid) AS invoice_id',
+      [[ids.uninvoicedCharge,ids.concurrentCharge],ids.receptionist]
     )
+    assert.equal(invoiceRetry.rows[0].invoice_id,createdInvoiceId,'repeated invoice preparation returns the existing invoice')
     const staleInvoice=await client.query('SELECT public.open_invoice_for_charge($1,$2) AS invoice_id',[ids.staleCharge,ids.receptionist])
     const staleInvoiceCheck=await client.query(
       'SELECT total_amount_xaf,patient_total_xaf,insurer_total_xaf FROM public.invoices WHERE id=$1',[staleInvoice.rows[0].invoice_id]
     )
     assert.deepEqual(staleInvoiceCheck.rows[0],{total_amount_xaf:'3000.00',patient_total_xaf:'600.00',insurer_total_xaf:'2400.00'})
-    await expectRejected(
-      ()=>client.query('SELECT public.open_invoice_for_charge($1,$2)',[ids.staleCharge,ids.receptionist]),
-      /already linked to an invoice/
+    const staleInvoiceRetry=await client.query(
+      'SELECT public.open_invoice_for_charge($1,$2) AS invoice_id',[ids.staleCharge,ids.receptionist]
     )
+    assert.equal(staleInvoiceRetry.rows[0].invoice_id,staleInvoice.rows[0].invoice_id,'single-charge invoice preparation is idempotent')
     await expectRejected(
       ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.chargeB,ids.crossClinicCharge],ids.receptionist]),
       /All charges must belong to one patient, clinic and encounter/
