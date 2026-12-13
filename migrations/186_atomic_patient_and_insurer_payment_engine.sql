@@ -176,12 +176,14 @@ UPDATE public.service_charges sc
 SET patient_paid_xaf = COALESCE((
       SELECT sum(pa.amount_xaf)
       FROM public.payment_allocations pa
-      WHERE pa.service_charge_id = sc.id AND pa.payer_type = 'patient'
+      JOIN public.payments p ON p.id=pa.payment_id
+      WHERE pa.service_charge_id = sc.id AND pa.payer_type = 'patient' AND p.status='completed'
     ), 0),
     insurer_paid_xaf = COALESCE((
       SELECT sum(pa.amount_xaf)
       FROM public.payment_allocations pa
-      WHERE pa.service_charge_id = sc.id AND pa.payer_type = 'insurer'
+      JOIN public.payments p ON p.id=pa.payment_id
+      WHERE pa.service_charge_id = sc.id AND pa.payer_type = 'insurer' AND p.status='completed'
     ), 0);
 
 -- Reconstruct historical direct-charge receipts where both the payment row
