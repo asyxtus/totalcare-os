@@ -6,6 +6,8 @@ on:
       - 'components/OfflineVaultGate.tsx'
       - 'components/AppShell.tsx'
       - 'lib/offline/**'
+      - 'migrations/**'
+      - 'scripts/migrate.mjs'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/offline-vault-checks.yml'
@@ -26,6 +28,10 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Validate migration runner and reconciliation manifest
+        run: |
+          node --check scripts/migrate.mjs
+          node scripts/migrate.mjs --check-manifest
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Production build
