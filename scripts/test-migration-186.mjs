@@ -145,6 +145,12 @@ async function main() {
     assert.equal(overpaidReceipt.rows[0].unapplied_amount_xaf,'2400.00','traceable patient overpayment becomes unapplied credit')
     const overpaidInvoice=await client.query('SELECT patient_paid_xaf,insurer_paid_xaf,unapplied_amount_xaf,status::text FROM public.invoices WHERE id=$1',[ids.invoiceOverpaid])
     assert.deepEqual(overpaidInvoice.rows[0],{patient_paid_xaf:'600.00',insurer_paid_xaf:'0.00',unapplied_amount_xaf:'2400.00',status:'partial'})
+    await actor(ids.adminUser)
+    await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[ids.overpaidPayment,'Reverse overpayment test',id(940)])
+    const overpaidReversed=await client.query('SELECT status,unapplied_amount_xaf FROM public.payments WHERE id=$1',[ids.overpaidPayment])
+    assert.deepEqual(overpaidReversed.rows[0],{status:'reversed',unapplied_amount_xaf:'0.00'})
+    const overpaidInvoiceReversed=await client.query('SELECT patient_paid_xaf,insurer_paid_xaf,amount_paid_xaf,unapplied_amount_xaf,status::text FROM public.invoices WHERE id=$1',[ids.invoiceOverpaid])
+    assert.deepEqual(overpaidInvoiceReversed.rows[0],{patient_paid_xaf:'0.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'0.00',unapplied_amount_xaf:'0.00',status:'unpaid'})
     const staleInvoiceRetry=await client.query(
       'SELECT public.open_invoice_for_charge($1,$2) AS invoice_id',[ids.staleCharge,ids.receptionist]
     )
