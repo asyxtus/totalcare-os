@@ -252,7 +252,7 @@ WHERE EXISTS (
 -- also held for review. We intentionally do not fabricate a receipt.
 UPDATE public.service_charges
 SET payment_reconciliation_required = true
-WHERE amount_paid_xaf > patient_paid_xaf + 0.005;
+WHERE amount_paid_xaf > patient_paid_xaf + insurer_paid_xaf + 0.005;
 
 -- Keep the legacy patient-paid field aligned only where its history is clear.
 UPDATE public.service_charges
