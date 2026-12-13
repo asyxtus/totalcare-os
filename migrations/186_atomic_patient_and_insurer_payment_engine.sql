@@ -931,7 +931,7 @@ BEGIN
         SELECT 1 FROM public.insurance_claim_items ici
         JOIN public.service_charges sc ON sc.id=ici.service_charge_id
         JOIN public.payment_allocations pa ON pa.service_charge_id=sc.id
-        WHERE pa.payment_id=p_payment_id AND ici.claim_id=ic.id
+        WHERE pa.payment_id=p_payment_id AND ici.claim_id=ic.id AND sc.status<>'void'
           AND greatest(least(coalesce(sc.insurer_portion_xaf,0),ici.amount_xaf)-sc.insurer_paid_xaf,0)>0
       );
   ELSE
@@ -1136,7 +1136,7 @@ WITH receivables AS (
   JOIN public.insurance_claims claim ON claim.id=ici.claim_id
   JOIN public.service_charges sc ON sc.id=ici.service_charge_id
   WHERE claim.clinic_id=p_clinic_id AND claim.status IN ('submitted','under_review','approved','partially_approved')
-    AND NOT sc.payment_reconciliation_required
+    AND sc.status<>'void' AND NOT sc.payment_reconciliation_required
   UNION ALL
   SELECT sc.insurer_id,greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0),
     'unclaimed'::text,
@@ -1177,7 +1177,7 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $function$
   JOIN public.patients p ON p.id=sc.patient_id
   WHERE claim.clinic_id=p_clinic_id AND claim.insurer_id=p_insurer_id
     AND claim.status IN ('submitted','under_review','approved','partially_approved')
-    AND NOT sc.payment_reconciliation_required
+    AND sc.status<>'void' AND NOT sc.payment_reconciliation_required
     AND greatest(least(coalesce(sc.insurer_portion_xaf,0),ici.amount_xaf)-sc.insurer_paid_xaf,0)>0
   UNION ALL
   SELECT sc.id,p.full_name,p.patient_code,sc.description,sc.category::text,
