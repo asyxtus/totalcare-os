@@ -665,8 +665,12 @@ BEGIN
     UPDATE public.invoices i
     SET patient_paid_xaf=i.patient_paid_xaf+v_invoice.allocated,
         amount_paid_xaf=i.amount_paid_xaf+v_invoice.allocated,
-        status=CASE WHEN i.amount_paid_xaf+v_invoice.allocated>=i.total_amount_xaf
-          THEN 'paid'::public.invoice_status ELSE 'partial'::public.invoice_status END
+        status=CASE
+          WHEN i.patient_paid_xaf+v_invoice.allocated>=i.patient_total_xaf
+           AND i.insurer_paid_xaf>=i.insurer_total_xaf THEN 'paid'::public.invoice_status
+          WHEN i.patient_paid_xaf+v_invoice.allocated>0 OR i.insurer_paid_xaf>0
+            THEN 'partial'::public.invoice_status
+          ELSE 'unpaid'::public.invoice_status END
     WHERE i.id=v_invoice.invoice_id;
   END LOOP;
 
@@ -815,8 +819,12 @@ BEGIN
     UPDATE public.invoices i
     SET insurer_paid_xaf=i.insurer_paid_xaf+v_invoice.allocated,
         amount_paid_xaf=i.amount_paid_xaf+v_invoice.allocated,
-        status=CASE WHEN i.amount_paid_xaf+v_invoice.allocated>=i.total_amount_xaf
-          THEN 'paid'::public.invoice_status ELSE 'partial'::public.invoice_status END
+        status=CASE
+          WHEN i.patient_paid_xaf>=i.patient_total_xaf
+           AND i.insurer_paid_xaf+v_invoice.allocated>=i.insurer_total_xaf THEN 'paid'::public.invoice_status
+          WHEN i.patient_paid_xaf>0 OR i.insurer_paid_xaf+v_invoice.allocated>0
+            THEN 'partial'::public.invoice_status
+          ELSE 'unpaid'::public.invoice_status END
     WHERE i.id=v_invoice.invoice_id;
   END LOOP;
 
@@ -994,9 +1002,11 @@ BEGIN
         insurer_paid_xaf=greatest(i.insurer_paid_xaf-v_invoice.insurer_amount,0),
         amount_paid_xaf=greatest(i.amount_paid_xaf-v_invoice.patient_amount-v_invoice.insurer_amount,0),
         status=CASE
-          WHEN i.amount_paid_xaf-v_invoice.patient_amount-v_invoice.insurer_amount>=i.total_amount_xaf
+          WHEN greatest(i.patient_paid_xaf-v_invoice.patient_amount,0)>=i.patient_total_xaf
+           AND greatest(i.insurer_paid_xaf-v_invoice.insurer_amount,0)>=i.insurer_total_xaf
             THEN 'paid'::public.invoice_status
-          WHEN i.amount_paid_xaf-v_invoice.patient_amount-v_invoice.insurer_amount>0
+          WHEN greatest(i.patient_paid_xaf-v_invoice.patient_amount,0)>0
+            OR greatest(i.insurer_paid_xaf-v_invoice.insurer_amount,0)>0
             THEN 'partial'::public.invoice_status
           ELSE 'unpaid'::public.invoice_status
         END
@@ -1008,8 +1018,9 @@ BEGIN
     SET unapplied_amount_xaf=greatest(i.unapplied_amount_xaf-v_payment.unapplied_amount_xaf,0),
         amount_paid_xaf=greatest(i.amount_paid_xaf-v_payment.unapplied_amount_xaf,0),
         status=CASE
-          WHEN i.amount_paid_xaf-v_payment.unapplied_amount_xaf>=i.total_amount_xaf THEN 'paid'::public.invoice_status
-          WHEN i.amount_paid_xaf-v_payment.unapplied_amount_xaf>0 THEN 'partial'::public.invoice_status
+          WHEN i.patient_paid_xaf>=i.patient_total_xaf AND i.insurer_paid_xaf>=i.insurer_total_xaf
+            THEN 'paid'::public.invoice_status
+          WHEN i.patient_paid_xaf>0 OR i.insurer_paid_xaf>0 THEN 'partial'::public.invoice_status
           ELSE 'unpaid'::public.invoice_status
         END
     WHERE i.id=v_payment.invoice_id;
