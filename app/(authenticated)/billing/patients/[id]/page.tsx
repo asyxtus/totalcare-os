@@ -55,12 +55,6 @@ export default async function PatientBillingAccountPage({
         .order('created_at', { ascending: false })
     : { data: [], error: null }
 
-  const paidByInvoice = new Map<string, number>()
-  for (const p of payments ?? []) {
-    if (p.status !== 'completed') continue
-    paidByInvoice.set(p.invoice_id, (paidByInvoice.get(p.invoice_id) ?? 0) + Number(p.total_amount_xaf))
-  }
-
   const rpcErrors = [invoicesError?.message, paymentsError?.message].filter(Boolean)
 
   return (
@@ -185,7 +179,7 @@ export default async function PatientBillingAccountPage({
             </div>
 
             {balance > 0 && hasLegacyHold && <p style={{ fontSize: '11px', color: 'var(--color-critical-text)' }}>{lang === 'fr' ? 'Un ancien paiement doit être rapproché avant tout nouvel encaissement sur cette facture.' : 'A legacy payment must be reconciled before collecting this invoice again.'}</p>}
-            {balance > 0 && !hasLegacyHold && <CollectPaymentForm invoiceId={inv.id} chargeIds={payableChargeIds} patientId={id} balance={balance} />}
+            {balance > 0 && !hasLegacyHold && payableChargeIds.length > 0 && <CollectPaymentForm invoiceId={inv.id} chargeIds={payableChargeIds} patientId={id} balance={balance} />}
 
             {invoicePayments.length > 0 && (
               <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--color-border-subtle)' }}>
