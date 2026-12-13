@@ -4,6 +4,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { revalidatePath } from 'next/cache'
+import { randomUUID } from 'node:crypto'
 
 function friendlyError(label: string, generic: string, err: { message?: string } | null) {
   console.error(`${label} failed:`, err)
@@ -108,47 +109,52 @@ export async function reviewShiftVarianceAction(shiftId: string, notes: string) 
   return { success: true }
 }
 
-export async function collectPayment(invoiceId: string, formData: FormData) {
-  const staff = await getCurrentStaff()
+export async function collectPatientPaymentAction(
+  patientId: string,
+  chargeIds: string[],
+  amount: number,
+  method: string,
+  reference?: string,
+  operationId?: string,
+) {
+  await getCurrentStaff()
   const supabase = await createClient()
+  const ids = [...new Set((chargeIds ?? []).filter(Boolean))]
+  const allowedMethods = new Set(['cash', 'momo', 'orange_money', 'deposit'])
 
-  const amount = formData.get('amount_xaf') as string
-  const method = formData.get('payment_method') as string
-  const reference = (formData.get('reference') as string)?.trim()
+  if (!patientId || ids.length === 0) return { error: 'Patient and service charges are required.' }
+  if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
+  if (!allowedMethods.has(method)) return { error: 'Mode de paiement non pris en charge.' }
 
-  if (!amount || parseFloat(amount) <= 0) return { error: 'Montant invalide.' }
+  const { data, error } = await supabase.rpc('collect_patient_payment', {
+    p_patient_id: patientId,
+    p_service_charge_ids: ids,
+    p_total_amount_xaf: amount,
+    p_splits: [{ method, amount, provider_transaction_ref: reference?.trim() || null }],
+    p_operation_id: operationId || randomUUID(),
+  })
 
-  // Resolve the encounter before collecting payment. Some invoices are not
-  // encounter-linked, so advancement is conditional on a visit_id.
-  const { data: invoice, error: invoiceError } = await supabase
+  if (error) return friendlyError('collect_patient_payment', 'Impossible d\'encaisser ce paiement.', error)
+  revalidatePath('/billing')
+  revalidatePath('/reception')
+  revalidatePath('/dashboard')
+  return { success: true, paymentId: data as string }
+}
+
+export async function collectPayment(invoiceId: string, formData: FormData, operationId?: string) {
+  const supabase = await createClient()
+  const { data: invoice, error } = await supabase
     .from('invoices')
-    .select('visit_id')
+    .select('patient_id, invoice_items(service_charge_id)')
     .eq('id', invoiceId)
     .maybeSingle()
 
-  if (invoiceError) return friendlyError('collectPayment', 'Impossible de retrouver la consultation liée à cette facture.', invoiceError)
-
-  const totalAmount = parseFloat(amount)
-  const splits = [{ method, amount: totalAmount, provider_transaction_ref: reference || null }]
-
-  const { data: paymentId, error } = await supabase.rpc('create_payment', {
-    p_invoice_id: invoiceId,
-    p_total_amount_xaf: totalAmount,
-    p_received_by: staff.staffId,
-    p_splits: splits,
-  })
-
-  if (error) return friendlyError('create_payment', 'Impossible d\'encaisser ce paiement.', error)
-
-  if (invoice?.visit_id) {
-    const { error: advanceError } = await supabase.rpc('advance_encounter_status', {
-      p_visit_id: invoice.visit_id,
-    })
-    if (advanceError) console.error('advance_encounter_status after invoice payment failed:', advanceError)
-  }
-
-  revalidatePath('/billing')
-  return { success: true, paymentId: paymentId as string | null }
+  if (error || !invoice) return friendlyError('collectPayment', 'Impossible de retrouver cette facture.', error)
+  const chargeIds = (invoice.invoice_items ?? []).map((item: { service_charge_id: string }) => item.service_charge_id)
+  const amount = Number(formData.get('amount_xaf'))
+  const method = String(formData.get('payment_method') || 'cash')
+  const reference = String(formData.get('reference') || '').trim()
+  return collectPatientPaymentAction(invoice.patient_id, chargeIds, amount, method, reference, operationId)
 }
 
 export async function openShift(formData: FormData) {
@@ -210,106 +216,28 @@ export async function reversePaymentAction(paymentId: string, reason: string) {
 // Collect payment for service charges that have no invoice —
 // common for lab charges ordered after the consultation invoice was created.
 // Marks each charge as paid and records the payment in payment_receipts.
-export async function collectChargesDirectly(chargeIds: string[], formData: FormData, patientId?: string) {
-  const staff = await getCurrentStaff()
+// Compatibility wrapper for uninvoiced charges. It delegates to the same
+// atomic, actor-verified patient payment operation used by the cashier queue.
+export async function collectChargesDirectly(
+  chargeIds: string[],
+  formData: FormData,
+  patientId?: string,
+  operationId?: string,
+) {
   const supabase = await createClient()
-
-  const amount = parseFloat(formData.get('amount_xaf') as string)
-  const method = formData.get('payment_method') as string
-  const reference = (formData.get('reference') as string)?.trim() || null
-
-  if (!amount || amount <= 0) return { error: 'Montant invalide.' }
-  if (!chargeIds.length) return { error: 'Aucun frais à encaisser.' }
-
-  // Resolve all encounter ids before marking the charges paid. Multiple charges
-  // can belong to one encounter; reconcile each unique visit exactly once.
-  const { data: chargeLinks, error: chargeLinksError } = await supabase
-    .from('service_charges')
-    .select('id, visit_id')
-    .in('id', chargeIds)
-    .eq('clinic_id', staff.clinicId)
-
-  if (chargeLinksError) return friendlyError('collectChargesDirectly', 'Impossible de retrouver la consultation liée à ces frais.', chargeLinksError)
-
-  const visitIds = Array.from(new Set((chargeLinks ?? []).map((row) => row.visit_id).filter((id): id is string => Boolean(id))))
-
-  // If patientId wasn't passed explicitly, look it up from the first charge
-  // so the payment record always has a patient attached — otherwise the
-  // receipt and Receipts list show a blank patient name.
-  let resolvedPatientId = patientId ?? null
-  if (!resolvedPatientId) {
-    const { data: firstCharge } = await supabase
-      .from('service_charges')
-      .select('patient_id')
-      .eq('id', chargeIds[0])
-      .maybeSingle()
-    resolvedPatientId = firstCharge?.patient_id ?? null
+  let resolvedPatientId = patientId
+  if (!resolvedPatientId && chargeIds.length) {
+    const { data, error } = await supabase.from('service_charges')
+      .select('patient_id').eq('id', chargeIds[0]).maybeSingle()
+    if (error || !data) return friendlyError('collectChargesDirectly', 'Impossible de retrouver le patient associé à ces frais.', error)
+    resolvedPatientId = data.patient_id
   }
-
-  // Create the payment record FIRST — this is what makes the money
-  // traceable in Receipts, the end-of-day report, and patient payment
-  // history. invoice_id is null because these charges have no invoice.
-  const { data: payment, error: paymentError } = await supabase
-    .from('payments')
-    .insert({
-      clinic_id: staff.clinicId,
-      patient_id: resolvedPatientId,
-      invoice_id: null,
-      total_amount_xaf: amount,
-      status: 'completed',
-      received_by: staff.staffId,
-    })
-    .select('id')
-    .single()
-
-  if (paymentError || !payment) {
-    return friendlyError('collectChargesDirectly', 'Impossible d\'enregistrer ce paiement.', paymentError)
-  }
-
-  const { error: splitError } = await supabase
-    .from('payment_splits')
-    .insert({
-      payment_id: payment.id,
-      method,
-      amount_xaf: amount,
-      provider_transaction_ref: reference,
-    })
-
-  if (splitError) {
-    return friendlyError('collectChargesDirectly', 'Impossible d\'enregistrer le mode de paiement.', splitError)
-  }
-
-  // Mark each charge as paid
-  for (const chargeId of chargeIds) {
-    const { data: sc } = await supabase
-      .from('service_charges')
-      .select('amount_xaf, patient_portion_xaf')
-      .eq('id', chargeId)
-      .eq('clinic_id', staff.clinicId)
-      .maybeSingle()
-    if (!sc) continue
-    const chargeAmount = Number(sc.patient_portion_xaf ?? sc.amount_xaf)
-    await supabase
-      .from('service_charges')
-      .update({ amount_paid_xaf: chargeAmount, status: 'paid' })
-      .eq('id', chargeId)
-  }
-
-  await supabase.from('audit_log').insert({
-    clinic_id: staff.clinicId,
-    staff_id: staff.staffId,
-    action: 'billing.direct_charge_collection',
-    entity_type: 'service_charge',
-    details: { charge_ids: chargeIds, amount, method, reference, payment_id: payment.id },
-  })
-
-  for (const visitId of visitIds) {
-    const { error: advanceError } = await supabase.rpc('advance_encounter_status', {
-      p_visit_id: visitId,
-    })
-    if (advanceError) console.error('advance_encounter_status after direct charge payment failed:', advanceError)
-  }
-
-  revalidatePath('/billing')
-  return { success: true, paymentId: payment.id }
+  return collectPatientPaymentAction(
+    resolvedPatientId || '',
+    chargeIds,
+    Number(formData.get('amount_xaf')),
+    String(formData.get('payment_method') || 'cash'),
+    String(formData.get('reference') || ''),
+    operationId,
+  )
 }
