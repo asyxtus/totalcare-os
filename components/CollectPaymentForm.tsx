@@ -8,10 +8,11 @@ import { collectPayment, collectChargesDirectly } from '@/lib/actions/billing'
 import { useLang } from '@/lib/i18n/LangContext'
 
 export default function CollectPaymentForm({
-  invoiceId, chargeIds, balance, totalOwed, onSuccess, lang: langProp,
+  invoiceId, chargeIds, patientId, balance, totalOwed, onSuccess, lang: langProp,
 }: {
   invoiceId: string | null
   chargeIds?: string[]
+  patientId?: string
   balance?: number
   totalOwed?: number
   onSuccess?: () => void
@@ -24,6 +25,7 @@ export default function CollectPaymentForm({
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const submitLockRef = useRef(false)
+  const operationIdRef = useRef<string | null>(null)
 
   const defaultAmount = balance ?? totalOwed ?? 0
 
@@ -41,9 +43,9 @@ export default function CollectPaymentForm({
     try {
       let result
       if (invoiceId) {
-        result = await collectPayment(invoiceId, formData)
+        result = await collectPayment(invoiceId, formData, operationIdRef.current ?? (operationIdRef.current = crypto.randomUUID()))
       } else if (chargeIds && chargeIds.length > 0) {
-        result = await collectChargesDirectly(chargeIds, formData)
+        result = await collectChargesDirectly(chargeIds, formData, patientId, operationIdRef.current ?? (operationIdRef.current = crypto.randomUUID()))
       } else {
         setError('No invoice or charges to collect.')
         return
@@ -55,6 +57,7 @@ export default function CollectPaymentForm({
         if ('paymentId' in result && result.paymentId) {
           window.open(`/print/payments/${result.paymentId}`, '_blank')
         }
+        operationIdRef.current = null
         router.refresh()
         onSuccess?.()
       }
@@ -70,14 +73,15 @@ export default function CollectPaymentForm({
   return (
     <form action={handleSubmit} aria-busy={submitting} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
       <input name="amount_xaf" type="number" step="any" defaultValue={defaultAmount || undefined}
+        onChange={() => { operationIdRef.current = null }}
         placeholder={lang === 'fr' ? 'Montant' : 'Amount'} required style={{ ...inputStyle, width: '110px' }} />
-      <select name="payment_method" style={inputStyle}>
+      <select name="payment_method" style={inputStyle} onChange={() => { operationIdRef.current = null }}>
         <option value="cash">{lang === 'fr' ? 'Comptant' : 'Cash'}</option>
         <option value="momo">MTN MoMo</option>
         <option value="orange_money">Orange Money</option>
       </select>
       <input name="reference" placeholder={lang === 'fr' ? 'Réf. transaction (optionnel)' : 'Transaction ref. (optional)'}
-        style={{ ...inputStyle, width: '160px' }} />
+        style={{ ...inputStyle, width: '160px' }} onChange={() => { operationIdRef.current = null }} />
       <button type="submit" disabled={submitting} style={{
         fontSize: '12px', padding: '7px 14px', borderRadius: 'var(--radius-sm)', border: 'none',
         background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: submitting ? 'not-allowed' : 'pointer',
