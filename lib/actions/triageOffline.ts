@@ -140,6 +140,22 @@ export async function saveTriageIdempotent(
           : 'Sync blocked: the staff account or clinic is inactive, or this record belongs to another staff session or clinic.',
       }
     }
+    if ((error.message ?? '').includes('Operation ID belongs to another staff member')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cette opération de synchronisation appartient à un autre membre du personnel. Elle est bloquée pour protéger l'identité clinique de l'auteur."
+          : 'This sync operation belongs to another staff member. It is blocked to protect clinical authorship and patient-record integrity.',
+      }
+    }
+    if ((error.message ?? '').includes('Operation ID is already used for another operation')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cet identifiant est déjà utilisé par un autre type d'opération. La synchronisation est bloquée pour éviter un doublon."
+          : 'This sync ID is already used by a different operation type. Synchronization is blocked to prevent a duplicate.',
+      }
+    }
     if ((error.message ?? '').includes('Operation ID payload does not match')) {
       return {
         blocked: true,
