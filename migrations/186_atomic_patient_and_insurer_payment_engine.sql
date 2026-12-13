@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS public.payment_operation_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   clinic_id uuid NOT NULL REFERENCES public.clinics(id) ON DELETE CASCADE,
   operation_id uuid NOT NULL,
-  operation_type text NOT NULL CHECK (operation_type IN ('patient_collection','insurer_claim_collection','payment_reversal')),
+  operation_type text NOT NULL CHECK (operation_type IN ('patient_collection','insurer_claim_collection','payment_reversal','deposit_funding','deposit_application')),
   actor_staff_id uuid NOT NULL REFERENCES public.staff(id),
   request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'),
   payment_id uuid NOT NULL REFERENCES public.payments(id),
@@ -1081,6 +1081,252 @@ $function$;
 
 -- Compatibility for the deposit application path. It now allocates only to
 -- the patient portion and uses the same actor-verified transactional engine.
+-- Deposit funding is a patient payment held as unapplied credit until it
+-- is applied to a patient-liability invoice.
+CREATE OR REPLACE FUNCTION public.record_patient_deposit_atomic(
+  p_clinic_id uuid,
+  p_patient_id uuid,
+  p_amount_xaf numeric,
+  p_method text,
+  p_notes text,
+  p_operation_id uuid
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=pg_catalog,public,auth,pg_temp
+AS $function$
+DECLARE
+  v_uid uuid:=auth.uid();
+  v_staff_id uuid;
+  v_role text;
+  v_payment_id uuid;
+  v_payload jsonb;
+  v_hash text;
+  v_existing public.payment_operation_requests%ROWTYPE;
+BEGIN
+  IF v_uid IS NULL OR p_clinic_id IS NULL OR p_patient_id IS NULL
+     OR p_operation_id IS NULL OR p_amount_xaf IS NULL OR p_amount_xaf<=0
+     OR p_method NOT IN ('cash','momo','orange_money') THEN
+    RAISE EXCEPTION 'Authenticated actor, patient, positive deposit, supported method and operation ID are required' USING ERRCODE='42501';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('deposit:'||p_clinic_id::text||':'||p_patient_id::text,0)
+  );
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_clinic_id::text||':'||p_operation_id::text,0)
+  );
+
+  SELECT s.id,coalesce(s.active_role,s.role)::text
+    INTO v_staff_id,v_role
+  FROM public.staff s JOIN public.clinics c ON c.id=s.clinic_id
+  WHERE s.auth_user_id=v_uid AND s.clinic_id=p_clinic_id
+    AND s.is_active AND c.is_active
+  ORDER BY s.id LIMIT 1 FOR SHARE OF s,c;
+  IF v_staff_id IS NULL THEN RAISE EXCEPTION 'No active staff membership in this clinic' USING ERRCODE='42501'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.patients WHERE id=p_patient_id AND clinic_id=p_clinic_id) THEN
+    RAISE EXCEPTION 'Patient does not belong to this clinic' USING ERRCODE='42501';
+  END IF;
+
+  v_payload:=jsonb_build_object('operation_type','deposit_funding','patient_id',p_patient_id,
+    'amount',round(p_amount_xaf,2),'method',p_method,'notes',nullif(trim(p_notes),''));
+  v_hash:=encode(pg_catalog.sha256(convert_to(v_payload::text,'UTF8')),'hex');
+  SELECT * INTO v_existing FROM public.payment_operation_requests
+  WHERE clinic_id=p_clinic_id AND operation_id=p_operation_id;
+  IF FOUND THEN
+    IF v_existing.operation_type<>'deposit_funding' OR v_existing.actor_staff_id<>v_staff_id
+       OR v_existing.request_hash<>v_hash THEN
+      RAISE EXCEPTION 'Operation ID was already used with a different actor or deposit';
+    END IF;
+    RETURN v_existing.payment_id;
+  END IF;
+  IF v_role NOT IN ('admin','receptionist','billing_clerk') THEN
+    RAISE EXCEPTION 'Your active role is not authorized to record patient deposits' USING ERRCODE='42501';
+  END IF;
+
+  INSERT INTO public.payments(
+    clinic_id,invoice_id,patient_id,insurer_id,payer_type,total_amount_xaf,
+    unapplied_amount_xaf,received_by,status
+  ) VALUES(p_clinic_id,NULL,p_patient_id,NULL,'patient',p_amount_xaf,p_amount_xaf,v_staff_id,'completed')
+  RETURNING id INTO v_payment_id;
+
+  INSERT INTO public.payment_splits(payment_id,method,amount_xaf)
+  VALUES(v_payment_id,p_method::public.payment_method,p_amount_xaf);
+
+  INSERT INTO public.patient_deposit_ledger(
+    clinic_id,patient_id,entry_type,amount_xaf,payment_id,method,staff_id,notes
+  ) VALUES(p_clinic_id,p_patient_id,'deposit',p_amount_xaf,v_payment_id,p_method,v_staff_id,nullif(trim(p_notes),''));
+
+  INSERT INTO public.payment_operation_requests(
+    clinic_id,operation_id,operation_type,actor_staff_id,request_hash,payment_id
+  ) VALUES(p_clinic_id,p_operation_id,'deposit_funding',v_staff_id,v_hash,v_payment_id);
+
+  INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
+  VALUES(p_clinic_id,v_staff_id,'billing.patient_deposit_received','payment',v_payment_id,
+    jsonb_build_object('patient_id',p_patient_id,'amount_xaf',p_amount_xaf,'method',p_method,
+      'operation_id',p_operation_id));
+  RETURN v_payment_id;
+END;
+$function$;
+
+-- Applying a deposit creates exactly one ordinary patient payment with one
+-- receipt and multiple allocations, then consumes the deposit ledger balance.
+CREATE OR REPLACE FUNCTION public.apply_patient_deposit_atomic(
+  p_clinic_id uuid,
+  p_patient_id uuid,
+  p_invoice_id uuid,
+  p_amount_xaf numeric,
+  p_operation_id uuid
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=pg_catalog,public,auth,pg_temp
+AS $function$
+DECLARE
+  v_uid uuid:=auth.uid();
+  v_staff_id uuid;
+  v_role text;
+  v_invoice record;
+  v_charge_ids uuid[];
+  v_available numeric(12,2);
+  v_payment_id uuid;
+  v_payload jsonb;
+  v_hash text;
+  v_existing public.payment_operation_requests%ROWTYPE;
+BEGIN
+  IF v_uid IS NULL OR p_clinic_id IS NULL OR p_patient_id IS NULL OR p_invoice_id IS NULL
+     OR p_operation_id IS NULL OR p_amount_xaf IS NULL OR p_amount_xaf<=0 THEN
+    RAISE EXCEPTION 'Authenticated actor, patient, invoice, positive amount and operation ID are required' USING ERRCODE='42501';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('deposit:'||p_clinic_id::text||':'||p_patient_id::text,0)
+  );
+  PERFORM 1 FROM public.patient_deposit_ledger
+  WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id
+  ORDER BY created_at,id FOR UPDATE;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_clinic_id::text||':'||p_operation_id::text,0)
+  );
+
+  SELECT s.id,coalesce(s.active_role,s.role)::text
+    INTO v_staff_id,v_role
+  FROM public.staff s JOIN public.clinics c ON c.id=s.clinic_id
+  WHERE s.auth_user_id=v_uid AND s.clinic_id=p_clinic_id
+    AND s.is_active AND c.is_active
+  ORDER BY s.id LIMIT 1 FOR SHARE OF s,c;
+  IF v_staff_id IS NULL THEN RAISE EXCEPTION 'No active staff membership in this clinic' USING ERRCODE='42501'; END IF;
+
+  v_payload:=jsonb_build_object('operation_type','deposit_application','patient_id',p_patient_id,
+    'invoice_id',p_invoice_id,'amount',round(p_amount_xaf,2));
+  v_hash:=encode(pg_catalog.sha256(convert_to(v_payload::text,'UTF8')),'hex');
+  SELECT * INTO v_existing FROM public.payment_operation_requests
+  WHERE clinic_id=p_clinic_id AND operation_id=p_operation_id;
+  IF FOUND THEN
+    IF v_existing.operation_type<>'deposit_application' OR v_existing.actor_staff_id<>v_staff_id
+       OR v_existing.request_hash<>v_hash THEN
+      RAISE EXCEPTION 'Operation ID was already used with a different actor or deposit application';
+    END IF;
+    RETURN v_existing.payment_id;
+  END IF;
+  IF v_role NOT IN ('admin','receptionist','billing_clerk') THEN
+    RAISE EXCEPTION 'Your active role is not authorized to apply patient deposits' USING ERRCODE='42501';
+  END IF;
+
+  SELECT i.id,i.clinic_id,i.patient_id INTO v_invoice
+  FROM public.invoices i
+  WHERE i.id=p_invoice_id AND i.clinic_id=p_clinic_id AND i.patient_id=p_patient_id
+  FOR UPDATE;
+  IF v_invoice.id IS NULL THEN RAISE EXCEPTION 'Invoice does not belong to this patient in this clinic' USING ERRCODE='42501'; END IF;
+
+  v_available:=public.get_patient_deposit_balance(p_clinic_id,p_patient_id);
+  IF p_amount_xaf>v_available THEN
+    RAISE EXCEPTION 'Cannot apply % FCFA; only % FCFA is available in deposit',p_amount_xaf,v_available;
+  END IF;
+
+  SELECT array_agg(sc.id ORDER BY sc.created_at,sc.id) INTO v_charge_ids
+  FROM public.invoice_items ii
+  JOIN public.service_charges sc ON sc.id=ii.service_charge_id
+  WHERE ii.invoice_id=p_invoice_id AND sc.clinic_id=p_clinic_id AND sc.patient_id=p_patient_id
+    AND sc.status<>'void' AND NOT sc.payment_reconciliation_required
+    AND greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0)>0;
+  IF coalesce(cardinality(v_charge_ids),0)=0 THEN
+    RAISE EXCEPTION 'Invoice has no eligible outstanding patient balance';
+  END IF;
+
+  v_payment_id:=public.collect_patient_payment(
+    p_patient_id,v_charge_ids,p_amount_xaf,
+    jsonb_build_array(jsonb_build_object('method','deposit','amount',p_amount_xaf)),
+    gen_random_uuid()
+  );
+
+  INSERT INTO public.patient_deposit_ledger(
+    clinic_id,patient_id,entry_type,amount_xaf,invoice_id,payment_id,method,staff_id,notes
+  ) VALUES(p_clinic_id,p_patient_id,'application',p_amount_xaf,p_invoice_id,v_payment_id,
+    'deposit',v_staff_id,'Applied to invoice from patient deposit');
+
+  -- Allocate historical deposit consumption FIFO to the source deposit
+  -- receipts so their unapplied-credit balances always equal the ledger.
+  WITH deposits AS (
+    SELECT id,payment_id,amount_xaf,
+      sum(amount_xaf) OVER(ORDER BY created_at,id) AS cumulative_end,
+      coalesce(sum(amount_xaf) OVER(ORDER BY created_at,id
+        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) AS cumulative_start
+    FROM public.patient_deposit_ledger
+    WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id AND entry_type='deposit'
+  ), applied AS (
+    SELECT coalesce(sum(amount_xaf),0) total_applied
+    FROM public.patient_deposit_ledger
+    WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id AND entry_type='application'
+  ), remaining AS (
+    SELECT payment_id,
+      greatest(cumulative_end-applied.total_applied,0)
+       -greatest(cumulative_start-applied.total_applied,0) AS balance
+    FROM deposits CROSS JOIN applied
+    WHERE payment_id IS NOT NULL
+  )
+  UPDATE public.payments p SET unapplied_amount_xaf=remaining.balance
+  FROM remaining WHERE p.id=remaining.payment_id;
+
+  INSERT INTO public.payment_operation_requests(
+    clinic_id,operation_id,operation_type,actor_staff_id,request_hash,payment_id
+  ) VALUES(p_clinic_id,p_operation_id,'deposit_application',v_staff_id,v_hash,v_payment_id);
+
+  INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
+  VALUES(p_clinic_id,v_staff_id,'billing.patient_deposit_applied','payment',v_payment_id,
+    jsonb_build_object('patient_id',p_patient_id,'invoice_id',p_invoice_id,
+      'amount_xaf',p_amount_xaf,'operation_id',p_operation_id));
+  RETURN v_payment_id;
+END;
+$function$;
+
+-- Preserve old RPC signatures while routing them through the authenticated
+-- deposit transactions. Legacy callers receive no caller-selected staff power.
+CREATE OR REPLACE FUNCTION public.record_patient_deposit(
+  p_clinic_id uuid,p_patient_id uuid,p_amount_xaf numeric,p_method text,p_received_by uuid,p_notes text
+)
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER
+SET search_path=pg_catalog,public,auth,pg_temp
+AS $function$
+BEGIN
+  RETURN public.record_patient_deposit_atomic(p_clinic_id,p_patient_id,p_amount_xaf,p_method,p_notes,gen_random_uuid());
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.apply_deposit_to_invoice(
+  p_clinic_id uuid,p_patient_id uuid,p_invoice_id uuid,p_amount_xaf numeric,p_applied_by uuid
+)
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER
+SET search_path=pg_catalog,public,auth,pg_temp
+AS $function$
+BEGIN
+  RETURN public.apply_patient_deposit_atomic(p_clinic_id,p_patient_id,p_invoice_id,p_amount_xaf,gen_random_uuid());
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.create_payment(
   p_invoice_id uuid,
   p_total_amount_xaf numeric,
