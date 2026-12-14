@@ -73,6 +73,25 @@ CREATE TABLE public.payment_splits(
  method public.payment_method NOT NULL,amount_xaf numeric(12,2) NOT NULL,
  provider_transaction_ref text
 );
+CREATE TABLE public.patient_deposit_ledger(
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ clinic_id uuid NOT NULL REFERENCES public.clinics(id),
+ patient_id uuid NOT NULL REFERENCES public.patients(id),
+ entry_type text NOT NULL,
+ amount_xaf numeric(12,2) NOT NULL,
+ invoice_id uuid REFERENCES public.invoices(id),
+ payment_id uuid REFERENCES public.payments(id),
+ method text,
+ staff_id uuid REFERENCES public.staff(id),
+ notes text,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE FUNCTION public.get_patient_deposit_balance(p_clinic_id uuid,p_patient_id uuid)
+RETURNS numeric LANGUAGE sql STABLE AS $
+ SELECT coalesce(sum(CASE WHEN entry_type='deposit' THEN amount_xaf ELSE -amount_xaf END),0)
+ FROM public.patient_deposit_ledger
+ WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id
+$;
 CREATE TABLE public.payment_allocations(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),payment_id uuid NOT NULL REFERENCES public.payments(id),
  service_charge_id uuid NOT NULL REFERENCES public.service_charges(id),amount_xaf numeric(12,2) NOT NULL
