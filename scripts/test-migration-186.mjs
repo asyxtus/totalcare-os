@@ -91,7 +91,9 @@ async function main() {
              ($6,$2,$3,$4,'NEW-A',1000,0,'unpaid'),
              ($7,$2,$3,$4,'NEW-B',500,0,'unpaid'),
              ($8,$2,$3,$4,'OVERPAY-1',3000,3000,'paid'),
-             ($9,$2,$3,$4,'DEPOSIT-1',200,0,'unpaid')`,
+             ($9,$2,$3,$4,'DEPOSIT-1',200,0,'unpaid'),
+             ($10,$2,$3,$4,'DUP-1',500,100,'partial'),
+             ($11,$2,$3,$4,'DUP-2',500,100,'partial')`,
       [ids.invoiceLegacy,ids.clinicA,ids.patientA,ids.visitA,ids.invoiceBackfill,ids.invoiceA,ids.invoiceB,ids.invoiceOverpaid,ids.invoiceDeposit,ids.duplicateInvoiceA,ids.duplicateInvoiceB])
     await client.query('INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf) VALUES ($1,$2,1000),($3,$4,400),($5,$6,1000),($7,$8,500),($9,$10,3000),($11,$12,200),($13,$14,500),($15,$16,500)',
       [ids.invoiceLegacy,ids.legacyCharge,ids.invoiceBackfill,ids.invoiceBackfillCharge,ids.invoiceA,ids.chargeA,ids.invoiceB,ids.chargeB,ids.invoiceOverpaid,ids.staleCharge,ids.invoiceDeposit,ids.depositCharge,ids.duplicateInvoiceA,ids.duplicateCharge,ids.duplicateInvoiceB,ids.duplicateCharge])
