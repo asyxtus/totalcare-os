@@ -84,17 +84,53 @@ export async function startCheckIn(patientId: string, formData: FormData) {
   return { success: true, visitId: visit_id, serviceChargeId: service_charge_id }
 }
 
-export async function collectPaymentAndProceed(visitId: string, invoiceId: string, amount: number, formData: FormData) {
+export async function collectPaymentAndProceed(
+  visitId: string,
+  invoiceId: string,
+  amount: number,
+  formData: FormData,
+  operationId: string,
+) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
-  const method = formData.get('payment_method') as string
-  const providerRef = (formData.get('provider_transaction_ref') as string)?.trim()
-  const splits = [{ method, amount, ...(providerRef ? { provider_transaction_ref: providerRef } : {}) }]
-  const { error: paymentError } = await supabase.rpc('create_payment', { p_invoice_id: invoiceId, p_total_amount_xaf: amount, p_received_by: staff.staffId, p_splits: splits })
-  if (paymentError) return friendlyError('create_payment', 'Le paiement n\'a pas pu être enregistré. Réessayez.', paymentError)
-  const { error: advanceError } = await supabase.rpc('advance_past_reception', { p_visit_id: visitId, p_staff_id: staff.staffId })
-  if (advanceError) return friendlyError('advance_past_reception', 'Paiement enregistré, mais la visite n\'a pas pu avancer. Contactez un administrateur.', advanceError)
-  redirect('/dashboard')
+  const method = String(formData.get('payment_method') || 'cash')
+  const providerRef = String(formData.get('provider_transaction_ref') || '').trim()
+
+  if (!visitId || !invoiceId || !operationId) return { error: 'Visite, facture et identifiant de paiement requis.' }
+  if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
+  if (!['cash', 'momo', 'orange_money'].includes(method)) return { error: 'Mode de paiement non pris en charge.' }
+
+  const { data: invoice, error: invoiceError } = await supabase
+    .from('invoices')
+    .select('patient_id, invoice_items(service_charge_id)')
+    .eq('id', invoiceId)
+    .eq('visit_id', visitId)
+    .maybeSingle()
+
+  if (invoiceError || !invoice) return friendlyError('collectPaymentAndProceed', 'Facture introuvable pour cette visite.', invoiceError)
+  const chargeIds = [...new Set((invoice.invoice_items ?? []).map((item: any) => item.service_charge_id).filter(Boolean))]
+  if (!chargeIds.length) return { error: 'Aucun frais payable n’est associé à cette facture.' }
+
+  const { data: paymentId, error: paymentError } = await supabase.rpc('collect_patient_payment', {
+    p_patient_id: invoice.patient_id,
+    p_service_charge_ids: chargeIds,
+    p_total_amount_xaf: amount,
+    p_splits: [{ method, amount, provider_transaction_ref: providerRef || null }],
+    p_operation_id: operationId,
+  })
+  if (paymentError) return friendlyError('collect_patient_payment', 'Le paiement n\'a pas pu être enregistré. Réessayez.', paymentError)
+
+  const { error: advanceError } = await supabase.rpc('advance_past_reception', {
+    p_visit_id: visitId,
+    p_staff_id: staff.staffId,
+  })
+  if (advanceError) return friendlyError('advance_past_reception', 'Paiement enregistré, mais la visite n\'a pas pu avancer. Réessayez sans modifier le paiement.', advanceError)
+
+  revalidatePath(`/patients/${invoice.patient_id}`)
+  revalidatePath('/billing')
+  revalidatePath('/reception')
+  revalidatePath('/dashboard')
+  return { success: true, paymentId: paymentId as string }
 }
 
 export async function proceedPastGateOnly(visitId: string) {
