@@ -9,6 +9,33 @@ ALTER TABLE public.service_charges
   ADD COLUMN IF NOT EXISTS insurer_paid_xaf numeric(12,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS payment_reconciliation_required boolean NOT NULL DEFAULT false;
 
+-- Service-charge status is patient-facing. Gross amount_paid_xaf includes both
+-- payers, so the trigger must use patient_paid_xaf or insurer remittances could
+-- incorrectly close a patient's balance.
+CREATE OR REPLACE FUNCTION public.auto_close_service_charge()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path=pg_catalog,public
+AS $auto_close$
+DECLARE
+  v_patient_owes numeric(12,2);
+BEGIN
+  IF NEW.status='void' THEN RETURN NEW; END IF;
+  v_patient_owes:=coalesce(
+    NEW.patient_portion_xaf,
+    greatest(NEW.amount_xaf-coalesce(NEW.insurer_portion_xaf,0),0)
+  );
+  IF NEW.patient_paid_xaf>=v_patient_owes THEN
+    NEW.status:='paid'::public.service_charge_status;
+  ELSIF NEW.patient_paid_xaf>0 THEN
+    NEW.status:='partial'::public.service_charge_status;
+  ELSE
+    NEW.status:='pending'::public.service_charge_status;
+  END IF;
+  RETURN NEW;
+END;
+$auto_close$;
+
 ALTER TABLE public.invoices
   ADD COLUMN IF NOT EXISTS patient_total_xaf numeric(12,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS insurer_total_xaf numeric(12,2) NOT NULL DEFAULT 0,
