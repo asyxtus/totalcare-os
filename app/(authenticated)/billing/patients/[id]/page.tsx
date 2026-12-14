@@ -107,7 +107,7 @@ export default async function PatientBillingAccountPage({
                 <div key={sc.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: '13px' }}>
                   <span>
                     {sc.description} <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>— {lang === 'fr' ? cat.fr : cat.en}</span>
-                    {sc.payment_reconciliation_required && <span style={{ display: 'block', fontSize: '11px', color: 'var(--color-critical-text)' }}>{lang === 'fr' ? 'Ancien paiement à rapprocher — encaissement bloqué' : 'Legacy payment needs reconciliation — collection blocked'}</span>}
+                    {sc.payment_reconciliation_required && <span style={{ display: 'block', fontSize: '11px', color: 'var(--color-critical-text)' }}>{lang === 'fr' ? 'Rapprochement manuel requis — encaissement bloqué' : 'Manual reconciliation required — collection blocked'}</span>}
                   </span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{Math.max(0, owed).toLocaleString(locale)} FCFA</span>
                 </div>
@@ -183,7 +183,7 @@ export default async function PatientBillingAccountPage({
                         </span>
                       )}
                     </p>
-                    {balance > 0 && item.service_charge_id && (
+                    {balance > 0 && !hasLegacyHold && item.service_charge_id && (
                       <span style={{ marginLeft: '8px' }}>
                         <RequestDiscountButton serviceChargeId={item.service_charge_id} />
                       </span>
