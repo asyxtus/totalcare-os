@@ -413,6 +413,7 @@ async function main() {
     assert.equal(queuedChargeA.balance,700,'cashier queue balance is patient liability, not gross less all payer receipts')
     assert.equal(queuedChargeA.insurer_owes,200,'queue shows only the insurer receivable still outstanding')
     assert.ok(!queuedCharges.some((charge)=>charge.id===ids.heldCharge),'unreconciled legacy charge is excluded from cashier queue')
+    assert.ok(!queuedCharges.some((charge)=>charge.id===ids.duplicateCharge),'duplicate-invoice charge is excluded from cashier queue')
     const insurerPaymentStatus=await client.query('SELECT status FROM public.payments WHERE id=$1',[secondInsurerPaymentId])
     assert.equal(insurerPaymentStatus.rows[0].status,'reversed')
     await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[secondInsurerPaymentId,'Insurer remittance correction',id(926)])
