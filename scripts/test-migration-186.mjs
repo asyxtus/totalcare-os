@@ -19,7 +19,7 @@ const ids = {
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
   invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204), invoiceOverpaid:id(205),
   legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303), reversedPayment:id(304), overpaidPayment:id(305), depositFundingPayment:id(306),
-  claim:id(401), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), invoiceDeposit:id(206),
+  claim:id(401), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), crossClinicPeerCharge:id(114), invoiceDeposit:id(206),
 }
 async function actor(userId) {
   await client.query('RESET ROLE')
@@ -78,10 +78,11 @@ async function main() {
       ($12,$2,$3,$4,'lab','Concurrency charge',100,0,'pending',100,0,NULL),
       ($13,$14,$15,$16,'lab','Cross-clinic charge',100,0,'pending',100,0,NULL),
       ($17,$2,$3,$4,'lab','Stale gross test charge',600,3000,'paid',600,2400,$5),
-      ($18,$2,$3,$4,'lab','Deposit application test charge',200,0,'pending',200,0,NULL)`,
+      ($18,$2,$3,$4,'lab','Deposit application test charge',200,0,'pending',200,0,NULL),
+      ($19,$2,$3,$4,'lab','Cross-clinic peer charge',100,0,'pending',100,0,NULL)`,
       [ids.legacyCharge,ids.clinicA,ids.patientA,ids.visitA,ids.insurer,
        ids.directCharge,ids.heldCharge,ids.invoiceBackfillCharge,ids.chargeA,ids.chargeB,
-       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB,ids.staleCharge,ids.depositCharge])
+       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB,ids.staleCharge,ids.depositCharge,ids.crossClinicPeerCharge])
     await client.query(`INSERT INTO public.invoices(id,clinic_id,patient_id,visit_id,invoice_number,total_amount_xaf,amount_paid_xaf,status)
       VALUES ($1,$2,$3,$4,'LEGACY-1',1000,100,'partial'),
              ($5,$2,$3,$4,'LEGACY-2',400,75,'partial'),
@@ -167,7 +168,7 @@ async function main() {
     )
     assert.equal(staleInvoiceRetry.rows[0].invoice_id,staleInvoice.rows[0].invoice_id,'single-charge invoice preparation is idempotent')
     await expectRejected(
-      ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.directCharge,ids.crossClinicCharge],ids.receptionist]),
+      ()=>client.query('SELECT public.open_invoice_for_charges($1::uuid[],$2::uuid)',[[ids.crossClinicPeerCharge,ids.crossClinicCharge],ids.receptionist]),
       /All charges must belong to one patient, clinic and encounter/
     )
     await client.query('INSERT INTO public.lab_orders(id,visit_id) VALUES ($1,$2)',[ids.labOrder,ids.visitA])
