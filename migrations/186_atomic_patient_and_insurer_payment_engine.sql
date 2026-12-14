@@ -420,6 +420,20 @@ WHERE EXISTS (
     AND sc.payment_reconciliation_reason LIKE '%duplicate_invoice_link%'
 );
 
+-- Hold every other charge on an affected invoice as well; collecting only
+-- part of an invoice whose line linkage is ambiguous would still distort it.
+UPDATE public.service_charges sc
+SET payment_reconciliation_required=true,
+    payment_reconciliation_reason=concat_ws('; ',payment_reconciliation_reason,'invoice_reconciliation_hold')
+WHERE NOT sc.payment_reconciliation_required
+  AND EXISTS (
+    SELECT 1
+    FROM public.invoice_items ii
+    JOIN public.invoices i ON i.id=ii.invoice_id
+    WHERE ii.service_charge_id=sc.id
+      AND i.payment_reconciliation_required
+  );
+
 CREATE TEMP TABLE migration_186_allocation_adjustments ON COMMIT DROP AS
 WITH ranked AS (
   SELECT pa.id,pa.payment_id,pa.service_charge_id,pa.amount_xaf AS original_amount,
@@ -434,7 +448,7 @@ WITH ranked AS (
   FROM public.payment_allocations pa
   JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
   JOIN public.service_charges sc ON sc.id=pa.service_charge_id
-  WHERE NOT sc.payment_reconciliation_required OR sc.payment_reconciliation_reason='duplicate_invoice_link'
+  WHERE NOT sc.payment_reconciliation_required OR sc.payment_reconciliation_reason IN ('duplicate_invoice_link','invoice_reconciliation_hold')
 ), adjusted AS (
   SELECT id,payment_id,service_charge_id,original_amount,
     greatest(least(original_amount,payer_limit-prior_amount),0) AS recognized_amount
@@ -470,7 +484,7 @@ WHERE a.unapplied_credit>0;
 UPDATE public.service_charges sc
 SET patient_paid_xaf=CASE
       WHEN sc.payment_reconciliation_required
-       AND sc.payment_reconciliation_reason<>'duplicate_invoice_link' THEN 0
+       AND sc.payment_reconciliation_reason NOT IN ('duplicate_invoice_link','invoice_reconciliation_hold') THEN 0
       ELSE coalesce((
         SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa
         JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
