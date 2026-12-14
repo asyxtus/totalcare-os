@@ -205,7 +205,7 @@ export default async function PatientBillingAccountPage({
                         : lang==='fr'?'Payée':'Paid'}
                 </p>
                 {insurerBalance > 0 && <p style={{ fontSize: '11px', margin: '2px 0 0', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Solde assurance':'Insurer balance'} : {insurerBalance.toLocaleString(locale)} FCFA</p>}
-                {unappliedCredit > 0 && <p style={{ fontSize: '11px', margin: '2px 0 0', color: 'var(--color-warning-text)' }}>{lang==='fr'?'Crédit non affecté':'Unapplied payment credit'} : {unappliedCredit.toLocaleString(locale)} FCFA</p>
+                {unappliedCredit > 0 && <p style={{ fontSize: '11px', margin: '2px 0 0', color: 'var(--color-warning-text)' }}>{lang==='fr'?'Crédit non affecté':'Unapplied payment credit'} : {unappliedCredit.toLocaleString(locale)} FCFA</p>}
               </div>
             </div>
 
