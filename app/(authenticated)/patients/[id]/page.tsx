@@ -27,10 +27,10 @@ export default async function PatientDetailPage({ params, searchParams }: { para
     if (appt) appointmentForCheckIn = { id: appt.id, service_price_id: appt.service_price_id, doctor_id: appt.doctor_id, reason: appt.reason }
   }
 
-  let pendingCharge: { id: string; amount_xaf: number; amount_paid_xaf: number; status: string } | null = null
+  let pendingCharge: { id: string; amount_xaf: number; amount_paid_xaf: number; patient_portion_xaf: number | null; insurer_portion_xaf: number | null; patient_paid_xaf: number; status: string } | null = null
   let pendingInvoiceId: string | null = null
   if (activeVisit?.status === 'registered' && !activeVisit.is_emergency) {
-    const { data: charge } = await supabase.from('service_charges').select('id, amount_xaf, amount_paid_xaf, status').eq('visit_id', activeVisit.id).eq('category', 'consultation').neq('status', 'void').order('created_at', { ascending: false }).limit(1).maybeSingle()
+    const { data: charge } = await supabase.from('service_charges').select('id, amount_xaf, amount_paid_xaf, patient_portion_xaf, insurer_portion_xaf, patient_paid_xaf, status').eq('visit_id', activeVisit.id).eq('category', 'consultation').neq('status', 'void').order('created_at', { ascending: false }).limit(1).maybeSingle()
     if (charge) { pendingCharge = charge; const { data: invoice } = await supabase.from('invoices').select('id').eq('visit_id', activeVisit.id).limit(1).maybeSingle(); pendingInvoiceId = invoice?.id ?? null }
   }
 
