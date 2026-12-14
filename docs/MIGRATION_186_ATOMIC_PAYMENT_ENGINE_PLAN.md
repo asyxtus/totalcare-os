@@ -64,7 +64,7 @@ Observed at audit time:
 - 28 completed payments had no allocation rows (295,850 XAF): 25 direct/no-invoice payments (258,850 XAF) and 3 invoice-linked payments (37,000 XAF).
 - 168 existing allocation rows totalled 704,320 XAF. Existing payment splits were cash/deposit; no completed payment had an insurance split in the audited snapshot.
 - 36 direct-collection audit events were found. 25 include both a payment ID and charge IDs; 11 lack a payment ID and total 76,600 XAF.
-- A separate duplicate-link audit found 9 service charges linked to multiple invoices (20 invoice-item links across 6 invoices); 8 of those charges have traceable payment allocations. Migration 186 holds all affected charges and invoices, preserves traceable allocations, blocks collection/reversal, and does not guess which invoice should be retained or delete historical invoice links.
+- A separate duplicate-link audit found 9 service charges linked to multiple invoices (20 duplicate invoice-item links) across 6 affected invoices. Those invoices contain 10 distinct charges and 21 invoice-item rows; 8 of the 9 duplicate charges have traceable payment allocations. Migration 186 holds all 10 charges and all 6 invoices, preserves traceable allocations, blocks collection/reversal, and does not guess which invoice should be retained or delete historical invoice links.
 - The live dataset includes insured service charges, so gross and patient portions are materially different.
 
 Migration 186:
@@ -73,7 +73,7 @@ Migration 186:
 3. Reconstructs the three invoice-linked payments with missing allocation rows from their invoice-item charge set.
 4. Preserves unallocated residual money on the payment/invoice as `unapplied_amount_xaf`; it does not invent allocations beyond the patient liability.
 5. Stops the migration before writes if any historical payment mixes insurance and patient splits, or an insurance-only payment cannot be tied to exactly one insurer. The live read-only audit found zero mixed or insurance-only legacy payments, so this guard passes the current dataset.
-6. Places legacy charges on `payment_reconciliation_required` hold when the audit trail has no payment ID, the old paid field cannot be reconciled to traceable receipts, or the charge is linked to multiple invoices. Duplicate-linked invoices are also held. Traceable allocations on duplicate-linked charges are preserved; all held charges are excluded from cashier collection and reversal and displayed with a clear block reason. They must be manually reconciled before collection resumes.
+6. Places legacy charges on `payment_reconciliation_required` hold when the audit trail has no payment ID, the old paid field cannot be reconciled to traceable receipts, or the charge is linked to multiple invoices. Duplicate-linked invoices and every other charge on those invoices are also held. Traceable allocations on held invoice charges are preserved; all held charges are excluded from cashier collection and reversal and displayed with a clear block reason. They must be manually reconciled before collection resumes.
 7. Preserves historical gross invoice totals; patient/insurer components are stored separately. No bulk rewrite of invoice face values occurs.
 
 This is intentionally conservative: the system must not charge a patient twice, and it must not fabricate a receipt to make old totals appear to reconcile.
