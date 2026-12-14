@@ -103,14 +103,18 @@ export async function collectPaymentAndProceed(
 
   const { data: invoice, error: invoiceError } = await supabase
     .from('invoices')
-    .select('patient_id, invoice_items(service_charge_id)')
+    .select('patient_id, payment_reconciliation_required, invoice_items(service_charge_id, service_charges(payment_reconciliation_required, payment_reconciliation_reason))')
     .eq('id', invoiceId)
     .eq('visit_id', visitId)
     .maybeSingle()
 
   if (invoiceError || !invoice) return friendlyError('collectPaymentAndProceed', 'Facture introuvable pour cette visite.', invoiceError)
+  if (invoice.payment_reconciliation_required) return { error: 'Cette facture est en rapprochement. Aucun encaissement ne peut être effectué avant sa résolution.' }
   const invoiceChargeIds = new Set((invoice.invoice_items ?? []).map((item: any) => item.service_charge_id))
   if (!invoiceChargeIds.has(serviceChargeId)) return { error: 'Les frais de consultation ne correspondent pas à cette facture.' }
+  const selectedItem = (invoice.invoice_items ?? []).find((item: any) => item.service_charge_id === serviceChargeId)
+  const selectedCharge = Array.isArray(selectedItem?.service_charges) ? selectedItem.service_charges[0] : selectedItem?.service_charges
+  if (selectedCharge?.payment_reconciliation_required) return { error: selectedCharge.payment_reconciliation_reason || 'Ce frais est en rapprochement et ne peut pas être encaissé.' }
   const chargeIds = [serviceChargeId]
 
   const { data: paymentId, error: paymentError } = await supabase.rpc('collect_patient_payment', {
