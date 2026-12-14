@@ -33,12 +33,18 @@ export async function getPatientAccountData(patientId: string) {
 
   const { data: invoices, error: invoicesError } = await supabase
     .from('invoices')
-    .select('id, invoice_number, total_amount_xaf, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf))')
+    .select('id, invoice_number, total_amount_xaf, payment_reconciliation_required, payment_reconciliation_reason, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, payment_reconciliation_required, payment_reconciliation_reason))')
     .eq('patient_id', patientId)
     .order('created_at', { ascending: false })
 
-  const invoiceChargeRows = (invoices ?? []).flatMap((inv: any) => inv.invoice_items ?? [])
+  const invoiceChargeRows = (invoices ?? []).flatMap((inv: any) =>
+    (inv.invoice_items ?? []).map((item: any) => ({ ...item, invoice_reconciliation_required: inv.payment_reconciliation_required }))
+  )
+  const collectibleRows = invoiceChargeRows.filter((item: any) =>
+    !item.invoice_reconciliation_required && !item.service_charges?.payment_reconciliation_required
+  )
   const patientChargeIds = [...new Set(invoiceChargeRows.map((item: any) => item.service_charge_id).filter(Boolean))]
+  const collectibleChargeIds = new Set(collectibleRows.map((item: any) => item.service_charge_id))
   const { data: allocations, error: allocationsError } = patientChargeIds.length > 0
     ? await supabase
         .from('payment_allocations')
@@ -58,8 +64,10 @@ export async function getPatientAccountData(patientId: string) {
     const payment = Array.isArray(rawPayment) ? rawPayment[0] : rawPayment
     if (!payment) continue
     if (payment.status === 'completed') {
-      if (allocation.payer_type === 'patient') totalPaid += Number(allocation.amount_xaf)
-      if (allocation.payer_type === 'insurer') insurerPaid += Number(allocation.amount_xaf)
+      if (collectibleChargeIds.has(allocation.service_charge_id)) {
+        if (allocation.payer_type === 'patient') totalPaid += Number(allocation.amount_xaf)
+        if (allocation.payer_type === 'insurer') insurerPaid += Number(allocation.amount_xaf)
+      }
     }
     const existing = paymentMap.get(payment.id) ?? {
       ...payment, allocatedAmount: 0, payerType: allocation.payer_type ?? payment.payer_type,
@@ -71,14 +79,14 @@ export async function getPatientAccountData(patientId: string) {
     new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   )
 
-  const totalCharged = invoiceChargeRows.reduce((sum: number, item: any) => {
+  const totalCharged = collectibleRows.reduce((sum: number, item: any) => {
     const charge = item.service_charges
     const patientPortion = charge?.patient_portion_xaf != null
       ? Number(charge.patient_portion_xaf)
       : Math.max(0, Number(item.amount_xaf) - Number(charge?.insurer_portion_xaf ?? 0))
     return sum + patientPortion
   }, 0)
-  const insurerCharged = invoiceChargeRows.reduce((sum: number, item: any) => {
+  const insurerCharged = collectibleRows.reduce((sum: number, item: any) => {
     return sum + Number(item.service_charges?.insurer_portion_xaf ?? 0)
   }, 0)
   const balance = Math.max(0, totalCharged - totalPaid)
@@ -97,22 +105,6 @@ export async function getPatientAccountData(patientId: string) {
     .eq('is_active', true)
     .maybeSingle()
 
-  // Patient-facing balance must reflect only what the PATIENT owes, not
-  // the full charge — matches the same fix already applied to
-  // cashier_queue_summary. Computed per line item (not per invoice
-  // total), since patient_portion_xaf lives on each service_charge.
-  const totalCharged = (invoices ?? []).reduce((sum, inv: any) => {
-    const invoiceTotal = (inv.invoice_items ?? []).reduce((itemSum: number, item: any) => {
-      const portion = item.service_charges?.patient_portion_xaf
-      return itemSum + Number(portion != null ? portion : item.amount_xaf)
-    }, 0)
-    return sum + invoiceTotal
-  }, 0)
-  const totalPaid = (payments ?? [])
-    .filter((p) => p.status === 'completed')
-    .reduce((sum, p) => sum + Number(p.total_amount_xaf), 0)
-  const balance = totalCharged - totalPaid
-
   const { data: allInsurers } = await supabase
     .from('insurers')
     .select('id, name, payer_type')
@@ -123,7 +115,7 @@ export async function getPatientAccountData(patientId: string) {
     patient,
     invoices: invoices ?? [],
     payments,
-    totals: { charged: totalCharged, paid: totalPaid, balance, insurerCharged, insurerPaid, insurerBalance },
+    totals: { charged: totalCharged, paid: totalPaid, balance, insurerCharged, insurerPaid, insurerBalance, reconciliationHoldCount: (invoices ?? []).filter((inv: any) => inv.payment_reconciliation_required).length + invoiceChargeRows.filter((item: any) => item.service_charges?.payment_reconciliation_required).length },
     depositBalance: Number(depositBalance ?? 0),
     activeInsurance: activeInsurance ? {
       id: activeInsurance.id,
