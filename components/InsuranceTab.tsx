@@ -317,13 +317,13 @@ export default function InsuranceTab({ insurers, claims, outstandingInsurers }: 
                     </span>
                   )}
                 </div>
-                <button
+                {outstanding && outstanding.total > 0 && <button
                   onClick={() => handleCreateClaim(ins.id)}
                   disabled={creatingClaimFor === ins.id}
                   style={{ fontSize: '11px', padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)', background: 'none', color: 'var(--color-accent)', cursor: 'pointer' }}
                 >
                   {creatingClaimFor === ins.id ? '…' : (lang === 'fr' ? 'Nouvelle réclamation' : 'New claim')}
-                </button>
+                </button>}
               </div>
             )
           })}
