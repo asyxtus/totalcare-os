@@ -1467,7 +1467,7 @@ DECLARE
 BEGIN
   SELECT * INTO v_charge FROM public.service_charges WHERE id=p_service_charge_id FOR UPDATE;
   IF NOT FOUND OR v_charge.status='void' THEN RAISE EXCEPTION 'Service charge not found or void'; END IF;
-  SELECT count(*),min(invoice_id) INTO v_link_count,v_existing_invoice_id
+  SELECT count(*),min(invoice_id::text)::uuid INTO v_link_count,v_existing_invoice_id
   FROM public.invoice_items WHERE service_charge_id=p_service_charge_id;
   IF v_link_count>1 THEN RAISE EXCEPTION 'Service charge is linked to multiple invoices; manual reconciliation is required'; END IF;
   IF v_link_count=1 THEN RETURN v_existing_invoice_id; END IF;
@@ -1522,7 +1522,7 @@ BEGIN
     RAISE EXCEPTION 'Duplicate service charge IDs are not allowed';
   END IF;
   PERFORM 1 FROM public.service_charges sc WHERE sc.id=ANY(p_service_charge_ids) ORDER BY sc.id FOR UPDATE;
-  SELECT count(*),count(DISTINCT invoice_id),min(invoice_id)
+  SELECT count(*),count(DISTINCT invoice_id),min(invoice_id::text)::uuid
     INTO v_link_count,v_linked_invoice_count,v_existing_invoice_id
   FROM public.invoice_items WHERE service_charge_id=ANY(p_service_charge_ids);
   IF v_link_count>0 THEN
