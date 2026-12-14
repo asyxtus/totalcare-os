@@ -145,7 +145,7 @@ export async function collectPayment(invoiceId: string, formData: FormData, oper
   const supabase = await createClient()
   const { data: invoice, error } = await supabase
     .from('invoices')
-    .select('patient_id, invoice_items(service_charge_id, service_charges(amount_xaf, patient_portion_xaf, patient_paid_xaf, payment_reconciliation_required))')
+    .select('patient_id, invoice_items(service_charge_id, service_charges(amount_xaf, patient_portion_xaf, insurer_portion_xaf, patient_paid_xaf, payment_reconciliation_required))')
     .eq('id', invoiceId)
     .maybeSingle()
 
