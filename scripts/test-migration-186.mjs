@@ -19,7 +19,7 @@ const ids = {
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
   invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204), invoiceOverpaid:id(205),
   legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303), reversedPayment:id(304), overpaidPayment:id(305), depositFundingPayment:id(306),
-  claim:id(401), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), crossClinicPeerCharge:id(114), invoiceDeposit:id(206), cashierShift:id(307),
+  claim:id(401), crossClaim:id(402), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), crossClinicPeerCharge:id(114), invoiceDeposit:id(206), cashierShift:id(307),
 }
 async function actor(userId) {
   await client.query('RESET ROLE')
@@ -117,6 +117,10 @@ async function main() {
       [ids.claim,ids.clinicA,ids.insurer])
     await client.query('INSERT INTO public.insurance_claim_items(claim_id,service_charge_id,amount_xaf) VALUES ($1,$2,300),($1,$3,300)',
       [ids.claim,ids.legacyCharge,ids.chargeA])
+    await client.query("INSERT INTO public.insurance_claims(id,clinic_id,insurer_id,claim_number,status,total_claimed_xaf,total_approved_xaf) VALUES ($1,$2,$3,'CLM-CROSS','approved',100,100)",
+      [ids.crossClaim,ids.clinicA,ids.insurer])
+    await client.query('INSERT INTO public.insurance_claim_items(claim_id,service_charge_id,amount_xaf) VALUES ($1,$2,100)',
+      [ids.crossClaim,ids.crossClinicCharge])
 
     const migration=readFileSync(join(root,'migrations/186_atomic_patient_and_insurer_payment_engine.sql'),'utf8')
     await client.query(migration)
@@ -302,6 +306,10 @@ async function main() {
     await expectRejected(()=>collect(client,ids.patientA,[ids.uninvoicedCharge],10,id(912)),/Authentication is required/)
 
     await actor(ids.receptionistUser)
+    await expectRejected(
+      ()=>client.query('SELECT public.record_insurance_claim_payment($1,$2,$3)',[ids.crossClaim,50,id(925)]),
+      /outside its clinic or insurer/
+    )
     const insurerOp=id(920)
     const insurerPayment=await client.query(
       'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,200,insurerOp]
