@@ -64,7 +64,7 @@ The cashier queue calculates patient due from patient portion less patient alloc
 - Production build: passed in run #570.
 - Tests use disposable PostgreSQL fixtures; no real patient rows were queried or modified. The production audit queries used aggregate counts only.
 
-Migration 186 remains `prepared_not_applied` in `migrations/reconciliation-manifest.json`. The live custom migration ledger was checked before this review and did not contain migration 186. No production schema or patient data was changed by this work.
+Migration 186 remains `prepared_not_applied` in `migrations/reconciliation-manifest.json`; the manifest Git blob SHA matches the migration file. The live custom migration ledger was rechecked after CI: 111 rows, zero migration-186 entries. No production schema or patient data was changed by this work.
 
 ## Remaining risks and rollout gate
 
