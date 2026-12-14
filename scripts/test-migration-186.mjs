@@ -182,6 +182,11 @@ async function main() {
       [[ids.duplicateInvoiceA,ids.duplicateInvoiceB]]
     )
     assert.equal(duplicateInvoiceHolds.rows[0].n,2,'all invoices containing the duplicated charge are held')
+    const invoicePeerHold=await client.query(
+      'SELECT payment_reconciliation_required,payment_reconciliation_reason FROM public.service_charges WHERE id=$1',
+      [ids.invoicePeerCharge]
+    )
+    assert.deepEqual(invoicePeerHold.rows[0],{payment_reconciliation_required:true,payment_reconciliation_reason:'invoice_reconciliation_hold'},'all charges on a duplicate-held invoice are blocked from collection')
     await actor(ids.receptionistUser)
     await expectRejected(()=>collect(client,ids.patientA,[ids.duplicateCharge],10,id(941)),/reconciliation/)
     await actor(ids.adminUser)
