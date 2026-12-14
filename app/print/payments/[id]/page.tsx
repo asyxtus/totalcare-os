@@ -34,6 +34,7 @@ export default async function PrintPaymentReceiptPage({
       staff(full_name),
       payment_splits(method, amount_xaf),
       payment_allocations(amount_xaf, payer_type, service_charges(description)),
+      patient_deposit_ledger(entry_type, notes),
       invoices(invoice_number, invoice_items(amount_xaf, service_charges(description)))
     `)
     .eq('id', id)
@@ -71,6 +72,12 @@ export default async function PrintPaymentReceiptPage({
 
       {invoice?.invoice_number && (
         <p style={{ fontSize: '12px', color: '#5C6B65', margin: '0 0 10px' }}>{lang === 'fr' ? 'Facture' : 'Invoice'} {invoice.invoice_number}</p>
+      )}
+
+      {allocations.length===0 && !invoice && (payment.patient_deposit_ledger ?? []).some((entry: any) => entry.entry_type==='deposit') && (
+        <p style={{ fontSize: '13px', margin: '2px 0 12px' }}>
+          {lang === 'fr' ? 'Dépôt patient reçu' : 'Patient deposit received'}
+        </p>
       )}
 
       {allocations.length > 0 ? allocations.map((allocation: any, i: number) => (
