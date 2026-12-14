@@ -239,6 +239,7 @@ async function main() {
     )
     assert.deepEqual(depositApplyReceipt.rows[0],{total_amount_xaf:'100.00',cashier_shift_id:null,split_count:1,method:'deposit',allocation_count:1,allocated:'100.00'})
     assert.equal((await client.query('SELECT public.get_patient_deposit_balance($1,$2) balance',[ids.clinicA,ids.patientA])).rows[0].balance,'50.00')
+    assert.equal((await client.query("SELECT count(*)::int n FROM public.daily_revenue_by_method WHERE clinic_id=$1 AND method='deposit'",[ids.clinicA])).rows[0].n,0,'deposit application is not recognized as new revenue a second time')
     assert.equal((await client.query('SELECT unapplied_amount_xaf FROM public.payments WHERE id=$1',[depositFundingId])).rows[0].unapplied_amount_xaf,'50.00')
     assert.equal((await client.query('SELECT patient_paid_xaf,status::text FROM public.service_charges WHERE id=$1',[ids.depositCharge])).rows[0].patient_paid_xaf,'100.00')
     assert.equal((await client.query('SELECT patient_paid_xaf,status::text FROM public.invoices WHERE id=$1',[ids.invoiceDeposit])).rows[0].patient_paid_xaf,'100.00')
