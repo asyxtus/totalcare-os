@@ -336,6 +336,11 @@ async function main() {
     const claimStatus=await client.query('SELECT status FROM public.insurance_claims WHERE id=$1',[ids.claim])
     assert.equal(claimStatus.rows[0].status,'partially_approved','a partially approved claim remains open after the approved amount is remitted')
     assert.ok(secondInsurer.rows[0].payment_id)
+    const insurerMultiReceipt=await client.query(
+      'SELECT p.total_amount_xaf,count(DISTINCT ps.id)::int split_count,count(DISTINCT pa.id)::int allocation_count,sum(pa.amount_xaf) allocated,min(pa.payer_type) payer FROM public.payments p JOIN public.payment_splits ps ON ps.payment_id=p.id JOIN public.payment_allocations pa ON pa.payment_id=p.id WHERE p.id=$1 GROUP BY p.id',
+      [secondInsurer.rows[0].payment_id]
+    )
+    assert.deepEqual(insurerMultiReceipt.rows[0],{total_amount_xaf:'300.00',split_count:1,allocation_count:2,allocated:'300.00',payer:'insurer'},'one insurer remittance creates one receipt with multiple allocations')
     await expectRejected(
       ()=>client.query('SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,1,id(923)]),
       /exceeds the outstanding insurer claim balance/
