@@ -254,6 +254,7 @@ async function main() {
     await expectRejected(()=>collect(client,ids.patientA,[ids.heldCharge],20,id(903)),/held for legacy/)
     await expectRejected(()=>collect(client,ids.patientA,[ids.crossClinicCharge],10,id(904)),/do not belong to this patient and clinic/)
 
+    const encounterCallsBeforeFirst=Number((await client.query('SELECT count(*)::int n FROM public.encounter_reconcile_calls WHERE visit_id=$1',[ids.visitA])).rows[0].n)
     const op=id(910)
     const first=await collect(client,ids.patientA,[ids.legacyCharge,ids.chargeB],800,op)
     const paymentId=first.rows[0].payment_id
@@ -283,13 +284,14 @@ async function main() {
     const labPartial=await client.query('SELECT billing_status FROM public.lab_order_items WHERE id=$1',[ids.labItem])
     assert.equal(labPartial.rows[0].billing_status,'pending_payment','partial patient collection must not mark the lab item paid')
     const firstEncounterCalls=await client.query('SELECT count(*)::int n FROM public.encounter_reconcile_calls WHERE visit_id=$1',[ids.visitA])
-    assert.equal(firstEncounterCalls.rows[0].n,1,'one payment spanning multiple charges reconciles the visit once')
+    assert.equal(firstEncounterCalls.rows[0].n-encounterCallsBeforeFirst,1,'one payment spanning multiple charges reconciles the visit once')
 
+    const encounterCallsBeforeSecond=firstEncounterCalls.rows[0].n
     await collect(client,ids.patientA,[ids.chargeB],300,id(915))
     const labPaid=await client.query('SELECT billing_status FROM public.lab_order_items WHERE id=$1',[ids.labItem])
     assert.equal(labPaid.rows[0].billing_status,'paid','full patient collection clears the linked lab item')
     const secondEncounterCalls=await client.query('SELECT count(*)::int n FROM public.encounter_reconcile_calls WHERE visit_id=$1',[ids.visitA])
-    assert.equal(secondEncounterCalls.rows[0].n,2,'lab-item trigger is suppressed and the second payment reconciles once')
+    assert.equal(secondEncounterCalls.rows[0].n-encounterCallsBeforeSecond,1,'lab-item trigger is suppressed and the second payment reconciles once')
 
     await actor(ids.otherUser)
     await expectRejected(()=>collect(client,ids.patientA,[ids.uninvoicedCharge],10,op),/No active staff membership/)
