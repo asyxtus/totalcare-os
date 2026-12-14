@@ -1467,6 +1467,34 @@ BEGIN
 END;
 $function$;
 
+-- A deposit application is not a second cash receipt. Exclude its
+-- internal 'deposit' tender from revenue; the original funding receipt is
+-- already recognized under the actual cash/mobile-money method.
+CREATE OR REPLACE VIEW public.daily_revenue_by_method
+WITH (security_invoker=true)
+AS
+SELECT clinic_id,revenue_date,method,sum(total_xaf) AS total_xaf
+FROM (
+  SELECT p.clinic_id,
+    date(timezone('Africa/Douala',p.created_at)) AS revenue_date,
+    ps.method,
+    ps.amount_xaf AS total_xaf
+  FROM public.payments p
+  JOIN public.payment_splits ps ON ps.payment_id=p.id
+  WHERE p.status='completed' AND ps.method<>'deposit'
+  UNION ALL
+  SELECT pos.clinic_id,
+    date(timezone('Africa/Douala',pos.created_at)) AS revenue_date,
+    pos.payment_method AS method,
+    pos.total_amount_xaf AS total_xaf
+  FROM public.pos_sales pos
+  WHERE pos.status::text='completed'
+) combined
+GROUP BY clinic_id,revenue_date,method;
+
+REVOKE ALL ON public.daily_revenue_by_method FROM PUBLIC,anon;
+GRANT SELECT ON public.daily_revenue_by_method TO authenticated;
+
 -- Cashier queue is a patient-receivable queue. Insurer remittances must
 -- never reduce what the patient owes; held legacy charges stay out of collection.
 CREATE OR REPLACE FUNCTION public.cashier_queue_summary(p_clinic_id uuid)
