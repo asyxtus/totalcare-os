@@ -248,6 +248,27 @@ export default async function BillingPage() {
     .eq('clinic_id', staff.clinicId)
     .order('created_at', { ascending: false })
 
+  const claimIds = (claimsData ?? []).map((claim: any) => claim.id)
+  const { data: claimItems } = claimIds.length
+    ? await supabase.from('insurance_claim_items').select('claim_id, service_charge_id').in('claim_id', claimIds)
+    : { data: [] }
+  const claimIdByCharge = new Map((claimItems ?? []).map((item: any) => [item.service_charge_id, item.claim_id]))
+  const claimChargeIds = [...claimIdByCharge.keys()]
+  const { data: claimAllocations } = claimChargeIds.length
+    ? await supabase.from('payment_allocations')
+        .select('service_charge_id, amount_xaf, payer_type, payments(status)')
+        .eq('payer_type', 'insurer')
+        .in('service_charge_id', claimChargeIds)
+    : { data: [] }
+  const receivedByClaim = new Map<string, number>()
+  for (const allocation of claimAllocations ?? []) {
+    const payment = Array.isArray((allocation as any).payments) ? (allocation as any).payments[0] : (allocation as any).payments
+    const claimId = claimIdByCharge.get((allocation as any).service_charge_id)
+    if (payment?.status === 'completed' && claimId) {
+      receivedByClaim.set(claimId, (receivedByClaim.get(claimId) ?? 0) + Number((allocation as any).amount_xaf))
+    }
+  }
+
   const insuranceContent = (
     <InsuranceTab
       insurers={insurersData ?? []}
@@ -258,6 +279,7 @@ export default async function BillingPage() {
         status: c.status,
         total_claimed_xaf: c.total_claimed_xaf,
         total_approved_xaf: c.total_approved_xaf,
+        received_xaf: receivedByClaim.get(c.id) ?? 0,
         submitted_at: c.submitted_at,
         created_at: c.created_at,
         insurer_name: c.insurers?.name ?? '—',
