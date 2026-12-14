@@ -786,6 +786,16 @@ BEGIN
   WHERE ici.claim_id=p_claim_id
   ORDER BY sc.id FOR UPDATE OF sc;
 
+  IF EXISTS (
+    SELECT 1
+    FROM public.insurance_claim_items ici
+    JOIN public.service_charges sc ON sc.id=ici.service_charge_id
+    WHERE ici.claim_id=p_claim_id
+      AND (sc.clinic_id<>v_claim.clinic_id OR sc.insurer_id<>v_claim.insurer_id)
+  ) THEN
+    RAISE EXCEPTION 'Claim contains a service charge outside its clinic or insurer' USING ERRCODE='42501';
+  END IF;
+
   SELECT coalesce(sum(greatest(least(
     coalesce(sc.insurer_portion_xaf,0),ici.amount_xaf
   )-sc.insurer_paid_xaf,0)),0)
