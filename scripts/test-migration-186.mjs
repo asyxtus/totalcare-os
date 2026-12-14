@@ -321,11 +321,21 @@ async function main() {
     assert.equal(insurerBalance.rows[0].patient_paid_xaf,'700.00','insurer payment does not reduce patient balance')
 
     const secondInsurer=await client.query(
-      'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,400,id(921)]
+      'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,300,id(921)]
     )
     const claimStatus=await client.query('SELECT status FROM public.insurance_claims WHERE id=$1',[ids.claim])
-    assert.equal(claimStatus.rows[0].status,'paid')
+    assert.equal(claimStatus.rows[0].status,'partially_approved','a partially approved claim remains open after the approved amount is remitted')
     assert.ok(secondInsurer.rows[0].payment_id)
+    await expectRejected(
+      ()=>client.query('SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,1,id(923)]),
+      /exceeds the outstanding insurer claim balance/
+    )
+    await client.query("UPDATE public.insurance_claims SET total_approved_xaf=600,status='approved' WHERE id=$1",[ids.claim])
+    const finalInsurer=await client.query(
+      'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,100,id(924)]
+    )
+    const claimFullyPaid=await client.query('SELECT status FROM public.insurance_claims WHERE id=$1',[ids.claim])
+    assert.equal(claimFullyPaid.rows[0].status,'paid','claim is paid only after all insurer liability is received')
 
     const secondInsurerPaymentId=secondInsurer.rows[0].payment_id
     await actor(ids.adminUser)
