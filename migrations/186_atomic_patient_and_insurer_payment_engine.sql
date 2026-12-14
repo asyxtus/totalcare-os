@@ -1467,6 +1467,66 @@ BEGIN
 END;
 $function$;
 
+-- Cashier queue is a patient-receivable queue. Insurer remittances must
+-- never reduce what the patient owes; held legacy charges stay out of collection.
+CREATE OR REPLACE FUNCTION public.cashier_queue_summary(p_clinic_id uuid)
+RETURNS TABLE(
+  patient_id uuid,
+  patient_name text,
+  patient_code text,
+  item_count bigint,
+  total_xaf numeric,
+  paid_xaf numeric,
+  balance_xaf numeric,
+  has_emergency boolean,
+  invoice_ids uuid[],
+  charges_json jsonb
+)
+LANGUAGE sql STABLE
+SET search_path=pg_catalog,public
+AS $cashier_queue$
+  SELECT
+    p.id,
+    p.full_name,
+    p.patient_code,
+    count(sc.id),
+    sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))),
+    sum(sc.patient_paid_xaf),
+    sum(greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0)),
+    bool_or(coalesce(v.is_emergency,false)),
+    array_agg(DISTINCT ii.invoice_id) FILTER (WHERE ii.invoice_id IS NOT NULL),
+    jsonb_agg(
+      jsonb_build_object(
+        'id',sc.id,
+        'invoice_id',ii.invoice_id,
+        'description',sc.description,
+        'category',sc.category,
+        'amount',coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0)),
+        'paid',sc.patient_paid_xaf,
+        'balance',greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0),
+        'invoiced',(ii.invoice_id IS NOT NULL),
+        'visit_date',v.created_at,
+        'visit_status',v.status,
+        'insurer_owes',greatest(coalesce(sc.insurer_portion_xaf,0)-sc.insurer_paid_xaf,0),
+        'payment_reconciliation_required',coalesce(sc.payment_reconciliation_required,false)
+      ) ORDER BY sc.created_at ASC
+    )
+  FROM public.service_charges sc
+  JOIN public.patients p ON p.id=sc.patient_id
+  LEFT JOIN public.visits v ON v.id=sc.visit_id
+  LEFT JOIN public.invoice_items ii ON ii.service_charge_id=sc.id
+  WHERE sc.clinic_id=p_clinic_id
+    AND sc.status IN ('pending','partial')
+    AND NOT coalesce(sc.payment_reconciliation_required,false)
+    AND greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0)>0
+  GROUP BY p.id,p.full_name,p.patient_code
+  HAVING sum(greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0))>0
+  ORDER BY sum(greatest(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))-sc.patient_paid_xaf,0)) DESC
+$cashier_queue$;
+
+REVOKE ALL ON FUNCTION public.cashier_queue_summary(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.cashier_queue_summary(uuid) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.create_payment(
   p_invoice_id uuid,
   p_total_amount_xaf numeric,
