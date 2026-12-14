@@ -175,7 +175,7 @@ export default function CheckInPanel({
     operationIdRef.current = operationId
     const receiptWindow = window.open('about:blank', '_blank')
     try {
-      const result = await collectPaymentAndProceed(activeVisit.id, pendingInvoiceId, remainingDue, formData, operationId)
+      const result = await collectPaymentAndProceed(activeVisit.id, pendingInvoiceId, pendingCharge.id, remainingDue, formData, operationId)
       if (result && 'error' in result && result.error) {
         receiptWindow?.close()
         setError(result.error)
