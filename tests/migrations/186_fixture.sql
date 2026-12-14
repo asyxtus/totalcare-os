@@ -73,6 +73,14 @@ CREATE TABLE public.payment_splits(
  method public.payment_method NOT NULL,amount_xaf numeric(12,2) NOT NULL,
  provider_transaction_ref text
 );
+CREATE TABLE public.pos_sales(
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ clinic_id uuid NOT NULL REFERENCES public.clinics(id),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ payment_method public.payment_method NOT NULL,
+ total_amount_xaf numeric(12,2) NOT NULL,
+ status text NOT NULL DEFAULT 'completed'
+);
 CREATE TABLE public.patient_deposit_ledger(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  clinic_id uuid NOT NULL REFERENCES public.clinics(id),
