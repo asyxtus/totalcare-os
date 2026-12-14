@@ -7,7 +7,8 @@
 ALTER TABLE public.service_charges
   ADD COLUMN IF NOT EXISTS patient_paid_xaf numeric(12,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS insurer_paid_xaf numeric(12,2) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS payment_reconciliation_required boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS payment_reconciliation_required boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS payment_reconciliation_reason text;
 
 -- Service-charge status is patient-facing. Gross amount_paid_xaf includes both
 -- payers, so the trigger must use patient_paid_xaf or insurer remittances could
@@ -41,7 +42,9 @@ ALTER TABLE public.invoices
   ADD COLUMN IF NOT EXISTS insurer_total_xaf numeric(12,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS patient_paid_xaf numeric(12,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS insurer_paid_xaf numeric(12,2) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS unapplied_amount_xaf numeric(12,2) NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS unapplied_amount_xaf numeric(12,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS payment_reconciliation_required boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS payment_reconciliation_reason text;
 
 ALTER TABLE public.payments
   ADD COLUMN IF NOT EXISTS payer_type text NOT NULL DEFAULT 'patient',
@@ -351,7 +354,8 @@ $backfill_invoice$;
 -- safely attributed to individual charges. Put those charges on a visible
 -- reconciliation hold instead of charging patients a second time.
 UPDATE public.service_charges sc
-SET payment_reconciliation_required = true
+SET payment_reconciliation_required = true,
+    payment_reconciliation_reason = concat_ws('; ',payment_reconciliation_reason,'untraceable_direct_payment')
 WHERE EXISTS (
   SELECT 1
   FROM public.audit_log al
@@ -367,7 +371,8 @@ WHERE EXISTS (
 -- A payment whose allocation rows exceed its receipt total is not safe to
 -- split automatically; hold every affected charge for manual reconciliation.
 UPDATE public.service_charges sc
-SET payment_reconciliation_required=true
+SET payment_reconciliation_required=true,
+    payment_reconciliation_reason=concat_ws('; ',payment_reconciliation_reason,'overallocated_payment')
 WHERE EXISTS (
   SELECT 1
   FROM public.payment_allocations pa
@@ -382,13 +387,38 @@ WHERE EXISTS (
 -- are not discarded: they are trimmed to the payer's liability and retained as
 -- unapplied patient/insurer credit on the originating payment.
 UPDATE public.service_charges sc
-SET payment_reconciliation_required = true
+SET payment_reconciliation_required = true,
+    payment_reconciliation_reason=concat_ws('; ',payment_reconciliation_reason,'unreconciled_legacy_paid_amount')
 WHERE abs(sc.amount_paid_xaf - COALESCE((
   SELECT sum(pa.amount_xaf)
   FROM public.payment_allocations pa
   JOIN public.payments p ON p.id=pa.payment_id
   WHERE pa.service_charge_id=sc.id AND p.status='completed'
 ),0)) > 0.005;
+
+-- A charge linked to multiple invoices cannot safely be billed or reversed
+-- until the invoice history is reconciled. Keep its traceable payment ledger,
+-- but hold both the charge and every affected invoice from cashier actions.
+UPDATE public.service_charges sc
+SET payment_reconciliation_required=true,
+    payment_reconciliation_reason=concat_ws('; ',payment_reconciliation_reason,'duplicate_invoice_link')
+WHERE EXISTS (
+  SELECT 1 FROM public.invoice_items ii
+  WHERE ii.service_charge_id=sc.id
+  GROUP BY ii.service_charge_id
+  HAVING count(*)>1
+);
+
+UPDATE public.invoices i
+SET payment_reconciliation_required=true,
+    payment_reconciliation_reason='One or more service charges are linked to multiple invoices; manual reconciliation is required.'
+WHERE EXISTS (
+  SELECT 1
+  FROM public.invoice_items ii
+  JOIN public.service_charges sc ON sc.id=ii.service_charge_id
+  WHERE ii.invoice_id=i.id
+    AND sc.payment_reconciliation_reason LIKE '%duplicate_invoice_link%'
+);
 
 CREATE TEMP TABLE migration_186_allocation_adjustments ON COMMIT DROP AS
 WITH ranked AS (
@@ -404,7 +434,7 @@ WITH ranked AS (
   FROM public.payment_allocations pa
   JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
   JOIN public.service_charges sc ON sc.id=pa.service_charge_id
-  WHERE sc.payment_reconciliation_required=false
+  WHERE NOT sc.payment_reconciliation_required OR sc.payment_reconciliation_reason='duplicate_invoice_link'
 ), adjusted AS (
   SELECT id,payment_id,service_charge_id,original_amount,
     greatest(least(original_amount,payer_limit-prior_amount),0) AS recognized_amount
@@ -438,16 +468,22 @@ WHERE a.unapplied_credit>0;
 -- Held charges remain at zero recognized paid balance until a human reconciles
 -- their untraceable historical amount.
 UPDATE public.service_charges sc
-SET patient_paid_xaf=CASE WHEN sc.payment_reconciliation_required THEN 0 ELSE coalesce((
-      SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa
-      JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
-      WHERE pa.service_charge_id=sc.id AND pa.payer_type='patient'
-    ),0) END,
-    insurer_paid_xaf=CASE WHEN sc.payment_reconciliation_required THEN 0 ELSE coalesce((
-      SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa
-      JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
-      WHERE pa.service_charge_id=sc.id AND pa.payer_type='insurer'
-    ),0) END;
+SET patient_paid_xaf=CASE
+      WHEN sc.payment_reconciliation_required
+       AND sc.payment_reconciliation_reason<>'duplicate_invoice_link' THEN 0
+      ELSE coalesce((
+        SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa
+        JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
+        WHERE pa.service_charge_id=sc.id AND pa.payer_type='patient'
+      ),0) END,
+    insurer_paid_xaf=CASE
+      WHEN sc.payment_reconciliation_required
+       AND sc.payment_reconciliation_reason<>'duplicate_invoice_link' THEN 0
+      ELSE coalesce((
+        SELECT sum(pa.amount_xaf) FROM public.payment_allocations pa
+        JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
+        WHERE pa.service_charge_id=sc.id AND pa.payer_type='insurer'
+      ),0) END;
 
 -- Keep the legacy gross-paid field aligned to both payer ledgers while
 -- service-charge status continues to represent patient-side settlement.
