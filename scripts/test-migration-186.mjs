@@ -19,7 +19,7 @@ const ids = {
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
   invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204), invoiceOverpaid:id(205),
   legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303), reversedPayment:id(304), overpaidPayment:id(305), depositFundingPayment:id(306),
-  claim:id(401), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), crossClinicPeerCharge:id(114), invoiceDeposit:id(206),
+  claim:id(401), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), crossClinicPeerCharge:id(114), invoiceDeposit:id(206), cashierShift:id(307),
 }
 async function actor(userId) {
   await client.query('RESET ROLE')
@@ -59,6 +59,7 @@ async function main() {
       ($9,$2,$10,'billing_clerk','billing_clerk',true),
       ($11,$2,$12,'admin','admin',true)`,
       [ids.receptionist,ids.clinicA,ids.receptionistUser,ids.otherStaff,ids.clinicB,ids.otherUser,ids.auditor,ids.auditorUser,ids.secondStaff,ids.secondUser,ids.adminStaff,ids.adminUser])
+    await client.query("INSERT INTO public.cashier_shifts(id,staff_id,status) VALUES ($1,$2,'open')",[ids.cashierShift,ids.receptionist])
     await client.query('INSERT INTO public.insurers(id,clinic_id,name) VALUES ($1,$2,$3)',[ids.insurer,ids.clinicA,'Synthetic Insurer'])
     await client.query('INSERT INTO public.visits(id,clinic_id,patient_id,status) VALUES ($1,$2,$3,$4),($5,$6,$7,$8)',
       [ids.visitA,ids.clinicA,ids.patientA,'billing',ids.visitB,ids.clinicB,ids.patientB,'billing'])
@@ -213,10 +214,10 @@ async function main() {
     ),/different actor or deposit/)
     assert.equal((await client.query('SELECT public.get_patient_deposit_balance($1,$2) balance',[ids.clinicA,ids.patientA])).rows[0].balance,'150.00')
     const depositFundingReceipt=await client.query(
-      'SELECT p.total_amount_xaf,p.unapplied_amount_xaf,count(ps.id)::int split_count,min(ps.method::text) method FROM public.payments p JOIN public.payment_splits ps ON ps.payment_id=p.id WHERE p.id=$1 GROUP BY p.id',
+      'SELECT p.total_amount_xaf,p.unapplied_amount_xaf,p.cashier_shift_id,count(ps.id)::int split_count,min(ps.method::text) method FROM public.payments p JOIN public.payment_splits ps ON ps.payment_id=p.id WHERE p.id=$1 GROUP BY p.id',
       [depositFundingId]
     )
-    assert.deepEqual(depositFundingReceipt.rows[0],{total_amount_xaf:'150.00',unapplied_amount_xaf:'150.00',split_count:1,method:'cash'})
+    assert.deepEqual(depositFundingReceipt.rows[0],{total_amount_xaf:'150.00',unapplied_amount_xaf:'150.00',cashier_shift_id:ids.cashierShift,split_count:1,method:'cash'})
 
     const depositApply=await client.query(
       'SELECT public.apply_patient_deposit_atomic($1,$2,$3,$4,$5) AS payment_id',
@@ -229,10 +230,10 @@ async function main() {
     )
     assert.equal(depositApplyReplay.rows[0].payment_id,depositApplyId,'deposit application replay returns the same receipt')
     const depositApplyReceipt=await client.query(
-      'SELECT p.total_amount_xaf,count(ps.id)::int split_count,min(ps.method::text) method,count(pa.id)::int allocation_count,sum(pa.amount_xaf) allocated FROM public.payments p JOIN public.payment_splits ps ON ps.payment_id=p.id LEFT JOIN public.payment_allocations pa ON pa.payment_id=p.id WHERE p.id=$1 GROUP BY p.id',
+      'SELECT p.total_amount_xaf,p.cashier_shift_id,count(ps.id)::int split_count,min(ps.method::text) method,count(pa.id)::int allocation_count,sum(pa.amount_xaf) allocated FROM public.payments p JOIN public.payment_splits ps ON ps.payment_id=p.id LEFT JOIN public.payment_allocations pa ON pa.payment_id=p.id WHERE p.id=$1 GROUP BY p.id',
       [depositApplyId]
     )
-    assert.deepEqual(depositApplyReceipt.rows[0],{total_amount_xaf:'100.00',split_count:1,method:'deposit',allocation_count:1,allocated:'100.00'})
+    assert.deepEqual(depositApplyReceipt.rows[0],{total_amount_xaf:'100.00',cashier_shift_id:null,split_count:1,method:'deposit',allocation_count:1,allocated:'100.00'})
     assert.equal((await client.query('SELECT public.get_patient_deposit_balance($1,$2) balance',[ids.clinicA,ids.patientA])).rows[0].balance,'50.00')
     assert.equal((await client.query('SELECT unapplied_amount_xaf FROM public.payments WHERE id=$1',[depositFundingId])).rows[0].unapplied_amount_xaf,'50.00')
     assert.equal((await client.query('SELECT patient_paid_xaf,status::text FROM public.service_charges WHERE id=$1',[ids.depositCharge])).rows[0].patient_paid_xaf,'100.00')
