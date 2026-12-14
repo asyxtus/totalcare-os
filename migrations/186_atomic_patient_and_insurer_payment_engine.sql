@@ -1295,6 +1295,8 @@ AS $deposit_balance$
   FROM public.patient_deposit_ledger
   WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id
 $deposit_balance$;
+REVOKE ALL ON FUNCTION public.get_patient_deposit_balance(uuid,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.get_patient_deposit_balance(uuid,uuid) TO authenticated;
 
 -- Deposit funding is a patient payment held as unapplied credit until it
 -- is applied to a patient-liability invoice.
