@@ -2,7 +2,8 @@
 
 // components/CheckInPanel.tsx
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useLang } from '@/lib/i18n/LangContext'
 import { startCheckIn, collectPaymentAndProceed, flagEmergencyAndProceed, proceedPastGateOnly } from '@/lib/actions/checkin'
@@ -23,6 +24,9 @@ interface PendingCharge {
   id: string
   amount_xaf: number
   amount_paid_xaf: number
+  patient_portion_xaf?: number | null
+  insurer_portion_xaf?: number | null
+  patient_paid_xaf?: number
   status: string
 }
 
@@ -142,7 +146,11 @@ export default function CheckInPanel({
   const t = STR[lang]
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const remainingDue = pendingCharge ? pendingCharge.amount_xaf - pendingCharge.amount_paid_xaf : 0
+  const router = useRouter()
+  const operationIdRef = useRef<string | null>(null)
+  const remainingDue = pendingCharge
+    ? Math.max(0, Number(pendingCharge.patient_portion_xaf ?? (pendingCharge.amount_xaf - Number(pendingCharge.insurer_portion_xaf ?? 0))) - Number(pendingCharge.patient_paid_xaf ?? pendingCharge.amount_paid_xaf ?? 0))
+    : 0
 
   async function handleCheckIn(formData: FormData) {
     setError(null)
@@ -163,12 +171,25 @@ export default function CheckInPanel({
     }
     setError(null)
     setSubmitting(true)
-    const result = await collectPaymentAndProceed(activeVisit.id, pendingInvoiceId, remainingDue, formData)
-    if (result && 'error' in result && result.error) {
-      setError(result.error)
+    const operationId = operationIdRef.current ?? crypto.randomUUID()
+    operationIdRef.current = operationId
+    const receiptWindow = window.open('about:blank', '_blank')
+    try {
+      const result = await collectPaymentAndProceed(activeVisit.id, pendingInvoiceId, remainingDue, formData, operationId)
+      if (result && 'error' in result && result.error) {
+        receiptWindow?.close()
+        setError(result.error)
+      } else if ('paymentId' in result && result.paymentId) {
+        operationIdRef.current = null
+        if (receiptWindow) receiptWindow.location.href = `/print/payments/${result.paymentId}`
+        router.push('/dashboard')
+      }
+    } catch {
+      receiptWindow?.close()
+      setError(lang === 'fr' ? 'Impossible d’enregistrer le paiement. Réessayez.' : 'Unable to record payment. Please retry.')
+    } finally {
       setSubmitting(false)
     }
-    // On success this redirects server-side.
   }
 
   async function handleEmergency(formData: FormData) {
@@ -326,12 +347,12 @@ export default function CheckInPanel({
           </p>
         ) : (
           <form action={handlePayment} style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-            <select name="payment_method" required style={{ ...inputStyle, flex: 1 }} defaultValue="cash">
+            <select name="payment_method" required style={{ ...inputStyle, flex: 1 }} defaultValue="cash" onChange={() => { operationIdRef.current = null }}>
               <option value="cash">{t.cash}</option>
               <option value="momo">MTN MoMo</option>
               <option value="orange_money">Orange Money</option>
             </select>
-            <input name="provider_transaction_ref" placeholder={t.txRef} style={{ ...inputStyle, flex: 1 }} />
+            <input name="provider_transaction_ref" placeholder={t.txRef} style={{ ...inputStyle, flex: 1 }} onChange={() => { operationIdRef.current = null }} />
             <button type="submit" disabled={submitting} style={{
               background: 'var(--color-accent)', color: 'var(--color-accent-text-on)',
               border: 'none', padding: '9px 16px', borderRadius: 'var(--radius-sm)',
