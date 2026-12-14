@@ -80,7 +80,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - Adds payer-specific charge, invoice, payment, and allocation fields.
 - Adds `payment_operation_requests`, unique by clinic and operation UUID, with actor and SHA-256 request hash for patient collection, insurer remittance, and payment reversal.
 - Adds `collect_patient_payment(patient_id, charge_ids, amount, splits, operation_id)`: actor bound to `auth.uid()`; active same-clinic staff; cashier-role allowlist; deterministic row locks; one payment; split rows; multiple FIFO allocations; invoice/charge updates; audit; encounter reconciliation; idempotent replay.
-- Adds `record_insurance_claim_payment(claim_id, amount, operation_id)`: one insurer payment and receipt across all claim items; separate insurer allocations; actor bound to `auth.uid()`; idempotent replay; claim is marked paid only when all claim receivables are settled.
+- Adds `record_insurance_claim_payment(claim_id, amount, operation_id)`: one insurer payment and receipt across all claim items; separate insurer allocations; actor bound to `auth.uid()`; idempotent replay; remittances are capped at the approved claim amount net of completed remittances. A partially approved claim remains open for its disputed/unapproved balance rather than being marked paid prematurely.
 - Adds `reverse_payment_atomic(payment_id, reason, operation_id)`: admin-only, auth.uid()-bound, idempotent reversal across all allocations/invoices; patient reversals restore patient balances and reconcile each encounter once, insurer reversals restore insurer balances and reopen claims where money is now outstanding.
 - Replaces the patient deposit writer/application path with `record_patient_deposit_atomic` and `apply_patient_deposit_atomic`. Deposit funding creates one payment and receipt; applying a deposit creates one ordinary patient payment with multiple allocations and a `deposit` tender split. Both operations are actor-bound and idempotent. Reversal records a compensating `application_reversal` ledger entry so the original deposit receipt's remaining credit is restored correctly; reversing the funding receipt is blocked until all of its credit is unused.
 - Keeps `create_payment`, `record_claim_payment`, and the legacy `reverse_payment` signature as compatibility wrappers into the new actor-verified engine. Deposit application remains a patient-side payment.
@@ -111,7 +111,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - payer-specific invoice and charge balances;
 - idempotent replay and rejection of changed payload/different actor;
 - deposit funding and application, one receipt per transaction, protected deposit tender, FIFO credit balances, replay protection, application reversal and subsequent funding-receipt reversal;
-- one insurer payment with multiple claim allocations and no reduction of patient balance;
+- one insurer payment with multiple claim allocations and no reduction of patient balance; partial-approval cap, over-remittance rejection, claim settlement only after full liability is paid, and reopening on reversal;
 - admin-only idempotent patient and insurer reversals, invoice/charge balance restoration, and insurer claim reopening;
 - lab item synchronization and one encounter reconciliation per affected visit even when several allocations are written;
 - forced audit failure rollback;
