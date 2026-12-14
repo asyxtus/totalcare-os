@@ -1068,8 +1068,8 @@ BEGIN
   IF v_deposit_application_amount>0 THEN
     INSERT INTO public.patient_deposit_ledger(
       clinic_id,patient_id,entry_type,amount_xaf,method,staff_id,notes
-    ) VALUES(v_payment.clinic_id,v_payment.patient_id,'deposit',v_deposit_application_amount,
-      'deposit',v_staff_id,'Restored deposit after reversal of payment '||p_payment_id::text);
+    ) VALUES(v_payment.clinic_id,v_payment.patient_id,'application_reversal',v_deposit_application_amount,
+      'deposit',v_staff_id,'Restored deposit after reversal of payment '||p_payment_id::text,p_payment_id);
   ELSIF v_deposit_funding_amount>0 THEN
     INSERT INTO public.patient_deposit_ledger(
       clinic_id,patient_id,entry_type,amount_xaf,method,staff_id,notes,payment_id
@@ -1086,9 +1086,12 @@ BEGIN
       FROM public.patient_deposit_ledger
       WHERE clinic_id=v_payment.clinic_id AND patient_id=v_payment.patient_id AND entry_type='deposit'
     ), applied AS (
-      SELECT coalesce(sum(amount_xaf),0) total_applied
+      SELECT coalesce(sum(CASE WHEN entry_type='application' THEN amount_xaf
+                               WHEN entry_type='application_reversal' THEN -amount_xaf
+                               ELSE 0 END),0) total_applied
       FROM public.patient_deposit_ledger
-      WHERE clinic_id=v_payment.clinic_id AND patient_id=v_payment.patient_id AND entry_type='application'
+      WHERE clinic_id=v_payment.clinic_id AND patient_id=v_payment.patient_id
+
     ), remaining AS (
       SELECT payment_id,
         greatest(cumulative_end-applied.total_applied,0)
@@ -1151,6 +1154,25 @@ $function$;
 
 -- Compatibility for the deposit application path. It now allocates only to
 -- the patient portion and uses the same actor-verified transactional engine.
+-- Deposit balance supports compensating application reversals while
+-- retaining an auditable append-only ledger.
+CREATE OR REPLACE FUNCTION public.get_patient_deposit_balance(p_clinic_id uuid,p_patient_id uuid)
+RETURNS numeric
+LANGUAGE sql STABLE
+SET search_path=pg_catalog,public
+AS $deposit_balance$
+  SELECT coalesce(sum(
+    CASE
+      WHEN entry_type='deposit' THEN amount_xaf
+      WHEN entry_type='application' THEN -amount_xaf
+      WHEN entry_type='application_reversal' THEN amount_xaf
+      ELSE 0
+    END
+  ),0)
+  FROM public.patient_deposit_ledger
+  WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id
+$deposit_balance$;
+
 -- Deposit funding is a patient payment held as unapplied credit until it
 -- is applied to a patient-liability invoice.
 CREATE OR REPLACE FUNCTION public.record_patient_deposit_atomic(
@@ -1350,9 +1372,12 @@ BEGIN
     FROM public.patient_deposit_ledger
     WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id AND entry_type='deposit'
   ), applied AS (
-    SELECT coalesce(sum(amount_xaf),0) total_applied
+    SELECT coalesce(sum(CASE WHEN entry_type='application' THEN amount_xaf
+                             WHEN entry_type='application_reversal' THEN -amount_xaf
+                             ELSE 0 END),0) total_applied
     FROM public.patient_deposit_ledger
-    WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id AND entry_type='application'
+    WHERE clinic_id=p_clinic_id AND patient_id=p_patient_id
+
   ), remaining AS (
     SELECT payment_id,
       greatest(cumulative_end-applied.total_applied,0)
