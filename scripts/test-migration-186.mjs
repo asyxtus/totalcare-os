@@ -19,7 +19,7 @@ const ids = {
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
   invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204), invoiceOverpaid:id(205),
   legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303), reversedPayment:id(304), overpaidPayment:id(305), depositFundingPayment:id(306),
-  claim:id(401), crossClaim:id(402), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), crossClinicPeerCharge:id(114), invoiceDeposit:id(206), cashierShift:id(307),
+  claim:id(401), crossClaim:id(402), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), crossClinicPeerCharge:id(114), duplicateCharge:id(115), invoiceDeposit:id(206), duplicateInvoiceA:id(207), duplicateInvoiceB:id(208), cashierShift:id(307), duplicatePayment:id(308),
 }
 async function actor(userId) {
   await client.query('RESET ROLE')
@@ -80,10 +80,11 @@ async function main() {
       ($13,$14,$15,$16,'lab','Cross-clinic charge',100,0,'pending',100,0,NULL),
       ($17,$2,$3,$4,'lab','Stale gross test charge',600,3000,'paid',600,2400,$5),
       ($18,$2,$3,$4,'lab','Deposit application test charge',200,0,'pending',200,0,NULL),
-      ($19,$2,$3,$4,'lab','Cross-clinic peer charge',100,0,'pending',100,0,NULL)`,
+      ($19,$2,$3,$4,'lab','Cross-clinic peer charge',100,0,'pending',100,0,NULL),
+      ($20,$2,$3,$4,'lab','Duplicate invoice charge',500,100,'partial',500,0,NULL)`,
       [ids.legacyCharge,ids.clinicA,ids.patientA,ids.visitA,ids.insurer,
        ids.directCharge,ids.heldCharge,ids.invoiceBackfillCharge,ids.chargeA,ids.chargeB,
-       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB,ids.staleCharge,ids.depositCharge,ids.crossClinicPeerCharge])
+       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB,ids.staleCharge,ids.depositCharge,ids.crossClinicPeerCharge,ids.duplicateCharge])
     await client.query(`INSERT INTO public.invoices(id,clinic_id,patient_id,visit_id,invoice_number,total_amount_xaf,amount_paid_xaf,status)
       VALUES ($1,$2,$3,$4,'LEGACY-1',1000,100,'partial'),
              ($5,$2,$3,$4,'LEGACY-2',400,75,'partial'),
@@ -91,9 +92,9 @@ async function main() {
              ($7,$2,$3,$4,'NEW-B',500,0,'unpaid'),
              ($8,$2,$3,$4,'OVERPAY-1',3000,3000,'paid'),
              ($9,$2,$3,$4,'DEPOSIT-1',200,0,'unpaid')`,
-      [ids.invoiceLegacy,ids.clinicA,ids.patientA,ids.visitA,ids.invoiceBackfill,ids.invoiceA,ids.invoiceB,ids.invoiceOverpaid,ids.invoiceDeposit])
-    await client.query('INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf) VALUES ($1,$2,1000),($3,$4,400),($5,$6,1000),($7,$8,500),($9,$10,3000),($11,$12,200)',
-      [ids.invoiceLegacy,ids.legacyCharge,ids.invoiceBackfill,ids.invoiceBackfillCharge,ids.invoiceA,ids.chargeA,ids.invoiceB,ids.chargeB,ids.invoiceOverpaid,ids.staleCharge,ids.invoiceDeposit,ids.depositCharge])
+      [ids.invoiceLegacy,ids.clinicA,ids.patientA,ids.visitA,ids.invoiceBackfill,ids.invoiceA,ids.invoiceB,ids.invoiceOverpaid,ids.invoiceDeposit,ids.duplicateInvoiceA,ids.duplicateInvoiceB])
+    await client.query('INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf) VALUES ($1,$2,1000),($3,$4,400),($5,$6,1000),($7,$8,500),($9,$10,3000),($11,$12,200),($13,$14,500),($15,$16,500)',
+      [ids.invoiceLegacy,ids.legacyCharge,ids.invoiceBackfill,ids.invoiceBackfillCharge,ids.invoiceA,ids.chargeA,ids.invoiceB,ids.chargeB,ids.invoiceOverpaid,ids.staleCharge,ids.invoiceDeposit,ids.depositCharge,ids.duplicateInvoiceA,ids.duplicateCharge,ids.duplicateInvoiceB,ids.duplicateCharge])
     await client.query(`INSERT INTO public.payments(id,clinic_id,invoice_id,patient_id,total_amount_xaf,received_by,status)
       VALUES ($1,$2,$3,$4,100,$5,'completed'),
              ($6,$2,NULL,$4,50,$5,'completed'),
@@ -106,6 +107,10 @@ async function main() {
       [ids.legacyPayment,ids.directPayment,ids.invoiceBackfillPayment,ids.reversedPayment,ids.overpaidPayment])
     await client.query('INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf) VALUES ($1,$2,100),($3,$2,50),($4,$5,3000)',
       [ids.legacyPayment,ids.legacyCharge,ids.reversedPayment,ids.overpaidPayment,ids.staleCharge])
+    await client.query("INSERT INTO public.payments(id,clinic_id,invoice_id,patient_id,total_amount_xaf,received_by,status) VALUES ($1,$2,NULL,$3,100,$4,'completed')",
+      [ids.duplicatePayment,ids.clinicA,ids.patientA,ids.receptionist])
+    await client.query("INSERT INTO public.payment_splits(payment_id,method,amount_xaf) VALUES ($1,'cash',100)",[ids.duplicatePayment])
+    await client.query('INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf) VALUES ($1,$2,100)',[ids.duplicatePayment,ids.duplicateCharge])
     await client.query(`INSERT INTO public.audit_log(clinic_id,staff_id,action,entity_type,entity_id,details)
       VALUES
         ($1,$2,'billing.direct_charge_collection','service_charge',$3,
