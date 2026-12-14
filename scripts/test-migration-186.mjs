@@ -18,8 +18,8 @@ const ids = {
   legacyCharge:id(101), directCharge:id(102), heldCharge:id(103), invoiceBackfillCharge:id(104),
   chargeA:id(105), chargeB:id(106), uninvoicedCharge:id(107), concurrentCharge:id(108),
   invoiceLegacy:id(201), invoiceBackfill:id(202), invoiceA:id(203), invoiceB:id(204), invoiceOverpaid:id(205),
-  legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303), reversedPayment:id(304), overpaidPayment:id(305),
-  claim:id(401), labOrder:id(110), labItem:id(111), staleCharge:id(112),
+  legacyPayment:id(301), directPayment:id(302), invoiceBackfillPayment:id(303), reversedPayment:id(304), overpaidPayment:id(305), depositFundingPayment:id(306),
+  claim:id(401), labOrder:id(110), labItem:id(111), staleCharge:id(112), depositCharge:id(113), invoiceDeposit:id(206),
 }
 async function actor(userId) {
   await client.query('RESET ROLE')
@@ -77,19 +77,21 @@ async function main() {
       ($11,$2,$3,$4,'lab','New uninvoiced charge',200,0,'pending',200,0,NULL),
       ($12,$2,$3,$4,'lab','Concurrency charge',100,0,'pending',100,0,NULL),
       ($13,$14,$15,$16,'lab','Cross-clinic charge',100,0,'pending',100,0,NULL),
-      ($17,$2,$3,$4,'lab','Stale gross test charge',600,3000,'paid',600,2400,$5)`,
+      ($17,$2,$3,$4,'lab','Stale gross test charge',600,3000,'paid',600,2400,$5),
+      ($18,$2,$3,$4,'lab','Deposit application test charge',200,0,'pending',200,0,NULL)`,
       [ids.legacyCharge,ids.clinicA,ids.patientA,ids.visitA,ids.insurer,
        ids.directCharge,ids.heldCharge,ids.invoiceBackfillCharge,ids.chargeA,ids.chargeB,
-       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB,ids.staleCharge])
+       ids.uninvoicedCharge,ids.concurrentCharge,crossClinicCharge,ids.clinicB,ids.patientB,ids.visitB,ids.staleCharge,ids.depositCharge])
     await client.query(`INSERT INTO public.invoices(id,clinic_id,patient_id,visit_id,invoice_number,total_amount_xaf,amount_paid_xaf,status)
       VALUES ($1,$2,$3,$4,'LEGACY-1',1000,100,'partial'),
              ($5,$2,$3,$4,'LEGACY-2',400,75,'partial'),
              ($6,$2,$3,$4,'NEW-A',1000,0,'unpaid'),
              ($7,$2,$3,$4,'NEW-B',500,0,'unpaid'),
-             ($8,$2,$3,$4,'OVERPAY-1',3000,3000,'paid')`,
-      [ids.invoiceLegacy,ids.clinicA,ids.patientA,ids.visitA,ids.invoiceBackfill,ids.invoiceA,ids.invoiceB,ids.invoiceOverpaid])
-    await client.query('INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf) VALUES ($1,$2,1000),($3,$4,400),($5,$6,1000),($7,$8,500),($9,$10,3000)',
-      [ids.invoiceLegacy,ids.legacyCharge,ids.invoiceBackfill,ids.invoiceBackfillCharge,ids.invoiceA,ids.chargeA,ids.invoiceB,ids.chargeB,ids.invoiceOverpaid,ids.staleCharge])
+             ($8,$2,$3,$4,'OVERPAY-1',3000,3000,'paid'),
+             ($9,$2,$3,$4,'DEPOSIT-1',200,0,'unpaid')`,
+      [ids.invoiceLegacy,ids.clinicA,ids.patientA,ids.visitA,ids.invoiceBackfill,ids.invoiceA,ids.invoiceB,ids.invoiceOverpaid,ids.invoiceDeposit])
+    await client.query('INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf) VALUES ($1,$2,1000),($3,$4,400),($5,$6,1000),($7,$8,500),($9,$10,3000),($11,$12,200)',
+      [ids.invoiceLegacy,ids.legacyCharge,ids.invoiceBackfill,ids.invoiceBackfillCharge,ids.invoiceA,ids.chargeA,ids.invoiceB,ids.chargeB,ids.invoiceOverpaid,ids.staleCharge,ids.invoiceDeposit,ids.depositCharge])
     await client.query(`INSERT INTO public.payments(id,clinic_id,invoice_id,patient_id,total_amount_xaf,received_by,status)
       VALUES ($1,$2,$3,$4,100,$5,'completed'),
              ($6,$2,NULL,$4,50,$5,'completed'),
@@ -183,7 +185,56 @@ async function main() {
     assert.deepEqual(acl.rows[0],{anon_exec:false,auth_exec:true})
 
     await actor(ids.receptionistUser)
-    await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA],100,id(900),[{method:'cash',amount:50,provider_transaction_ref:null}]),/splits must sum/)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.depositCharge],50,id(905),[{method:'deposit',amount:50,provider_transaction_ref:null}]),/Deposit tender can only be used/)
+    const depositFunding=await client.query(
+      'SELECT public.record_patient_deposit_atomic($1,$2,$3,$4,$5,$6) AS payment_id',
+      [ids.clinicA,ids.patientA,150,'cash','Synthetic deposit',id(916)]
+    )
+    const depositFundingId=depositFunding.rows[0].payment_id
+    assert.ok(depositFundingId)
+    const depositReplay=await client.query(
+      'SELECT public.record_patient_deposit_atomic($1,$2,$3,$4,$5,$6) AS payment_id',
+      [ids.clinicA,ids.patientA,150,'cash','Synthetic deposit',id(916)]
+    )
+    assert.equal(depositReplay.rows[0].payment_id,depositFundingId,'deposit funding replay returns the same receipt')
+    await expectRejected(()=>client.query(
+      'SELECT public.record_patient_deposit_atomic($1,$2,$3,$4,$5,$6)',
+      [ids.clinicA,ids.patientA,151,'cash','Synthetic deposit',id(916)]
+    ),/different actor or deposit/)
+    assert.equal((await client.query('SELECT public.get_patient_deposit_balance($1,$2) balance',[ids.clinicA,ids.patientA])).rows[0].balance,'150.00')
+    const depositFundingReceipt=await client.query(
+      'SELECT p.total_amount_xaf,p.unapplied_amount_xaf,count(ps.id)::int split_count,min(ps.method::text) method FROM public.payments p JOIN public.payment_splits ps ON ps.payment_id=p.id WHERE p.id=$1 GROUP BY p.id',
+      [depositFundingId]
+    )
+    assert.deepEqual(depositFundingReceipt.rows[0],{total_amount_xaf:'150.00',unapplied_amount_xaf:'150.00',split_count:1,method:'cash'})
+
+    const depositApply=await client.query(
+      'SELECT public.apply_patient_deposit_atomic($1,$2,$3,$4,$5) AS payment_id',
+      [ids.clinicA,ids.patientA,ids.invoiceDeposit,100,id(917)]
+    )
+    const depositApplyId=depositApply.rows[0].payment_id
+    const depositApplyReplay=await client.query(
+      'SELECT public.apply_patient_deposit_atomic($1,$2,$3,$4,$5) AS payment_id',
+      [ids.clinicA,ids.patientA,ids.invoiceDeposit,100,id(917)]
+    )
+    assert.equal(depositApplyReplay.rows[0].payment_id,depositApplyId,'deposit application replay returns the same receipt')
+    const depositApplyReceipt=await client.query(
+      'SELECT p.total_amount_xaf,count(ps.id)::int split_count,min(ps.method::text) method,count(pa.id)::int allocation_count,sum(pa.amount_xaf) allocated FROM public.payments p JOIN public.payment_splits ps ON ps.payment_id=p.id LEFT JOIN public.payment_allocations pa ON pa.payment_id=p.id WHERE p.id=$1 GROUP BY p.id',
+      [depositApplyId]
+    )
+    assert.deepEqual(depositApplyReceipt.rows[0],{total_amount_xaf:'100.00',split_count:1,method:'deposit',allocation_count:1,allocated:'100.00'})
+    assert.equal((await client.query('SELECT public.get_patient_deposit_balance($1,$2) balance',[ids.clinicA,ids.patientA])).rows[0].balance,'50.00')
+    assert.equal((await client.query('SELECT unapplied_amount_xaf FROM public.payments WHERE id=$1',[depositFundingId])).rows[0].unapplied_amount_xaf,'50.00')
+    assert.equal((await client.query('SELECT patient_paid_xaf,status::text FROM public.service_charges WHERE id=$1',[ids.depositCharge])).rows[0].patient_paid_xaf,'100.00')
+    assert.equal((await client.query('SELECT patient_paid_xaf,status::text FROM public.invoices WHERE id=$1',[ids.invoiceDeposit])).rows[0].patient_paid_xaf,'100.00')
+    await expectRejected(()=>client.query(
+      'SELECT public.apply_patient_deposit_atomic($1,$2,$3,$4,$5)',
+      [ids.clinicA,ids.patientA,ids.invoiceDeposit,101,id(917)]
+    ),/different actor or deposit application/)
+    await actor(ids.adminUser)
+    await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[depositApplyId,'Reverse deposit application',id(918)])
+    assert.equal((await client.query('SELECT public.get_patient_deposit_balance($1,$2) balance',[ids.clinicA,ids.patientA])).rows[0].balance,'150.00')
+    assert.equal((await client.query('SELECT patient_paid_xaf,status::text FROM public.service_charges WHERE id=$1',[ids.depositCharge])).rows[0].patient_paid_xaf,'0.00')
     await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA],701,id(901)),/exceeds/)
     await expectRejected(()=>collect(client,ids.patientA,[ids.chargeA,ids.chargeA],100,id(902)),/Duplicate/)
     await expectRejected(()=>collect(client,ids.patientA,[ids.heldCharge],20,id(903)),/held for legacy/)
