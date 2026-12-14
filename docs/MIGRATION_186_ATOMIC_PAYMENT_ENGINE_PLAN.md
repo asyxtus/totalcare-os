@@ -27,7 +27,7 @@ Implementation is on `audit/offline-sync-hardening`. Migration 186, application 
 
 ### Insurance calculations and existing balance semantics
 - `apply_insurance_split()` derives `patient_portion_xaf` and `insurer_portion_xaf` from coverage.
-- `auto_close_service_charge()` considers the patient portion when determining patient-facing paid status.
+- `auto_close_service_charge()` originally compared the gross `amount_paid_xaf` to the patient portion; migration 186 replaces it so patient-facing status is derived only from `patient_paid_xaf`.
 - The old invoice and `create_payment` path used gross charge value. The selected-lab path used patient liability. The old insurer remittance path also called `create_payment`, so payer type was not represented independently in the allocation ledger.
 - The `payment_method` enum in the live database supports `cash`, `momo`, `orange_money`, `mixed`, `deposit`, and `insurance`. The cashier UI no longer offers unsupported card/transfer methods.
 
@@ -41,6 +41,8 @@ The migration adopts a gross statement with two independently reconciled receiva
 | `patient_portion_xaf` | Amount owed by the patient |
 | `insurer_portion_xaf` | Amount owed by the insurer |
 | `patient_paid_xaf` | Receipts allocated to the patient share only |
+| `service_charges.amount_paid_xaf` | Legacy gross-paid mirror: patient paid plus insurer paid; never use it to calculate patient balance or patient-facing status |
+| `service_charges.status` | Patient-facing settlement status, derived only from `patient_paid_xaf` |
 | `insurer_paid_xaf` | Remittances allocated to the insurer share only |
 | `invoices.total_amount_xaf` | Gross invoice face value; preserved for historical/audit continuity |
 | `invoices.patient_total_xaf` / `insurer_total_xaf` | Invoice's patient and insurer receivable components |
@@ -86,7 +88,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - Keeps `create_payment`, `record_claim_payment`, and the legacy `reverse_payment` signature as compatibility wrappers into the new actor-verified engine. Deposit application remains a patient-side payment.
 - Updates invoice creation to snapshot gross, patient, and insurer totals from the payer split, and rejects duplicate invoice creation or charges on reconciliation hold.
 - Updates insurer claim creation and aging calculations to use outstanding insurer balance, not the original coverage amount.
-- Updates cashier queue balances and the lab allocation audit trigger so a partial patient allocation cannot mark a laboratory item fully paid.
+- Replaces `auto_close_service_charge()` so insurer receipts cannot mark a patient's balance paid; updates the cashier queue to use patient allocations and keep held legacy charges out. The lab allocation audit trigger prevents a partial patient allocation from marking a laboratory item fully paid.
 - Revokes PUBLIC/anon execution from the new RPCs and grants authenticated execution only; pins SECURITY DEFINER search paths.
 
 ## 5. Application changes
@@ -96,7 +98,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - Patient billing accounts calculate patient balances from patient-specific totals and paid amounts; insurer payments do not reduce the patient's balance.
 - Legacy reconciliation holds are visible and block collection with an explicit reason.
 - Reception lab collection and the consultation check-in payment gate use the same patient-payment RPC and patient portion balance. The check-in flow reuses the operation UUID if collection succeeds but visit advancement fails.
-- Patient account totals and history use payer-specific payment allocations, including payments that span multiple invoices.
+- Patient account totals and history use payer-specific payment allocations, including payments that span multiple invoices. The legacy gross `amount_paid_xaf` mirror remains patient plus insurer paid for reports that still read it.
 - Insurance claim remittance now uses the one-payment insurer RPC and opens one receipt.
 - The receipt displays all allocations and identifies whether each allocation is patient or insurer money. New deposit receipts link to their payment record; applying a deposit prints the single resulting payment receipt.
 - Patient invoice history is now derived from allocation rows, so a single payment spanning several invoices appears against each invoice with its allocated amount and the same receipt link. Patient-side reversals use the atomic reversal RPC.
