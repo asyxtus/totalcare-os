@@ -613,9 +613,19 @@ BEGIN
     RAISE EXCEPTION 'Collected amount exceeds the selected patient balance of % FCFA',v_due;
   END IF;
 
-  SELECT id INTO v_shift_id FROM public.cashier_shifts
-  WHERE staff_id=v_staff_id AND status='open'
-  ORDER BY opened_at DESC LIMIT 1;
+  -- Applying an existing deposit is an internal balance transfer, not new
+  -- money received into today's cash drawer. Keep its receipt, but do not
+  -- attach it to a cashier shift or count it as a second collection.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_splits) AS split(value)
+    WHERE split.value->>'method'='deposit'
+  ) THEN
+    v_shift_id:=NULL;
+  ELSE
+    SELECT id INTO v_shift_id FROM public.cashier_shifts
+    WHERE staff_id=v_staff_id AND status='open'
+    ORDER BY opened_at DESC LIMIT 1;
+  END IF;
 
   INSERT INTO public.payments(
     clinic_id,invoice_id,patient_id,insurer_id,payer_type,total_amount_xaf,received_by,cashier_shift_id,status
@@ -1207,6 +1217,7 @@ DECLARE
   v_staff_id uuid;
   v_role text;
   v_payment_id uuid;
+  v_shift_id uuid;
   v_payload jsonb;
   v_hash text;
   v_existing public.payment_operation_requests%ROWTYPE;
@@ -1251,10 +1262,14 @@ BEGIN
     RAISE EXCEPTION 'Your active role is not authorized to record patient deposits' USING ERRCODE='42501';
   END IF;
 
+  SELECT id INTO v_shift_id FROM public.cashier_shifts
+  WHERE staff_id=v_staff_id AND status='open'
+  ORDER BY opened_at DESC LIMIT 1;
+
   INSERT INTO public.payments(
     clinic_id,invoice_id,patient_id,insurer_id,payer_type,total_amount_xaf,
-    unapplied_amount_xaf,received_by,status
-  ) VALUES(p_clinic_id,NULL,p_patient_id,NULL,'patient',p_amount_xaf,p_amount_xaf,v_staff_id,'completed')
+    unapplied_amount_xaf,received_by,cashier_shift_id,status
+  ) VALUES(p_clinic_id,NULL,p_patient_id,NULL,'patient',p_amount_xaf,p_amount_xaf,v_staff_id,v_shift_id,'completed')
   RETURNING id INTO v_payment_id;
 
   INSERT INTO public.payment_splits(payment_id,method,amount_xaf)
