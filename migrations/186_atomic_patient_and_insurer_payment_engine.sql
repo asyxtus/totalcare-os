@@ -495,8 +495,7 @@ SET amount_paid_xaf = patient_paid_xaf + insurer_paid_xaf,
       WHEN patient_paid_xaf > 0 THEN 'partial'::public.service_charge_status
       ELSE 'pending'::public.service_charge_status
     END
-WHERE payment_reconciliation_required = false
-  AND status <> 'void';
+WHERE status <> 'void';
 
 UPDATE public.invoices i
 SET patient_total_xaf = COALESCE(x.patient_total, 0),
@@ -1048,6 +1047,14 @@ BEGIN
 
   IF v_payment.status<>'completed' THEN
     RAISE EXCEPTION 'Only completed payments can be reversed';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM public.payment_allocations pa
+    JOIN public.service_charges sc ON sc.id=pa.service_charge_id
+    WHERE pa.payment_id=p_payment_id AND sc.payment_reconciliation_required
+  ) THEN
+    RAISE EXCEPTION 'This payment touches a charge on reconciliation hold; resolve the charge before reversing it';
   END IF;
   IF v_deposit_funding_amount>0
      AND coalesce(v_payment.unapplied_amount_xaf,0)<>v_payment.total_amount_xaf THEN
