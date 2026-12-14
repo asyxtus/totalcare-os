@@ -396,9 +396,9 @@
     },
     {
       "filename": "186_atomic_patient_and_insurer_payment_engine.sql",
-      "git_blob_sha": "fecf8f3b49bac06ba3073046c69cbc584c77552b",
+      "git_blob_sha": "6f3243982a4db5ac2e43565337706c6caaebba5e",
       "status": "prepared_not_applied",
-      "evidence": "Prepared on branch audit/offline-sync-hardening; current migration blob SHA verified. Not applied to the live database. Includes payer-specific balances, conservative legacy payment reconstruction/holds, one-payment multi-charge patient collection, one-payment insurer claim remittance capped at approved claim value and bound to same-clinic/same-insurer charges, atomic deposit funding/application with compensating application reversals and cashier-shift-safe accounting, payer-correct cashier queue, deposit-revenue double-count prevention, actor verification, idempotency and payment reversal. PostgreSQL 17 integration suite and final review are pending; explicit production approval is required before application."
+      "evidence": "Prepared on branch audit/offline-sync-hardening; current migration blob SHA verified. Not applied to the live database. Includes payer-specific balances, conservative legacy payment reconstruction/holds, one-payment multi-charge patient collection, one-payment insurer claim remittance capped at approved claim value and bound to same-clinic/same-insurer charges, patient-only cashier queue/status, gross-paid mirror, atomic deposit funding/application with compensating application reversals and cashier-shift-safe accounting, deposit-revenue double-count prevention, actor verification, idempotency and payment reversal. PostgreSQL 17 integration suite and final review are pending; explicit production approval is required before application."
     }
   ]
 }
