@@ -142,7 +142,7 @@ async function main() {
     )
     assert.deepEqual(staleInvoiceCheck.rows[0],{total_amount_xaf:'3000.00',patient_total_xaf:'600.00',insurer_total_xaf:'2400.00'})
     const staleInvoicePaid=await client.query('SELECT patient_paid_xaf,insurer_paid_xaf,amount_paid_xaf,status::text FROM public.invoices WHERE id=$1',[staleInvoice.rows[0].invoice_id])
-    assert.deepEqual(staleInvoicePaid.rows[0],{patient_paid_xaf:'600.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'600.00',status:'partial'},'new invoice preserves payer receipts already allocated before invoicing')
+    assert.deepEqual(staleInvoicePaid.rows[0],{patient_paid_xaf:'600.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'3000.00',status:'partial'},'legacy invoice preserves gross amount received and unapplied overpayment credit')
     const overpaidCharge=await client.query('SELECT patient_paid_xaf,insurer_paid_xaf,amount_paid_xaf,payment_reconciliation_required FROM public.service_charges WHERE id=$1',[ids.staleCharge])
     assert.deepEqual(overpaidCharge.rows[0],{patient_paid_xaf:'600.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'600.00',payment_reconciliation_required:false})
     const overpaidReceipt=await client.query('SELECT unapplied_amount_xaf FROM public.payments WHERE id=$1',[ids.overpaidPayment])
@@ -155,6 +155,13 @@ async function main() {
     assert.deepEqual(overpaidReversed.rows[0],{status:'reversed',unapplied_amount_xaf:'0.00'})
     const overpaidInvoiceReversed=await client.query('SELECT patient_paid_xaf,insurer_paid_xaf,amount_paid_xaf,unapplied_amount_xaf,status::text FROM public.invoices WHERE id=$1',[ids.invoiceOverpaid])
     assert.deepEqual(overpaidInvoiceReversed.rows[0],{patient_paid_xaf:'0.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'0.00',unapplied_amount_xaf:'0.00',status:'unpaid'})
+    const prepaidInvoice=await client.query(
+      'SELECT public.open_invoice_for_charge($1,$2) AS invoice_id',[ids.directCharge,ids.receptionist]
+    )
+    const prepaidInvoiceCheck=await client.query(
+      'SELECT total_amount_xaf,patient_total_xaf,patient_paid_xaf,amount_paid_xaf,status::text FROM public.invoices WHERE id=$1',[prepaidInvoice.rows[0].invoice_id]
+    )
+    assert.deepEqual(prepaidInvoiceCheck.rows[0],{total_amount_xaf:'300.00',patient_total_xaf:'300.00',patient_paid_xaf:'50.00',amount_paid_xaf:'50.00',status:'partial'},'new invoice inherits a traceable pre-invoice patient payment')
     const staleInvoiceRetry=await client.query(
       'SELECT public.open_invoice_for_charge($1,$2) AS invoice_id',[ids.staleCharge,ids.receptionist]
     )
