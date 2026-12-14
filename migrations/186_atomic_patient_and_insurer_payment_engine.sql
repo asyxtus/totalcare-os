@@ -541,6 +541,10 @@ BEGIN
     IF v_method IS NULL OR v_method NOT IN ('cash','momo','orange_money','deposit') THEN
       RAISE EXCEPTION 'Unsupported patient payment method: %', v_method;
     END IF;
+    IF v_method='deposit'
+       AND coalesce(current_setting('app.allow_deposit_split',true),'off')<>'on' THEN
+      RAISE EXCEPTION 'Deposit tender can only be used by the atomic deposit-application workflow' USING ERRCODE='42501';
+    END IF;
     IF coalesce((v_split->>'amount')::numeric,0) <= 0 THEN
       RAISE EXCEPTION 'Every payment split must have a positive amount';
     END IF;
@@ -1323,11 +1327,13 @@ BEGIN
     RAISE EXCEPTION 'Invoice has no eligible outstanding patient balance';
   END IF;
 
+  PERFORM pg_catalog.set_config('app.allow_deposit_split','on',true);
   v_payment_id:=public.collect_patient_payment(
     p_patient_id,v_charge_ids,p_amount_xaf,
     jsonb_build_array(jsonb_build_object('method','deposit','amount',p_amount_xaf)),
     gen_random_uuid()
   );
+  PERFORM pg_catalog.set_config('app.allow_deposit_split','off',true);
 
   INSERT INTO public.patient_deposit_ledger(
     clinic_id,patient_id,entry_type,amount_xaf,invoice_id,payment_id,method,staff_id,notes
