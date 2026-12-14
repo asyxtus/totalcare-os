@@ -27,6 +27,8 @@ interface PendingCharge {
   patient_portion_xaf?: number | null
   insurer_portion_xaf?: number | null
   patient_paid_xaf?: number
+  payment_reconciliation_required?: boolean
+  payment_reconciliation_reason?: string | null
   status: string
 }
 
@@ -341,7 +343,11 @@ export default function CheckInPanel({
         </p>
         {errorBanner}
 
-        {!pendingInvoiceId ? (
+        {pendingCharge.payment_reconciliation_required ? (
+          <p style={{ fontSize: '13px', color: 'var(--color-critical-text)' }}>
+            {pendingCharge.payment_reconciliation_reason || (lang === 'fr' ? 'Rapprochement requis avant encaissement.' : 'Reconciliation is required before collection.')}
+          </p>
+        ) : !pendingInvoiceId ? (
           <p style={{ fontSize: '13px', color: 'var(--color-critical-text)' }}>
             {t.noInvoiceForCharge}
           </p>
