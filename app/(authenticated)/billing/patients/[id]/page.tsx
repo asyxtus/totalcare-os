@@ -28,7 +28,7 @@ export default async function PatientBillingAccountPage({
 
   const { data: invoices, error: invoicesError } = await supabase
     .from('invoices')
-    .select('id, invoice_number, total_amount_xaf, patient_total_xaf, patient_paid_xaf, insurer_total_xaf, insurer_paid_xaf, unapplied_amount_xaf, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required))')
+    .select('id, invoice_number, total_amount_xaf, patient_total_xaf, patient_paid_xaf, insurer_total_xaf, insurer_paid_xaf, unapplied_amount_xaf, payment_reconciliation_required, payment_reconciliation_reason, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required, payment_reconciliation_reason))')
     .eq('patient_id', id)
     .order('created_at', { ascending: false })
 
@@ -143,12 +143,12 @@ export default async function PatientBillingAccountPage({
         const insurerPaid = Number(inv.insurer_paid_xaf ?? invoiceCharges.reduce((sum: number, sc: any) => sum + Number(sc.insurer_paid_xaf ?? 0), 0))
         const insurerBalance = Math.max(0, insurerOwed - insurerPaid)
         const unappliedCredit = Number(inv.unapplied_amount_xaf ?? 0)
-        const hasLegacyHold = invoiceCharges.some((sc: any) => sc.payment_reconciliation_required)
-        const payableChargeIds = (inv.invoice_items ?? []).filter((item: any) => {
+        const hasLegacyHold = Boolean(inv.payment_reconciliation_required) || invoiceCharges.some((sc: any) => sc.payment_reconciliation_required)
+        const payableChargeIds = (inv.payment_reconciliation_required ? [] : (inv.invoice_items ?? []).filter((item: any) => {
           const sc = item.service_charges
           return sc && !sc.payment_reconciliation_required &&
             Number(sc.patient_portion_xaf ?? Math.max(Number(item.amount_xaf) - Number(sc.insurer_portion_xaf ?? 0), 0)) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0)
-        }).map((item: any) => item.service_charge_id)
+        }).map((item: any) => item.service_charge_id))
         const invoiceChargeIdSet = new Set((inv.invoice_items ?? []).map((item: any) => item.service_charge_id))
         const invoicePaymentMap = new Map<string, any>()
         for (const allocation of paymentAllocations ?? []) {
@@ -195,19 +195,21 @@ export default async function PatientBillingAccountPage({
                 <p style={{ fontSize: '15px', fontWeight: 600, margin: 0, fontFamily: 'var(--font-mono)' }}>
                   {Number(inv.total_amount_xaf).toLocaleString(locale)} FCFA
                 </p>
-                <p style={{ fontSize: '12px', margin: '2px 0 0', color: balance > 0 ? 'var(--color-critical-text)' : insurerBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
-                  {balance > 0
-                    ? `${lang==='fr'?'Solde patient':'Patient balance'} : ${balance.toLocaleString(locale)} FCFA`
-                    : insurerBalance > 0
-                      ? `${lang==='fr'?'En attente assurance':'Insurer pending'} : ${insurerBalance.toLocaleString(locale)} FCFA`
-                      : lang==='fr'?'Payée':'Paid'}
+                <p style={{ fontSize: '12px', margin: '2px 0 0', color: hasLegacyHold ? 'var(--color-critical-text)' : balance > 0 ? 'var(--color-critical-text)' : insurerBalance > 0 ? 'var(--color-warning-text)' : 'var(--color-success-text)' }}>
+                  {hasLegacyHold
+                    ? (lang==='fr'?'Rapprochement requis — ne pas encaisser':'Reconciliation required — do not collect')
+                    : balance > 0
+                      ? `${lang==='fr'?'Solde patient':'Patient balance'} : ${balance.toLocaleString(locale)} FCFA`
+                      : insurerBalance > 0
+                        ? `${lang==='fr'?'En attente assurance':'Insurer pending'} : ${insurerBalance.toLocaleString(locale)} FCFA`
+                        : lang==='fr'?'Payée':'Paid'}
                 </p>
                 {insurerBalance > 0 && <p style={{ fontSize: '11px', margin: '2px 0 0', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Solde assurance':'Insurer balance'} : {insurerBalance.toLocaleString(locale)} FCFA</p>}
                 {unappliedCredit > 0 && <p style={{ fontSize: '11px', margin: '2px 0 0', color: 'var(--color-warning-text)' }}>{lang==='fr'?'Crédit non affecté':'Unapplied payment credit'} : {unappliedCredit.toLocaleString(locale)} FCFA</p>
               </div>
             </div>
 
-            {balance > 0 && hasLegacyHold && <p style={{ fontSize: '11px', color: 'var(--color-critical-text)' }}>{lang === 'fr' ? 'Un ancien paiement doit être rapproché avant tout nouvel encaissement sur cette facture.' : 'A legacy payment must be reconciled before collecting this invoice again.'}</p>}
+            {hasLegacyHold && <p style={{ fontSize: '11px', color: 'var(--color-critical-text)' }}>{inv.payment_reconciliation_reason || invoiceCharges.find((sc: any) => sc.payment_reconciliation_required)?.payment_reconciliation_reason || (lang === 'fr' ? 'Un paiement ou un lien de facture doit être rapproché avant tout encaissement.' : 'A payment or invoice link must be reconciled before collection.')}</p>}
             {balance > 0 && !hasLegacyHold && payableChargeIds.length > 0 && <CollectPaymentForm invoiceId={inv.id} chargeIds={payableChargeIds} patientId={id} balance={balance} />}
 
             {invoicePayments.length > 0 && (
