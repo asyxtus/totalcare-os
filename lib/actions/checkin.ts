@@ -87,6 +87,7 @@ export async function startCheckIn(patientId: string, formData: FormData) {
 export async function collectPaymentAndProceed(
   visitId: string,
   invoiceId: string,
+  serviceChargeId: string,
   amount: number,
   formData: FormData,
   operationId: string,
@@ -96,7 +97,7 @@ export async function collectPaymentAndProceed(
   const method = String(formData.get('payment_method') || 'cash')
   const providerRef = String(formData.get('provider_transaction_ref') || '').trim()
 
-  if (!visitId || !invoiceId || !operationId) return { error: 'Visite, facture et identifiant de paiement requis.' }
+  if (!visitId || !invoiceId || !serviceChargeId || !operationId) return { error: 'Visite, facture et identifiant de paiement requis.' }
   if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
   if (!['cash', 'momo', 'orange_money'].includes(method)) return { error: 'Mode de paiement non pris en charge.' }
 
@@ -108,8 +109,9 @@ export async function collectPaymentAndProceed(
     .maybeSingle()
 
   if (invoiceError || !invoice) return friendlyError('collectPaymentAndProceed', 'Facture introuvable pour cette visite.', invoiceError)
-  const chargeIds = [...new Set((invoice.invoice_items ?? []).map((item: any) => item.service_charge_id).filter(Boolean))]
-  if (!chargeIds.length) return { error: 'Aucun frais payable n’est associé à cette facture.' }
+  const invoiceChargeIds = new Set((invoice.invoice_items ?? []).map((item: any) => item.service_charge_id))
+  if (!invoiceChargeIds.has(serviceChargeId)) return { error: 'Les frais de consultation ne correspondent pas à cette facture.' }
+  const chargeIds = [serviceChargeId]
 
   const { data: paymentId, error: paymentError } = await supabase.rpc('collect_patient_payment', {
     p_patient_id: invoice.patient_id,
