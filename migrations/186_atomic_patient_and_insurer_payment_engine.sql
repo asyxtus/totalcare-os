@@ -422,9 +422,10 @@ SET patient_paid_xaf=CASE WHEN sc.payment_reconciliation_required THEN 0 ELSE co
       WHERE pa.service_charge_id=sc.id AND pa.payer_type='insurer'
     ),0) END;
 
--- Keep the legacy patient-paid field aligned only where its history is clear.
+-- Keep the legacy gross-paid field aligned to both payer ledgers while
+-- service-charge status continues to represent patient-side settlement.
 UPDATE public.service_charges
-SET amount_paid_xaf = patient_paid_xaf,
+SET amount_paid_xaf = patient_paid_xaf + insurer_paid_xaf,
     status = CASE
       WHEN patient_paid_xaf >= coalesce(patient_portion_xaf,greatest(amount_xaf-coalesce(insurer_portion_xaf,0),0))
         THEN 'paid'::public.service_charge_status
