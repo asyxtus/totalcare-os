@@ -1067,7 +1067,7 @@ BEGIN
 
   IF v_deposit_application_amount>0 THEN
     INSERT INTO public.patient_deposit_ledger(
-      clinic_id,patient_id,entry_type,amount_xaf,method,staff_id,notes
+      clinic_id,patient_id,entry_type,amount_xaf,method,staff_id,notes,payment_id
     ) VALUES(v_payment.clinic_id,v_payment.patient_id,'application_reversal',v_deposit_application_amount,
       'deposit',v_staff_id,'Restored deposit after reversal of payment '||p_payment_id::text,p_payment_id);
   ELSIF v_deposit_funding_amount>0 THEN
