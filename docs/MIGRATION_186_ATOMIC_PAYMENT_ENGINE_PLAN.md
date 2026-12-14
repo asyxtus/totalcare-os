@@ -125,9 +125,11 @@ The workflow runs the migration 186 integration suite on PostgreSQL 17, alongsid
 
 ## 7. Remaining review and rollout gates
 
-- Review the final migration and application diff against live function/table definitions.
-- Confirm the new integration workflow passes after the final commit.
-- Review npm audit findings separately; the earlier workflow reported high/critical dependency vulnerabilities.
-- Confirm the UI build and the app's deployed version. PR #4 is still a draft and unmerged.
+- The final migration and application changes have been reviewed against the live table/function definitions and aggregate invoice-link findings.
+- GitHub Actions run #570 passed migration runner/manifest validation, PostgreSQL 17 integration suites for migrations 184/185/186, TypeScript, and production build.
+- Review npm audit findings separately; installation previously reported three high and one critical dependency vulnerability, including the existing Next.js 14.2.5 finding.
+- Vercel reported the free-plan daily deployment quota was exceeded on recent attempts; the frontend is not confirmed deployed. PR #4 remains open, draft, and unmerged.
 - Migration 186 has **not** been applied to production. Explicit approval is required before any production DDL or data backfill.
-- After approval and application, verify function ACLs, idempotency constraints, payer-specific balances, held-charge counts, and Supabase critical security checks. Deploy the frontend only after the new RPCs are live.
+- After approval, apply the migration and deploy the matching frontend in one controlled maintenance window. Pause cashier/billing writes until the new frontend is live and smoke-tested.
+- After application, verify function/view ACLs, idempotency, payer-specific balances, the 6 held invoices/10 held charges identified by the audit, and Supabase critical security checks.
+- See `docs/MIGRATION_186_REVIEW.md` for the full review and rollout checklist.
