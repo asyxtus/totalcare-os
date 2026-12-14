@@ -228,9 +228,11 @@ async function main() {
 
     const acl=await client.query(`
       SELECT has_function_privilege('anon','public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid)','EXECUTE') anon_exec,
-             has_function_privilege('authenticated','public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid)','EXECUTE') auth_exec
+             has_function_privilege('authenticated','public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid)','EXECUTE') auth_exec,
+             has_function_privilege('anon','public.get_patient_deposit_balance(uuid,uuid)','EXECUTE') deposit_anon_exec,
+             has_function_privilege('authenticated','public.get_patient_deposit_balance(uuid,uuid)','EXECUTE') deposit_auth_exec
     `)
-    assert.deepEqual(acl.rows[0],{anon_exec:false,auth_exec:true})
+    assert.deepEqual(acl.rows[0],{anon_exec:false,auth_exec:true,deposit_anon_exec:false,deposit_auth_exec:true})
 
     await actor(ids.receptionistUser)
     await expectRejected(()=>collect(client,ids.patientA,[ids.depositCharge],50,id(905),[{method:'deposit',amount:50,provider_transaction_ref:null}]),/Deposit tender can only be used/)
