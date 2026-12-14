@@ -41,15 +41,13 @@ CREATE TABLE public.service_charges(
  created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE FUNCTION public.auto_close_service_charge()
-RETURNS trigger LANGUAGE plpgsql AS $
-BEGIN
+RETURNS trigger LANGUAGE plpgsql AS 'BEGIN
   IF NEW.amount_paid_xaf>=coalesce(NEW.patient_portion_xaf,NEW.amount_xaf)
-     AND NEW.status NOT IN ('paid','void') THEN
-    NEW.status:='paid';
+     AND NEW.status NOT IN (''paid'',''void'') THEN
+    NEW.status:=''paid'';
   END IF;
   RETURN NEW;
-END
-$;
+END;';
 CREATE TRIGGER trg_auto_close_service_charge
 BEFORE INSERT OR UPDATE ON public.service_charges
 FOR EACH ROW EXECUTE FUNCTION public.auto_close_service_charge();
