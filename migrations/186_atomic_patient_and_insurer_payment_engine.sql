@@ -722,6 +722,7 @@ DECLARE
   v_payload jsonb;
   v_existing public.payment_operation_requests%ROWTYPE;
   v_due numeric(12,2);
+  v_approved_remaining numeric(12,2);
   v_remaining numeric(12,2);
   v_alloc numeric(12,2);
   v_item record;
@@ -782,6 +783,19 @@ BEGIN
   FROM public.insurance_claim_items ici
   JOIN public.service_charges sc ON sc.id=ici.service_charge_id
   WHERE ici.claim_id=p_claim_id AND sc.status<>'void' AND NOT sc.payment_reconciliation_required;
+
+  -- Remittances cannot exceed the insurer's approved amount, net of prior
+  -- completed remittances. Unapproved/disputed claim value remains outstanding.
+  SELECT coalesce(sum(pa.amount_xaf),0) INTO v_approved_remaining
+  FROM public.payment_allocations pa
+  JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
+  JOIN public.insurance_claim_items ici ON ici.service_charge_id=pa.service_charge_id
+  WHERE ici.claim_id=p_claim_id AND pa.payer_type='insurer';
+  v_approved_remaining:=greatest(
+    least(coalesce(v_claim.total_approved_xaf,v_claim.total_claimed_xaf),v_claim.total_claimed_xaf)
+      -v_approved_remaining,0
+  );
+  v_due:=least(v_due,v_approved_remaining);
   IF p_amount_received_xaf>v_due THEN
     RAISE EXCEPTION 'Remittance exceeds the outstanding insurer claim balance of % FCFA',v_due;
   END IF;
