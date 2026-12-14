@@ -120,7 +120,7 @@ export async function collectPatientPaymentAction(
   await getCurrentStaff()
   const supabase = await createClient()
   const ids = [...new Set((chargeIds ?? []).filter(Boolean))]
-  const allowedMethods = new Set(['cash', 'momo', 'orange_money', 'deposit'])
+  const allowedMethods = new Set(['cash', 'momo', 'orange_money'])
 
   if (!patientId || ids.length === 0) return { error: 'Patient and service charges are required.' }
   if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
