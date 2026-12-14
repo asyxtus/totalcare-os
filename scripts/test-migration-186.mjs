@@ -230,9 +230,13 @@ async function main() {
       SELECT has_function_privilege('anon','public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid)','EXECUTE') anon_exec,
              has_function_privilege('authenticated','public.collect_patient_payment(uuid,uuid[],numeric,jsonb,uuid)','EXECUTE') auth_exec,
              has_function_privilege('anon','public.get_patient_deposit_balance(uuid,uuid)','EXECUTE') deposit_anon_exec,
-             has_function_privilege('authenticated','public.get_patient_deposit_balance(uuid,uuid)','EXECUTE') deposit_auth_exec
+             has_function_privilege('authenticated','public.get_patient_deposit_balance(uuid,uuid)','EXECUTE') deposit_auth_exec,
+             has_function_privilege('anon','public.cashier_queue_summary(uuid)','EXECUTE') queue_anon_exec,
+             has_function_privilege('authenticated','public.cashier_queue_summary(uuid)','EXECUTE') queue_auth_exec,
+             has_table_privilege('anon','public.daily_revenue_by_method','SELECT') revenue_anon_select,
+             has_table_privilege('authenticated','public.daily_revenue_by_method','SELECT') revenue_auth_select
     `)
-    assert.deepEqual(acl.rows[0],{anon_exec:false,auth_exec:true,deposit_anon_exec:false,deposit_auth_exec:true})
+    assert.deepEqual(acl.rows[0],{anon_exec:false,auth_exec:true,deposit_anon_exec:false,deposit_auth_exec:true,queue_anon_exec:false,queue_auth_exec:true,revenue_anon_select:false,revenue_auth_select:true})
 
     await actor(ids.receptionistUser)
     await expectRejected(()=>collect(client,ids.patientA,[ids.depositCharge],50,id(905),[{method:'deposit',amount:50,provider_transaction_ref:null}]),/Deposit tender can only be used/)
