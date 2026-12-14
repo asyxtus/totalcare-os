@@ -327,9 +327,10 @@ async function main() {
     assert.equal(insurerRecord.rows[0].payer_type,'insurer')
     const insurerAlloc=await client.query('SELECT count(*)::int n,sum(amount_xaf) total,min(payer_type) payer FROM public.payment_allocations WHERE payment_id=$1',[insurerPaymentId])
     assert.deepEqual(insurerAlloc.rows[0],{n:1,total:'200.00',payer:'insurer'})
-    const insurerBalance=await client.query('SELECT insurer_paid_xaf,patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.legacyCharge])
+    const insurerBalance=await client.query('SELECT insurer_paid_xaf,patient_paid_xaf,amount_paid_xaf FROM public.service_charges WHERE id=$1',[ids.legacyCharge])
     assert.equal(insurerBalance.rows[0].insurer_paid_xaf,'200.00')
     assert.equal(insurerBalance.rows[0].patient_paid_xaf,'700.00','insurer payment does not reduce patient balance')
+    assert.equal(insurerBalance.rows[0].amount_paid_xaf,'900.00','legacy gross paid total includes both payer receipts')
 
     const secondInsurer=await client.query(
       'SELECT public.record_insurance_claim_payment($1,$2,$3) AS payment_id',[ids.claim,300,id(921)]
@@ -365,9 +366,10 @@ async function main() {
     await client.query("UPDATE public.staff SET active_role='admin' WHERE id=$1",[ids.adminStaff])
     const claimAfterReversal=await client.query('SELECT status FROM public.insurance_claims WHERE id=$1',[ids.claim])
     assert.equal(claimAfterReversal.rows[0].status,'approved','reversing insurer money reopens the claim receivable')
-    const insurerAfterReversal=await client.query('SELECT insurer_paid_xaf,patient_paid_xaf FROM public.service_charges WHERE id=$1',[ids.legacyCharge])
+    const insurerAfterReversal=await client.query('SELECT insurer_paid_xaf,patient_paid_xaf,amount_paid_xaf FROM public.service_charges WHERE id=$1',[ids.legacyCharge])
     assert.equal(insurerAfterReversal.rows[0].insurer_paid_xaf,'200.00')
     assert.equal(insurerAfterReversal.rows[0].patient_paid_xaf,'700.00','insurer reversal does not change patient paid balance')
+    assert.equal(insurerAfterReversal.rows[0].amount_paid_xaf,'900.00','insurer reversal restores the gross paid total')
     const insurerPaymentStatus=await client.query('SELECT status FROM public.payments WHERE id=$1',[secondInsurerPaymentId])
     assert.equal(insurerPaymentStatus.rows[0].status,'reversed')
     await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[secondInsurerPaymentId,'Insurer remittance correction',id(926)])
