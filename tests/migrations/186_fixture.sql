@@ -40,6 +40,19 @@ CREATE TABLE public.service_charges(
  patient_portion_xaf numeric(12,2),insurer_portion_xaf numeric(12,2),insurer_id uuid REFERENCES public.insurers(id),
  created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE FUNCTION public.auto_close_service_charge()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.amount_paid_xaf>=coalesce(NEW.patient_portion_xaf,NEW.amount_xaf)
+     AND NEW.status NOT IN ('paid','void') THEN
+    NEW.status:='paid';
+  END IF;
+  RETURN NEW;
+END
+$;
+CREATE TRIGGER trg_auto_close_service_charge
+BEFORE INSERT OR UPDATE ON public.service_charges
+FOR EACH ROW EXECUTE FUNCTION public.auto_close_service_charge();
 CREATE TABLE public.invoices(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),clinic_id uuid NOT NULL REFERENCES public.clinics(id),
  patient_id uuid NOT NULL REFERENCES public.patients(id),visit_id uuid REFERENCES public.visits(id),
