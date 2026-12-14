@@ -41,12 +41,18 @@ export default async function BillingPage() {
 
   const { data: todayPayments } = await supabase
     .from('payments')
-    .select('total_amount_xaf')
+    .select('total_amount_xaf, payment_splits(method, amount_xaf)')
     .eq('clinic_id', staff.clinicId)
     .eq('status', 'completed')
     .gte('created_at', todayStart.toISOString())
 
-  const totalRevenueToday = (todayPayments ?? []).reduce((sum, p) => sum + Number(p.total_amount_xaf), 0)
+  const totalRevenueToday = (todayPayments ?? []).reduce((sum, payment: any) => {
+    const splits = payment.payment_splits ?? []
+    // Applying a previously funded deposit is an internal transfer, not new revenue.
+    return sum + (splits.length
+      ? splits.filter((split: any) => split.method !== 'deposit').reduce((subtotal: number, split: any) => subtotal + Number(split.amount_xaf), 0)
+      : Number(payment.total_amount_xaf))
+  }, 0)
 
   const totalOutstanding = (queueRows ?? []).reduce((sum: number, r: any) => sum + Number(r.balance_xaf), 0)
   const patientsInQueue = (queueRows ?? []).length
