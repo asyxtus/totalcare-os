@@ -37,19 +37,52 @@ export async function getPatientAccountData(patientId: string) {
     .eq('patient_id', patientId)
     .order('created_at', { ascending: false })
 
-  const invoiceIds = (invoices ?? []).map((inv) => inv.id)
-
-  const { data: payments, error: paymentsError } = invoiceIds.length > 0
+  const invoiceChargeRows = (invoices ?? []).flatMap((inv: any) => inv.invoice_items ?? [])
+  const patientChargeIds = [...new Set(invoiceChargeRows.map((item: any) => item.service_charge_id).filter(Boolean))]
+  const { data: allocations, error: allocationsError } = patientChargeIds.length > 0
     ? await supabase
-        .from('payments')
-        .select('id, invoice_id, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf)')
-        .in('invoice_id', invoiceIds)
-        .order('created_at', { ascending: false })
+        .from('payment_allocations')
+        .select('service_charge_id, amount_xaf, payer_type, payments(id, payer_type, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf))')
+        .in('service_charge_id', patientChargeIds)
     : { data: [], error: null }
 
-  if (invoicesError || paymentsError) {
-    return { error: [invoicesError?.message, paymentsError?.message].filter(Boolean).join(' · ') }
+  if (invoicesError || allocationsError) {
+    return { error: [invoicesError?.message, allocationsError?.message].filter(Boolean).join(' · ') }
   }
+
+  const paymentMap = new Map<string, any>()
+  let totalPaid = 0
+  let insurerPaid = 0
+  for (const allocation of allocations ?? []) {
+    const rawPayment = allocation.payments as any
+    const payment = Array.isArray(rawPayment) ? rawPayment[0] : rawPayment
+    if (!payment) continue
+    if (payment.status === 'completed') {
+      if (allocation.payer_type === 'patient') totalPaid += Number(allocation.amount_xaf)
+      if (allocation.payer_type === 'insurer') insurerPaid += Number(allocation.amount_xaf)
+    }
+    const existing = paymentMap.get(payment.id) ?? {
+      ...payment, allocatedAmount: 0, payerType: allocation.payer_type ?? payment.payer_type,
+    }
+    existing.allocatedAmount += Number(allocation.amount_xaf)
+    paymentMap.set(payment.id, existing)
+  }
+  const payments = [...paymentMap.values()].sort((a, b) =>
+    new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  )
+
+  const totalCharged = invoiceChargeRows.reduce((sum: number, item: any) => {
+    const charge = item.service_charges
+    const patientPortion = charge?.patient_portion_xaf != null
+      ? Number(charge.patient_portion_xaf)
+      : Math.max(0, Number(item.amount_xaf) - Number(charge?.insurer_portion_xaf ?? 0))
+    return sum + patientPortion
+  }, 0)
+  const insurerCharged = invoiceChargeRows.reduce((sum: number, item: any) => {
+    return sum + Number(item.service_charges?.insurer_portion_xaf ?? 0)
+  }, 0)
+  const balance = Math.max(0, totalCharged - totalPaid)
+  const insurerBalance = Math.max(0, insurerCharged - insurerPaid)
 
   const { data: depositBalance } = await supabase.rpc('get_patient_deposit_balance', {
     p_clinic_id: staff.clinicId,
@@ -89,8 +122,8 @@ export async function getPatientAccountData(patientId: string) {
   return {
     patient,
     invoices: invoices ?? [],
-    payments: payments ?? [],
-    totals: { charged: totalCharged, paid: totalPaid, balance },
+    payments,
+    totals: { charged: totalCharged, paid: totalPaid, balance, insurerCharged, insurerPaid, insurerBalance },
     depositBalance: Number(depositBalance ?? 0),
     activeInsurance: activeInsurance ? {
       id: activeInsurance.id,
