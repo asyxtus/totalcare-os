@@ -1462,6 +1462,8 @@ DECLARE
   v_patient numeric(12,2);
   v_insurer numeric(12,2);
   v_gross numeric(12,2);
+  v_patient_paid numeric(12,2);
+  v_insurer_paid numeric(12,2);
 BEGIN
   SELECT * INTO v_charge FROM public.service_charges WHERE id=p_service_charge_id FOR UPDATE;
   IF NOT FOUND OR v_charge.status='void' THEN RAISE EXCEPTION 'Service charge not found or void'; END IF;
@@ -1476,12 +1478,19 @@ BEGIN
   v_insurer:=coalesce(v_charge.insurer_portion_xaf,0);
   v_patient:=coalesce(v_charge.patient_portion_xaf,greatest(v_charge.amount_xaf-v_insurer,0));
   v_gross:=v_patient+v_insurer;
+  v_patient_paid:=coalesce(v_charge.patient_paid_xaf,0);
+  v_insurer_paid:=coalesce(v_charge.insurer_paid_xaf,0);
   IF v_gross<=0 THEN RAISE EXCEPTION 'Service charge has no billable amount'; END IF;
 
   INSERT INTO public.invoices(
-    clinic_id,patient_id,visit_id,total_amount_xaf,patient_total_xaf,insurer_total_xaf,created_by
+    clinic_id,patient_id,visit_id,total_amount_xaf,amount_paid_xaf,status,
+    patient_total_xaf,insurer_total_xaf,patient_paid_xaf,insurer_paid_xaf,created_by
   ) VALUES (
-    v_charge.clinic_id,v_charge.patient_id,v_charge.visit_id,v_gross,v_patient,v_insurer,p_created_by
+    v_charge.clinic_id,v_charge.patient_id,v_charge.visit_id,v_gross,v_patient_paid+v_insurer_paid,
+    CASE WHEN v_patient_paid>=v_patient AND v_insurer_paid>=v_insurer THEN 'paid'::public.invoice_status
+         WHEN v_patient_paid>0 OR v_insurer_paid>0 THEN 'partial'::public.invoice_status
+         ELSE 'unpaid'::public.invoice_status END,
+    v_patient,v_insurer,v_patient_paid,v_insurer_paid,p_created_by
   ) RETURNING id INTO v_invoice_id;
   INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf)
   VALUES(v_invoice_id,p_service_charge_id,v_gross);
@@ -1499,6 +1508,8 @@ DECLARE
   v_gross numeric(12,2);
   v_patient numeric(12,2);
   v_insurer numeric(12,2);
+  v_patient_paid numeric(12,2);
+  v_insurer_paid numeric(12,2);
   v_count integer;
   v_link_count integer;
   v_linked_invoice_count integer;
@@ -1529,8 +1540,9 @@ BEGIN
          sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))
              +coalesce(sc.insurer_portion_xaf,0)),
          sum(coalesce(sc.patient_portion_xaf,greatest(sc.amount_xaf-coalesce(sc.insurer_portion_xaf,0),0))),
-         sum(coalesce(sc.insurer_portion_xaf,0)),count(*)
-    INTO v_clinic_id,v_patient_id,v_visit_id,v_gross,v_patient,v_insurer,v_count
+         sum(coalesce(sc.insurer_portion_xaf,0)),
+         sum(coalesce(sc.patient_paid_xaf,0)),sum(coalesce(sc.insurer_paid_xaf,0)),count(*)
+    INTO v_clinic_id,v_patient_id,v_visit_id,v_gross,v_patient,v_insurer,v_patient_paid,v_insurer_paid,v_count
   FROM public.service_charges sc
   WHERE sc.id=ANY(p_service_charge_ids) AND sc.status<>'void'
   HAVING count(*)=cardinality(p_service_charge_ids)
@@ -1541,8 +1553,13 @@ BEGIN
   IF v_gross<=0 THEN RAISE EXCEPTION 'Selected charges have no billable amount'; END IF;
 
   INSERT INTO public.invoices(
-    clinic_id,patient_id,visit_id,total_amount_xaf,patient_total_xaf,insurer_total_xaf,created_by
-  ) VALUES(v_clinic_id,v_patient_id,v_visit_id,v_gross,v_patient,v_insurer,p_created_by)
+    clinic_id,patient_id,visit_id,total_amount_xaf,amount_paid_xaf,status,
+    patient_total_xaf,insurer_total_xaf,patient_paid_xaf,insurer_paid_xaf,created_by
+  ) VALUES(v_clinic_id,v_patient_id,v_visit_id,v_gross,v_patient_paid+v_insurer_paid,
+    CASE WHEN v_patient_paid>=v_patient AND v_insurer_paid>=v_insurer THEN 'paid'::public.invoice_status
+         WHEN v_patient_paid>0 OR v_insurer_paid>0 THEN 'partial'::public.invoice_status
+         ELSE 'unpaid'::public.invoice_status END,
+    v_patient,v_insurer,v_patient_paid,v_insurer_paid,p_created_by)
   RETURNING id INTO v_invoice_id;
   INSERT INTO public.invoice_items(invoice_id,service_charge_id,amount_xaf)
   SELECT v_invoice_id,sc.id,
