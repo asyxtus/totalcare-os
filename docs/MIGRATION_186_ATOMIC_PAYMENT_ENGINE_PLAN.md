@@ -64,6 +64,7 @@ Observed at audit time:
 - 28 completed payments had no allocation rows (295,850 XAF): 25 direct/no-invoice payments (258,850 XAF) and 3 invoice-linked payments (37,000 XAF).
 - 168 existing allocation rows totalled 704,320 XAF. Existing payment splits were cash/deposit; no completed payment had an insurance split in the audited snapshot.
 - 36 direct-collection audit events were found. 25 include both a payment ID and charge IDs; 11 lack a payment ID and total 76,600 XAF.
+- A separate duplicate-link audit found 9 service charges linked to multiple invoices (20 invoice-item links across 6 invoices); 8 of those charges have traceable payment allocations. Migration 186 holds all affected charges and invoices, preserves traceable allocations, blocks collection/reversal, and does not guess which invoice should be retained or delete historical invoice links.
 - The live dataset includes insured service charges, so gross and patient portions are materially different.
 
 Migration 186:
@@ -72,7 +73,7 @@ Migration 186:
 3. Reconstructs the three invoice-linked payments with missing allocation rows from their invoice-item charge set.
 4. Preserves unallocated residual money on the payment/invoice as `unapplied_amount_xaf`; it does not invent allocations beyond the patient liability.
 5. Stops the migration before writes if any historical payment mixes insurance and patient splits, or an insurance-only payment cannot be tied to exactly one insurer. The live read-only audit found zero mixed or insurance-only legacy payments, so this guard passes the current dataset.
-6. Places legacy charges on `payment_reconciliation_required` hold when the audit trail has no payment ID or when the old paid field cannot be reconciled to traceable receipts. Held charges are excluded from cashier collection and displayed with a clear block reason in the patient account. They must be manually reconciled before collection resumes.
+6. Places legacy charges on `payment_reconciliation_required` hold when the audit trail has no payment ID, the old paid field cannot be reconciled to traceable receipts, or the charge is linked to multiple invoices. Duplicate-linked invoices are also held. Traceable allocations on duplicate-linked charges are preserved; all held charges are excluded from cashier collection and reversal and displayed with a clear block reason. They must be manually reconciled before collection resumes.
 7. Preserves historical gross invoice totals; patient/insurer components are stored separately. No bulk rewrite of invoice face values occurs.
 
 This is intentionally conservative: the system must not charge a patient twice, and it must not fabricate a receipt to make old totals appear to reconcile.
@@ -88,7 +89,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - Keeps `create_payment`, `record_claim_payment`, and the legacy `reverse_payment` signature as compatibility wrappers into the new actor-verified engine. Deposit application remains a patient-side payment.
 - Updates invoice creation to snapshot gross, patient, and insurer totals from the payer split, and rejects duplicate invoice creation or charges on reconciliation hold.
 - Updates insurer claim creation and aging calculations to use outstanding insurer balance, not the original coverage amount.
-- Replaces `auto_close_service_charge()` so insurer receipts cannot mark a patient's balance paid; updates the cashier queue to use patient allocations and keep held legacy charges out. The lab allocation audit trigger prevents a partial patient allocation from marking a laboratory item fully paid.
+- Replaces `auto_close_service_charge()` so insurer receipts cannot mark a patient's balance paid; updates the cashier queue to use patient allocations and keep held charges out. The daily revenue view excludes deposit applications so the same funds are not recognized twice. The lab allocation audit trigger prevents a partial patient allocation from marking a laboratory item fully paid.
 - Revokes PUBLIC/anon execution from the new RPCs and grants authenticated execution only; pins SECURITY DEFINER search paths.
 
 ## 5. Application changes
@@ -98,7 +99,7 @@ This is intentionally conservative: the system must not charge a patient twice, 
 - Patient billing accounts calculate patient balances from patient-specific totals and paid amounts; insurer payments do not reduce the patient's balance.
 - Legacy reconciliation holds are visible and block collection with an explicit reason.
 - Reception lab collection and the consultation check-in payment gate use the same patient-payment RPC and patient portion balance. The check-in flow reuses the operation UUID if collection succeeds but visit advancement fails.
-- Patient account totals and history use payer-specific payment allocations, including payments that span multiple invoices. The legacy gross `amount_paid_xaf` mirror remains patient plus insurer paid for reports that still read it.
+- Patient account totals and history use payer-specific payment allocations, including payments that span multiple invoices. Held duplicate invoices are displayed as requiring reconciliation and cannot be collected. The legacy gross `amount_paid_xaf` mirror remains patient plus insurer paid for reports that still read it. Deposit applications are excluded from daily new-revenue totals.
 - Insurance claim remittance now uses the one-payment insurer RPC and opens one receipt.
 - The receipt displays all allocations and identifies whether each allocation is patient or insurer money. New deposit receipts link to their payment record; applying a deposit prints the single resulting payment receipt.
 - Patient invoice history is now derived from allocation rows, so a single payment spanning several invoices appears against each invoice with its allocated amount and the same receipt link. Patient-side reversals use the atomic reversal RPC.
