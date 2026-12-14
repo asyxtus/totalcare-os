@@ -8,7 +8,7 @@
 
 The migration and application changes now implement one transaction-level payment operation for a patient collection or insurer remittance, with one payment record, one receipt, multiple charge allocations, actor verification, request hashing, retry-safe idempotency, and atomic reversal. The cashier queue and invoice screens use separate patient and insurer receivables. Historical anomalies are held for manual reconciliation rather than automatically reassigned.
 
-The changes have passed the PostgreSQL 17 migration test suites for migrations 184, 185, and 186, plus TypeScript validation in GitHub Actions run [#570](https://github.com/asyxtus/totalcare-os/actions/runs/49264788669). The production build was still running at the time of this review; update this document when its final result is available.
+The changes have passed the PostgreSQL 17 migration test suites for migrations 184, 185, and 186, TypeScript validation, and the Next.js production build in GitHub Actions run [#570](https://github.com/asyxtus/totalcare-os/actions/runs/49264788669).
 
 ## Canonical balance model
 
@@ -61,7 +61,7 @@ The cashier queue calculates patient due from patient portion less patient alloc
 - Migration runner and reconciliation-manifest integrity: passed in run #570.
 - PostgreSQL 17 integration tests for migrations 184, 185, and 186: passed in run #570.
 - TypeScript check: passed in run #570.
-- Production build: pending at review time; do not mark ready until the final CI conclusion is successful.
+- Production build: passed in run #570.
 - Tests use disposable PostgreSQL fixtures; no real patient rows were queried or modified. The production audit queries used aggregate counts only.
 
 Migration 186 remains `prepared_not_applied` in `migrations/reconciliation-manifest.json`. The live custom migration ledger was checked before this review and did not contain migration 186. No production schema or patient data was changed by this work.
