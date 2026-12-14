@@ -135,7 +135,12 @@ function ClaimRow({ claim }: { claim: Claim }) {
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>{claim.claim_number}</span>
         <span>{claim.insurer_name}</span>
         <span style={{ fontFamily: 'var(--font-mono)' }}>{Number(claim.total_claimed_xaf).toLocaleString(lang==='fr'?'fr-FR':'en-US')} FCFA</span>
-        <span style={{ fontFamily: 'var(--font-mono)' }}>{claim.total_approved_xaf != null ? `${Number(claim.total_approved_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA` : '—'}</span>
+        <span style={{ fontFamily: 'var(--font-mono)' }}>
+          {claim.total_approved_xaf != null ? `${Number(claim.total_approved_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA` : '—'}
+          <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+            {lang === 'fr' ? 'Reçu' : 'Received'}: {Number(claim.received_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} · {lang === 'fr' ? 'Reste approuvé' : 'Approved due'}: {approvedBalance.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+          </span>
+        </span>
         <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: status.bg, color: status.text, textAlign: 'center' }}>{status[lang] ?? status.fr}</span>
         <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
           {claim.status === 'draft' && (
