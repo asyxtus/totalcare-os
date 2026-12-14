@@ -378,6 +378,13 @@ async function main() {
     assert.equal(insurerAfterReversal.rows[0].insurer_paid_xaf,'200.00')
     assert.equal(insurerAfterReversal.rows[0].patient_paid_xaf,'700.00','insurer reversal does not change patient paid balance')
     assert.equal(insurerAfterReversal.rows[0].amount_paid_xaf,'900.00','insurer reversal restores the gross paid total')
+    const cashierQueue=await client.query('SELECT balance_xaf,charges_json FROM public.cashier_queue_summary($1) WHERE patient_id=$2',[ids.clinicA,ids.patientA])
+    const queuedCharges=cashierQueue.rows[0]?.charges_json ?? []
+    const queuedChargeA=queuedCharges.find((charge)=>charge.id===ids.chargeA)
+    assert.ok(queuedChargeA,'unpaid patient portion remains in cashier queue after insurer remittance')
+    assert.equal(queuedChargeA.balance,300,'cashier queue balance is patient liability, not gross less all payer receipts')
+    assert.equal(queuedChargeA.insurer_owes,200,'queue shows only the insurer receivable still outstanding')
+    assert.ok(!queuedCharges.some((charge)=>charge.id===ids.heldCharge),'unreconciled legacy charge is excluded from cashier queue')
     const insurerPaymentStatus=await client.query('SELECT status FROM public.payments WHERE id=$1',[secondInsurerPaymentId])
     assert.equal(insurerPaymentStatus.rows[0].status,'reversed')
     await client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[secondInsurerPaymentId,'Insurer remittance correction',id(926)])
