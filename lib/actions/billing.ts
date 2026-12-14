@@ -145,11 +145,12 @@ export async function collectPayment(invoiceId: string, formData: FormData, oper
   const supabase = await createClient()
   const { data: invoice, error } = await supabase
     .from('invoices')
-    .select('patient_id, invoice_items(service_charge_id, service_charges(amount_xaf, patient_portion_xaf, insurer_portion_xaf, patient_paid_xaf, payment_reconciliation_required))')
+    .select('patient_id, payment_reconciliation_required, invoice_items(service_charge_id, service_charges(amount_xaf, patient_portion_xaf, insurer_portion_xaf, patient_paid_xaf, payment_reconciliation_required))')
     .eq('id', invoiceId)
     .maybeSingle()
 
   if (error || !invoice) return friendlyError('collectPayment', 'Impossible de retrouver cette facture.', error)
+  if (invoice.payment_reconciliation_required) return { error: 'This invoice is on reconciliation hold. Resolve the duplicate or legacy invoice issue before collecting it.' }
   const invoiceChargeIds = new Set((invoice.invoice_items ?? []).map((item: any) => item.service_charge_id))
   if (selectedChargeIds?.some(id => !invoiceChargeIds.has(id))) {
     return { error: 'The selected charge does not belong to this invoice.' }
@@ -159,6 +160,7 @@ export async function collectPayment(invoiceId: string, formData: FormData, oper
     return charge && !charge.payment_reconciliation_required &&
       Number(charge.patient_portion_xaf ?? Math.max(Number(charge.amount_xaf) - Number(charge.insurer_portion_xaf ?? 0), 0)) > Number(charge.patient_paid_xaf ?? 0)
   }).map((item: any) => item.service_charge_id)
+  if (selectedChargeIds?.some(id => !eligibleChargeIds.includes(id))) return { error: 'One or more selected charges are held for reconciliation or have no outstanding patient balance.' }
   const chargeIds = selectedChargeIds?.length ? selectedChargeIds : eligibleChargeIds
   const amount = Number(formData.get('amount_xaf'))
   const method = String(formData.get('payment_method') || 'cash')
