@@ -113,7 +113,7 @@ async function main() {
         ($1,$2,'billing.direct_charge_collection','service_charge',$5::uuid,
           jsonb_build_object('charge_ids',jsonb_build_array($5::uuid::text),'amount',40,'method','cash'))`,
       [ids.clinicA,ids.receptionist,ids.directCharge,ids.directPayment,ids.heldCharge])
-    await client.query('INSERT INTO public.insurance_claims(id,clinic_id,insurer_id,claim_number,status,total_claimed_xaf) VALUES ($1,$2,$3,\'CLM-TEST-1\',\'approved\',600)',
+    await client.query('INSERT INTO public.insurance_claims(id,clinic_id,insurer_id,claim_number,status,total_claimed_xaf,total_approved_xaf) VALUES ($1,$2,$3,\'CLM-TEST-1\',\'partially_approved\',600,500)',
       [ids.claim,ids.clinicA,ids.insurer])
     await client.query('INSERT INTO public.insurance_claim_items(claim_id,service_charge_id,amount_xaf) VALUES ($1,$2,300),($1,$3,300)',
       [ids.claim,ids.legacyCharge,ids.chargeA])
