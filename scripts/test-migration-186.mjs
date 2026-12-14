@@ -166,6 +166,26 @@ async function main() {
     assert.deepEqual(overpaidReversed.rows[0],{status:'reversed',unapplied_amount_xaf:'0.00'})
     const overpaidInvoiceReversed=await client.query('SELECT patient_paid_xaf,insurer_paid_xaf,amount_paid_xaf,unapplied_amount_xaf,status::text FROM public.invoices WHERE id=$1',[ids.invoiceOverpaid])
     assert.deepEqual(overpaidInvoiceReversed.rows[0],{patient_paid_xaf:'0.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'0.00',unapplied_amount_xaf:'0.00',status:'unpaid'})
+    const duplicateChargeCheck=await client.query(
+      'SELECT patient_paid_xaf,insurer_paid_xaf,amount_paid_xaf,payment_reconciliation_required,payment_reconciliation_reason FROM public.service_charges WHERE id=$1',
+      [ids.duplicateCharge]
+    )
+    assert.deepEqual(duplicateChargeCheck.rows[0],{
+      patient_paid_xaf:'100.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'100.00',
+      payment_reconciliation_required:true,payment_reconciliation_reason:'duplicate_invoice_link'
+    },'duplicate invoice hold preserves traceable payment allocations')
+    const duplicateInvoiceHolds=await client.query(
+      'SELECT count(*)::int n FROM public.invoices WHERE id=ANY($1::uuid[]) AND payment_reconciliation_required',
+      [[ids.duplicateInvoiceA,ids.duplicateInvoiceB]]
+    )
+    assert.equal(duplicateInvoiceHolds.rows[0].n,2,'all invoices containing the duplicated charge are held')
+    await actor(ids.receptionistUser)
+    await expectRejected(()=>collect(client,ids.patientA,[ids.duplicateCharge],10,id(941)),/reconciliation/)
+    await actor(ids.adminUser)
+    await expectRejected(
+      ()=>client.query('SELECT public.reverse_payment_atomic($1,$2,$3)',[ids.duplicatePayment,'Unsafe duplicate invoice reversal',id(942)]),
+      /reconciliation hold/
+    )
     const prepaidInvoice=await client.query(
       'SELECT public.open_invoice_for_charge($1,$2) AS invoice_id',[ids.directCharge,ids.receptionist]
     )
