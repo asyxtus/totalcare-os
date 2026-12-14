@@ -141,6 +141,8 @@ async function main() {
       'SELECT total_amount_xaf,patient_total_xaf,insurer_total_xaf FROM public.invoices WHERE id=$1',[staleInvoice.rows[0].invoice_id]
     )
     assert.deepEqual(staleInvoiceCheck.rows[0],{total_amount_xaf:'3000.00',patient_total_xaf:'600.00',insurer_total_xaf:'2400.00'})
+    const staleInvoicePaid=await client.query('SELECT patient_paid_xaf,insurer_paid_xaf,amount_paid_xaf,status::text FROM public.invoices WHERE id=$1',[staleInvoice.rows[0].invoice_id])
+    assert.deepEqual(staleInvoicePaid.rows[0],{patient_paid_xaf:'600.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'600.00',status:'partial'},'new invoice preserves payer receipts already allocated before invoicing')
     const overpaidCharge=await client.query('SELECT patient_paid_xaf,insurer_paid_xaf,amount_paid_xaf,payment_reconciliation_required FROM public.service_charges WHERE id=$1',[ids.staleCharge])
     assert.deepEqual(overpaidCharge.rows[0],{patient_paid_xaf:'600.00',insurer_paid_xaf:'0.00',amount_paid_xaf:'600.00',payment_reconciliation_required:false})
     const overpaidReceipt=await client.query('SELECT unapplied_amount_xaf FROM public.payments WHERE id=$1',[ids.overpaidPayment])
