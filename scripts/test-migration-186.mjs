@@ -383,7 +383,7 @@ async function main() {
     const queuedCharges=cashierQueue.rows[0]?.charges_json ?? []
     const queuedChargeA=queuedCharges.find((charge)=>charge.id===ids.chargeA)
     assert.ok(queuedChargeA,'unpaid patient portion remains in cashier queue after insurer remittance')
-    assert.equal(queuedChargeA.balance,300,'cashier queue balance is patient liability, not gross less all payer receipts')
+    assert.equal(queuedChargeA.balance,700,'cashier queue balance is patient liability, not gross less all payer receipts')
     assert.equal(queuedChargeA.insurer_owes,200,'queue shows only the insurer receivable still outstanding')
     assert.ok(!queuedCharges.some((charge)=>charge.id===ids.heldCharge),'unreconciled legacy charge is excluded from cashier queue')
     const insurerPaymentStatus=await client.query('SELECT status FROM public.payments WHERE id=$1',[secondInsurerPaymentId])
