@@ -831,7 +831,10 @@ BEGIN
     EXIT WHEN v_remaining<=0;
     v_alloc:=least(v_item.outstanding,v_remaining);
     IF v_alloc<=0 THEN CONTINUE; END IF;
-    UPDATE public.service_charges SET insurer_paid_xaf=insurer_paid_xaf+v_alloc WHERE id=v_item.id;
+    UPDATE public.service_charges
+    SET insurer_paid_xaf=insurer_paid_xaf+v_alloc,
+        amount_paid_xaf=patient_paid_xaf+insurer_paid_xaf+v_alloc
+    WHERE id=v_item.id;
     INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf,payer_type)
     VALUES(v_payment_id,v_item.id,v_alloc,'insurer');
     v_remaining:=v_remaining-v_alloc;
@@ -1041,7 +1044,8 @@ BEGIN
         RAISE EXCEPTION 'Insurer allocation ledger is inconsistent; manual reconciliation is required';
       END IF;
       UPDATE public.service_charges sc
-      SET insurer_paid_xaf=sc.insurer_paid_xaf-v_allocation.amount_xaf
+      SET insurer_paid_xaf=sc.insurer_paid_xaf-v_allocation.amount_xaf,
+          amount_paid_xaf=greatest(sc.amount_paid_xaf-v_allocation.amount_xaf,0)
       WHERE sc.id=v_allocation.service_charge_id;
     END LOOP;
   END IF;
