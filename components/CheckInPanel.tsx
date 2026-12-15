@@ -2,7 +2,7 @@
 
 // components/CheckInPanel.tsx
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useLang } from '@/lib/i18n/LangContext'
