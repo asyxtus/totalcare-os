@@ -403,8 +403,8 @@
     {
       "filename": "187_reception_proceed_without_payment.sql",
       "git_blob_sha": "c77777fa4ae62b538e70dfa9a06b62678c30d4cb",
-      "status": "effect_missing",
-      "evidence": "Prepared on audit/offline-sync-hardening. Not applied to the live database. Adds an authenticated, same-clinic, audited transition from registered to triage while retaining a valid consultation-charge check; payment collection remains in Billing."
+      "status": "applied_live",
+      "evidence": "Applied successfully to Supabase project qotmftzhffapoohuvbtr on 2026-12-15 (migration version 20261215132427). Verified public.advance_registered_visit_to_triage(uuid, uuid) exists as SECURITY DEFINER and authenticated has EXECUTE privilege. No patient records were read or changed."
     }
   ]
 }
