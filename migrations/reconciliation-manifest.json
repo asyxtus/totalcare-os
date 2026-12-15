@@ -4,9 +4,9 @@
   "repository": "asyxtus/totalcare-os",
   "branch": "audit/offline-sync-hardening",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 175,
+  "repository_migration_files": 176,
   "live_ledger_rows": 111,
-  "unrecorded_files": 66,
+  "unrecorded_files": 67,
   "files": [
     {
       "filename": "117_patient_insurance_update.sql",
@@ -405,6 +405,12 @@
       "git_blob_sha": "c77777fa4ae62b538e70dfa9a06b62678c30d4cb",
       "status": "applied_live",
       "evidence": "Applied successfully to Supabase project qotmftzhffapoohuvbtr on 2026-12-15 (migration version 20261215132427). Verified public.advance_registered_visit_to_triage(uuid, uuid) exists as SECURITY DEFINER and authenticated has EXECUTE privilege. No patient records were read or changed."
+    },
+    {
+      "filename": "188_reception_triage_rpc_revoke_anon.sql",
+      "git_blob_sha": "",
+      "status": "applied_live",
+      "evidence": "Applied successfully to Supabase project qotmftzhffapoohuvbtr on 2026-12-15 (migration version 20261215132611). Explicitly revoked anon and PUBLIC execution while retaining authenticated execution."
     }
   ]
 }
