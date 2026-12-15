@@ -117,7 +117,7 @@ export async function collectPatientPaymentAction(
   reference?: string,
   operationId?: string,
 ) {
-  await getCurrentStaff()
+  const staff = await getCurrentStaff()
   const supabase = await createClient()
   const ids = [...new Set((chargeIds ?? []).filter(Boolean))]
   const allowedMethods = new Set(['cash', 'momo', 'orange_money'])
@@ -126,19 +126,47 @@ export async function collectPatientPaymentAction(
   if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
   if (!allowedMethods.has(method)) return { error: 'Mode de paiement non pris en charge.' }
 
+  const splits = [{ method, amount, provider_transaction_ref: reference?.trim() || null }]
   const { data, error } = await supabase.rpc('collect_patient_payment', {
     p_patient_id: patientId,
     p_service_charge_ids: ids,
     p_total_amount_xaf: amount,
-    p_splits: [{ method, amount, provider_transaction_ref: reference?.trim() || null }],
+    p_splits: splits,
     p_operation_id: operationId || randomUUID(),
   })
 
-  if (error) return friendlyError('collect_patient_payment', 'Impossible d\'encaisser ce paiement.', error)
+  let paymentId = data as string | null
+  if (error) {
+    const missingAtomicRpc = error.code === 'PGRST202' || error.code === '42883' ||
+      /could not find the function public\\.collect_patient_payment|function public\\.collect_patient_payment.*does not exist/i.test(error.message ?? '')
+    if (!missingAtomicRpc) return friendlyError('collect_patient_payment', 'Impossible d\'encaisser ce paiement.', error)
+
+    // Safe compatibility path for a pre-migration-186 database: the legacy
+    // RPC can collect only one existing invoice. Never split one cashier
+    // operation across invoices or accept unlinked charges here.
+    const { data: links, error: linksError } = await supabase
+      .from('invoice_items')
+      .select('invoice_id, service_charge_id')
+      .in('service_charge_id', ids)
+    if (linksError) return friendlyError('legacy payment invoice lookup', 'Impossible de vérifier les factures associées à ces frais.', linksError)
+    const linkedIds = new Set((links ?? []).map((row: any) => row.service_charge_id))
+    const invoiceIds = [...new Set((links ?? []).map((row: any) => row.invoice_id))]
+    if (linkedIds.size !== ids.length || invoiceIds.length !== 1) {
+      return { error: 'Cette sélection couvre plusieurs factures ou contient des frais non facturés. La mise à jour du moteur de paiement est nécessaire avant de pouvoir encaisser en toute sécurité.' }
+    }
+    const { data: legacyPaymentId, error: legacyError } = await supabase.rpc('create_payment', {
+      p_invoice_id: invoiceIds[0],
+      p_total_amount_xaf: amount,
+      p_received_by: staff.staffId,
+      p_splits: splits,
+    })
+    if (legacyError || !legacyPaymentId) return friendlyError('create_payment', 'Impossible d\'encaisser ce paiement.', legacyError)
+    paymentId = legacyPaymentId as string
+  }
   revalidatePath('/billing')
   revalidatePath('/reception')
   revalidatePath('/dashboard')
-  return { success: true, paymentId: data as string }
+  return { success: true, paymentId: paymentId as string }
 }
 
 export async function collectPayment(invoiceId: string, formData: FormData, operationId?: string, selectedChargeIds?: string[]) {
