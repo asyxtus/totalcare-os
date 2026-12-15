@@ -48,6 +48,7 @@ interface CheckInPanelProps {
   patientId: string
   activeVisit: ActiveVisit | null
   pendingCharge: PendingCharge | null
+  chargeLookupError?: boolean
   pendingInvoiceId: string | null
   consultationTypes: ConsultationType[]
   doctors: Doctor[]
@@ -89,6 +90,7 @@ const STR = {
     startVisit: 'Démarrer la visite',
     noInvoiceReload: 'Aucune facture à régler pour le moment — rechargez la page.',
     chargeMissing: "Cette visite n'a pas de frais de consultation associés. Contactez un administrateur — ne pas continuer sans corriger ceci.",
+    chargeLookupFailed: "Impossible de vérifier les frais de consultation en raison d'une erreur de base de données. Actualisez la page ou contactez un administrateur — ne continuez pas sans vérification.",
     alreadyPaid: (amt: string) => `Le paiement de ${amt} FCFA a déjà été reçu, mais la visite n'a pas encore avancé. Cliquez pour continuer.`,
     processing: 'Traitement…',
     continue: 'Continuer',
@@ -121,6 +123,7 @@ const STR = {
     startVisit: 'Start visit',
     noInvoiceReload: 'No invoice to settle right now — reload the page.',
     chargeMissing: 'This visit has no associated consultation charge. Contact an administrator — do not continue without fixing this.',
+    chargeLookupFailed: 'The consultation charge could not be verified because the database query failed. Refresh the page or contact an administrator — do not continue without verification.',
     alreadyPaid: (amt: string) => `The ${amt} FCFA payment was already received, but the visit has not advanced yet. Click to continue.`,
     processing: 'Processing…',
     continue: 'Continue',
@@ -142,7 +145,7 @@ const STR = {
 } as const
 
 export default function CheckInPanel({
-  patientId, activeVisit, pendingCharge, pendingInvoiceId, consultationTypes, doctors, statusLabel, appointment,
+  patientId, activeVisit, pendingCharge, chargeLookupError = false, pendingInvoiceId, consultationTypes, doctors, statusLabel, appointment,
 }: CheckInPanelProps) {
   const lang = useLang()
   const t = STR[lang]
@@ -300,7 +303,7 @@ export default function CheckInPanel({
           background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)',
           padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', fontSize: '13px',
         }}>
-          {t.chargeMissing}
+          {chargeLookupError ? t.chargeLookupFailed : t.chargeMissing}
         </div>
       )
     }
