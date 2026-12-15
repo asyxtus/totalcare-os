@@ -31,20 +31,58 @@ export async function getPatientAccountData(patientId: string) {
 
   if (patientError || !patient) return { error: 'Patient introuvable.' }
 
-  const { data: invoices, error: invoicesError } = await supabase
+  // Migration-186 reconciliation columns are not present in every deployed
+  // database. Try the modern projection first, then use schema-stable fields.
+  const modernInvoices = await supabase
     .from('invoices')
     .select('id, invoice_number, total_amount_xaf, payment_reconciliation_required, payment_reconciliation_reason, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, payment_reconciliation_required, payment_reconciliation_reason))')
     .eq('patient_id', patientId)
     .order('created_at', { ascending: false })
 
+  let invoices = modernInvoices.data as any[] | null
+  let invoicesError = modernInvoices.error
+  if (invoicesError) {
+    const legacyInvoices = await supabase
+      .from('invoices')
+      .select('id, invoice_number, total_amount_xaf, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, amount_paid_xaf))')
+      .eq('patient_id', patientId)
+      .order('created_at', { ascending: false })
+    invoices = legacyInvoices.data as any[] | null
+    invoicesError = legacyInvoices.error
+  }
+
   const invoiceChargeRows = (invoices ?? []).flatMap((inv: any) =>
-    (inv.invoice_items ?? []).map((item: any) => ({ ...item, invoice_reconciliation_required: inv.payment_reconciliation_required }))
+    (inv.invoice_items ?? []).map((item: any) => ({ ...item, invoice_reconciliation_required: Boolean(inv.payment_reconciliation_required) }))
   )
+  const invoicedChargeIds = new Set(invoiceChargeRows.map((item: any) => item.service_charge_id).filter(Boolean))
   const collectibleRows = invoiceChargeRows.filter((item: any) =>
     !item.invoice_reconciliation_required && !item.service_charges?.payment_reconciliation_required
   )
-  const patientChargeIds = [...new Set(invoiceChargeRows.map((item: any) => item.service_charge_id).filter(Boolean))]
-  const collectibleChargeIds = new Set(collectibleRows.map((item: any) => item.service_charge_id))
+
+  // Include charges that have not yet been attached to an invoice. These are
+  // still legitimate patient liabilities and must remain visible in the account.
+  const { data: pendingCharges, error: pendingChargesError } = await supabase
+    .from('service_charges')
+    .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, status, created_at')
+    .eq('patient_id', patientId)
+    .neq('status', 'void')
+    .order('created_at', { ascending: false })
+
+  if (invoicesError || pendingChargesError) {
+    return { error: [invoicesError?.message, pendingChargesError?.message].filter(Boolean).join(' · ') }
+  }
+
+  const uninvoicedCharges = (pendingCharges ?? []).filter((charge: any) =>
+    !invoicedChargeIds.has(charge.id)
+  )
+  const patientChargeIds = [...new Set([
+    ...invoiceChargeRows.map((item: any) => item.service_charge_id),
+    ...uninvoicedCharges.map((charge: any) => charge.id),
+  ].filter(Boolean))]
+  const collectibleChargeIds = new Set([
+    ...collectibleRows.map((item: any) => item.service_charge_id),
+    ...uninvoicedCharges.map((charge: any) => charge.id),
+  ])
   const { data: allocations, error: allocationsError } = patientChargeIds.length > 0
     ? await supabase
         .from('payment_allocations')
@@ -52,11 +90,12 @@ export async function getPatientAccountData(patientId: string) {
         .in('service_charge_id', patientChargeIds)
     : { data: [], error: null }
 
-  if (invoicesError || allocationsError) {
-    return { error: [invoicesError?.message, allocationsError?.message].filter(Boolean).join(' · ') }
+  if (allocationsError) {
+    return { error: allocationsError.message }
   }
 
   const paymentMap = new Map<string, any>()
+  const paidByCharge = new Map<string, number>()
   let totalPaid = 0
   let insurerPaid = 0
   for (const allocation of allocations ?? []) {
@@ -65,7 +104,11 @@ export async function getPatientAccountData(patientId: string) {
     if (!payment) continue
     if (payment.status === 'completed') {
       if (collectibleChargeIds.has(allocation.service_charge_id)) {
-        if (allocation.payer_type === 'patient') totalPaid += Number(allocation.amount_xaf)
+        if (allocation.payer_type === 'patient') {
+          const amount = Number(allocation.amount_xaf)
+          totalPaid += amount
+          paidByCharge.set(allocation.service_charge_id, (paidByCharge.get(allocation.service_charge_id) ?? 0) + amount)
+        }
         if (allocation.payer_type === 'insurer') insurerPaid += Number(allocation.amount_xaf)
       }
     }
@@ -79,13 +122,27 @@ export async function getPatientAccountData(patientId: string) {
     new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
   )
 
+  const uninvoicedPatientBalances = uninvoicedCharges.map((charge: any) => {
+    const patientPortion = charge.patient_portion_xaf != null
+      ? Number(charge.patient_portion_xaf)
+      : Math.max(0, Number(charge.amount_xaf) - Number(charge.insurer_portion_xaf ?? 0))
+    const allocatedPaid = paidByCharge.get(charge.id) ?? 0
+    // Older deployments may have a denormalized amount_paid_xaf without a
+    // corresponding allocation row; do not lose that historical payment.
+    const paid = Math.max(allocatedPaid, Number(charge.amount_paid_xaf ?? 0))
+    return { ...charge, patient_portion_xaf: patientPortion, patient_paid_xaf: paid, balance_xaf: Math.max(0, patientPortion - paid) }
+  })
+  const legacyUnallocatedPaid = uninvoicedPatientBalances.reduce((sum: number, charge: any) =>
+    sum + Math.max(0, Number(charge.patient_paid_xaf) - (paidByCharge.get(charge.id) ?? 0)), 0)
+  totalPaid += legacyUnallocatedPaid
+
   const totalCharged = collectibleRows.reduce((sum: number, item: any) => {
     const charge = item.service_charges
     const patientPortion = charge?.patient_portion_xaf != null
       ? Number(charge.patient_portion_xaf)
       : Math.max(0, Number(item.amount_xaf) - Number(charge?.insurer_portion_xaf ?? 0))
     return sum + patientPortion
-  }, 0)
+  }, 0) + uninvoicedPatientBalances.reduce((sum: number, charge: any) => sum + Number(charge.patient_portion_xaf), 0)
   const insurerCharged = collectibleRows.reduce((sum: number, item: any) => {
     return sum + Number(item.service_charges?.insurer_portion_xaf ?? 0)
   }, 0)
@@ -114,6 +171,7 @@ export async function getPatientAccountData(patientId: string) {
   return {
     patient,
     invoices: invoices ?? [],
+    uninvoicedCharges: uninvoicedPatientBalances,
     payments,
     totals: { charged: totalCharged, paid: totalPaid, balance, insurerCharged, insurerPaid, insurerBalance, reconciliationHoldCount: (invoices ?? []).filter((inv: any) => inv.payment_reconciliation_required).length + invoiceChargeRows.filter((item: any) => item.service_charges?.payment_reconciliation_required).length },
     depositBalance: Number(depositBalance ?? 0),
