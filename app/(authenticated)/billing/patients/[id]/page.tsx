@@ -61,7 +61,7 @@ export default async function PatientBillingAccountPage({
         .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, status')
         .eq('patient_id', id).neq('status', 'void').order('created_at', { ascending: false })
     : null
-  const pendingCharges = modernPendingCharges.data ?? legacyPendingCharges?.data ?? []
+  const pendingCharges: any[] = (modernPendingCharges.data ?? legacyPendingCharges?.data ?? []) as any[]
   const uninvoicedCharges = (pendingCharges ?? []).filter(sc =>
     !invoicedChargeIds.has(sc.id) && (sc.payment_reconciliation_required ||
       Number(sc.patient_portion_xaf ?? Math.max(Number(sc.amount_xaf) - Number(sc.insurer_portion_xaf ?? 0), 0)) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0))
