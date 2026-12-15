@@ -35,6 +35,7 @@ begin
   from public.staff s
   where s.id = p_staff_id
     and s.clinic_id = v_visit.clinic_id
+    and s.auth_user_id = auth.uid()
     and s.is_active = true;
 
   if v_role is null or v_role not in ('admin', 'receptionist', 'doctor', 'billing_clerk') then
