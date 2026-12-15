@@ -3,7 +3,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { revalidatePath } from 'next/cache'
-import { randomUUID } from 'node:crypto'
 
 export async function deferLabOrderItem(itemId: string, reason?: string) {
   const staff = await getCurrentStaff()
@@ -42,9 +41,8 @@ export async function collectLabPayment(
   amount: number,
   method: string,
   reference?: string,
-  operationId?: string,
 ) {
-  await getCurrentStaff()
+  const staff = await getCurrentStaff()
   const supabase = await createClient()
   const ids = [...new Set((itemIds || []).filter(Boolean))]
   if (!invoiceId || !ids.length) return { error: 'Les examens sélectionnés sont requis.' }
@@ -55,25 +53,15 @@ export async function collectLabPayment(
     return { error: 'Mode de paiement non pris en charge.' }
   }
 
-  const [{ data: invoice, error: invoiceError }, { data: items, error: itemsError }] = await Promise.all([
-    supabase.from('invoices').select('patient_id, invoice_items(service_charge_id)').eq('id', invoiceId).maybeSingle(),
-    supabase.from('lab_order_items').select('id, service_charge_id').in('id', ids),
-  ])
-  if (invoiceError || !invoice) return { error: invoiceError?.message || 'Facture introuvable.' }
-  if (itemsError || !items || items.length !== ids.length) return { error: itemsError?.message || 'Un examen sélectionné est introuvable.' }
-
-  const invoiceChargeIds = new Set((invoice.invoice_items ?? []).map((row: { service_charge_id: string }) => row.service_charge_id))
-  const chargeIds = items.map((row: { service_charge_id: string | null }) => row.service_charge_id).filter((id): id is string => Boolean(id))
-  if (chargeIds.length !== ids.length || chargeIds.some(id => !invoiceChargeIds.has(id))) {
-    return { error: 'Les examens sélectionnés ne correspondent pas à cette facture.' }
-  }
-
-  const { data, error } = await supabase.rpc('collect_patient_payment', {
-    p_patient_id: invoice.patient_id,
-    p_service_charge_ids: chargeIds,
+  // This dedicated RPC predates migration 186 and remains the correct
+  // laboratory-specific collection contract on the current live schema.
+  const { data, error } = await supabase.rpc('collect_selected_lab_payment', {
+    p_invoice_id: invoiceId,
+    p_lab_order_item_ids: ids,
     p_total_amount_xaf: amount,
-    p_splits: [{ method: normalizedMethod, amount, provider_transaction_ref: reference?.trim() || null }],
-    p_operation_id: operationId || randomUUID(),
+    p_received_by: staff.staffId,
+    p_method: normalizedMethod,
+    p_reference: reference?.trim() || null,
   })
   if (error) return { error: error.message || "Impossible d'encaisser le paiement." }
   revalidatePath('/billing'); revalidatePath('/reception'); revalidatePath('/laboratory'); revalidatePath('/dashboard')
