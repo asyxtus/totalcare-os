@@ -6,7 +6,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useLang } from '@/lib/i18n/LangContext'
-import { startCheckIn, collectPaymentAndProceed, flagEmergencyAndProceed, proceedPastGateOnly } from '@/lib/actions/checkin'
+import { startCheckIn, flagEmergencyAndProceed, proceedPastGateOnly } from '@/lib/actions/checkin'
 
 interface ConsultationType {
   id: string
@@ -152,7 +152,6 @@ export default function CheckInPanel({
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const router = useRouter()
-  const operationIdRef = useRef<string | null>(null)
   const remainingDue = pendingCharge
     ? Math.max(0, Number(pendingCharge.patient_portion_xaf ?? (pendingCharge.amount_xaf - Number(pendingCharge.insurer_portion_xaf ?? 0))) - Number(pendingCharge.patient_paid_xaf ?? pendingCharge.amount_paid_xaf ?? 0))
     : 0
@@ -167,34 +166,6 @@ export default function CheckInPanel({
     setSubmitting(false)
     // No redirect on success — startCheckIn calls revalidatePath, and this
     // client component's parent server page re-renders with the new state.
-  }
-
-  async function handlePayment(formData: FormData) {
-    if (!activeVisit || !pendingInvoiceId || !pendingCharge) {
-      setError(t.noInvoiceReload)
-      return
-    }
-    setError(null)
-    setSubmitting(true)
-    const operationId = operationIdRef.current ?? crypto.randomUUID()
-    operationIdRef.current = operationId
-    const receiptWindow = window.open('about:blank', '_blank')
-    try {
-      const result = await collectPaymentAndProceed(activeVisit.id, pendingInvoiceId, pendingCharge.id, remainingDue, formData, operationId)
-      if (result && 'error' in result && result.error) {
-        receiptWindow?.close()
-        setError(result.error)
-      } else if ('paymentId' in result && result.paymentId) {
-        operationIdRef.current = null
-        if (receiptWindow) receiptWindow.location.href = `/print/payments/${result.paymentId}`
-        router.push('/dashboard')
-      }
-    } catch {
-      receiptWindow?.close()
-      setError(lang === 'fr' ? 'Impossible d’enregistrer le paiement. Réessayez.' : 'Unable to record payment. Please retry.')
-    } finally {
-      setSubmitting(false)
-    }
   }
 
   async function handleEmergency(formData: FormData) {
@@ -293,102 +264,39 @@ export default function CheckInPanel({
     )
   }
 
-  // STATE 2: registered, awaiting payment
-  if (activeVisit.status === 'registered' && !activeVisit.is_emergency) {
-    if (!pendingCharge) {
-      // Visit exists but its charge wasn't found — a real inconsistency
-      // worth surfacing plainly rather than showing a broken payment form.
-      return (
-        <div style={{
-          background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)',
-          padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', fontSize: '13px',
-        }}>
-          {chargeLookupError ? t.chargeLookupFailed : t.chargeMissing}
-        </div>
-      )
-    }
-
-    // RECOVERY STATE: the charge is already fully paid (a prior attempt
-    // succeeded server-side even though the UI didn't reflect it at the
-    // time) but the visit never advanced. Showing the payment form here
-    // would only produce the "would exceed invoice total" error again —
-    // instead, offer to just complete the stalled transition.
-    if (pendingCharge.status === 'paid') {
-      return (
-        <div style={{
-          background: 'var(--color-success-bg)', border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1rem',
-        }}>
-          <p style={{ fontSize: '13px', color: 'var(--color-success-text)', margin: '0 0 10px' }}>
-            {t.alreadyPaid(pendingCharge.amount_xaf.toLocaleString(t.locale))}
-          </p>
-          {errorBanner}
-          <button onClick={handleRecovery} disabled={submitting} style={{
-            background: 'var(--color-accent)', color: 'var(--color-accent-text-on)',
-            border: 'none', padding: '9px 16px', borderRadius: 'var(--radius-sm)',
-            fontSize: '13px', fontWeight: 500, cursor: submitting ? 'default' : 'pointer',
-            opacity: submitting ? 0.7 : 1,
-          }}>
-            {submitting ? t.processing : t.continue}
-          </button>
-        </div>
-      )
-    }
-
+  // STATE 2: registered. Reception prepares the charge; payment is
+  // collected separately by the Billing & Cashier team.
+  if (activeVisit.status === 'registered') {
     return (
       <div style={{
         background: 'var(--color-warning-bg)', border: '1px solid var(--color-border)',
         borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1rem',
       }}>
-        <p style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-warning-text)', margin: '0 0 10px' }}>
-          {t.awaitingPayment(remainingDue.toLocaleString(t.locale))}
-          {pendingCharge.status === 'partial' ? t.partial : ''}
+        <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-warning-text)', margin: '0 0 6px' }}>
+          {lang === 'fr' ? 'Visite enregistrée — paiement à effectuer séparément' : 'Visit registered — payment handled separately'}
+        </p>
+        <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>
+          {pendingCharge
+            ? (lang === 'fr'
+              ? `Montant à régler au service Facturation : ${remainingDue.toLocaleString(t.locale)} FCFA.`
+              : `Amount due at Billing: ${remainingDue.toLocaleString(t.locale)} FCFA.`)
+            : (lang === 'fr'
+              ? 'La facture sera vérifiable dans le compte patient. Le patient peut poursuivre vers le triage.'
+              : 'The invoice can be checked in the patient account. The patient may proceed to triage.')}
+          {chargeLookupError && (lang === 'fr' ? ' Vérification du montant indisponible ; signalez-le à la caisse.' : ' Amount lookup unavailable; alert the cashier.')}
         </p>
         {errorBanner}
-
-        {pendingCharge.payment_reconciliation_required ? (
-          <p style={{ fontSize: '13px', color: 'var(--color-critical-text)' }}>
-            {pendingCharge.payment_reconciliation_reason || (lang === 'fr' ? 'Rapprochement requis avant encaissement.' : 'Reconciliation is required before collection.')}
-          </p>
-        ) : !pendingInvoiceId ? (
-          <p style={{ fontSize: '13px', color: 'var(--color-critical-text)' }}>
-            {t.noInvoiceForCharge}
-          </p>
-        ) : (
-          <form action={handlePayment} style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-            <select name="payment_method" required style={{ ...inputStyle, flex: 1 }} defaultValue="cash" onChange={() => { operationIdRef.current = null }}>
-              <option value="cash">{t.cash}</option>
-              <option value="momo">MTN MoMo</option>
-              <option value="orange_money">Orange Money</option>
-            </select>
-            <input name="provider_transaction_ref" placeholder={t.txRef} style={{ ...inputStyle, flex: 1 }} onChange={() => { operationIdRef.current = null }} />
-            <button type="submit" disabled={submitting} style={{
-              background: 'var(--color-accent)', color: 'var(--color-accent-text-on)',
-              border: 'none', padding: '9px 16px', borderRadius: 'var(--radius-sm)',
-              fontSize: '13px', fontWeight: 500, cursor: submitting ? 'default' : 'pointer',
-              whiteSpace: 'nowrap', opacity: submitting ? 0.7 : 1,
-            }}>
-              {submitting ? t.collecting : t.collect}
-            </button>
-          </form>
-        )}
-
-        <details>
-          <summary style={{ fontSize: '12px', color: 'var(--color-critical-text)', cursor: 'pointer' }}>
-            {t.flagEmergency}
-          </summary>
-          <form action={handleEmergency} style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-            <input name="emergency_reason" required placeholder={t.emergencyReason} style={{ ...inputStyle, flex: 1 }} />
-            <button type="submit" disabled={submitting} style={{
-              background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)',
-              border: '1px solid var(--color-critical-text)', padding: '9px 16px',
-              borderRadius: 'var(--radius-sm)', fontSize: '13px', fontWeight: 500,
-              cursor: submitting ? 'default' : 'pointer', whiteSpace: 'nowrap', opacity: submitting ? 0.7 : 1,
-            }}>
-              {t.confirmEmergency}
-            </button>
-          </form>
-        </details>
+        <button onClick={handleRecovery} disabled={submitting} style={{
+          background: 'var(--color-accent)', color: 'var(--color-accent-text-on)',
+          border: 'none', padding: '9px 16px', borderRadius: 'var(--radius-sm)',
+          fontSize: '13px', fontWeight: 500, cursor: submitting ? 'default' : 'pointer',
+          opacity: submitting ? 0.7 : 1,
+        }}>
+          {submitting ? t.processing : (lang === 'fr' ? 'Continuer vers le triage' : 'Proceed to triage')}
+        </button>
+        <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>
+          {lang === 'fr' ? 'Aucun paiement n’est encaissé à la réception.' : 'No payment is collected at reception.'}
+        </p>
       </div>
     )
   }
