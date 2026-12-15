@@ -185,6 +185,32 @@ export default function PatientAccountTab() {
             </div>
           )}
 
+          {(account.uninvoicedCharges ?? []).filter((charge: any) => Number(charge.balance_xaf) > 0).length > 0 && (
+            <div style={{
+              background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning-text)',
+              borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: '1rem',
+            }}>
+              <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-warning-text)', margin: '0 0 8px' }}>
+                {lang === 'fr' ? 'Frais non facturés' : 'Uninvoiced charges'}
+              </p>
+              {(account.uninvoicedCharges ?? []).filter((charge: any) => Number(charge.balance_xaf) > 0).map((charge: any) => (
+                <div key={charge.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '13px', padding: '3px 0' }}>
+                  <span>{charge.description} <span style={{ color: 'var(--color-text-secondary)', fontSize: '11px' }}>· {charge.category}</span></span>
+                  <strong style={{ fontFamily: 'var(--font-mono)' }}>{Number(charge.balance_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</strong>
+                </div>
+              ))}
+              <div style={{ marginTop: '10px' }}>
+                <CollectPaymentForm
+                  invoiceId={null}
+                  patientId={account.patient.id}
+                  chargeIds={(account.uninvoicedCharges ?? []).filter((charge: any) => Number(charge.balance_xaf) > 0).map((charge: any) => charge.id)}
+                  totalOwed={(account.uninvoicedCharges ?? []).reduce((sum: number, charge: any) => sum + Math.max(0, Number(charge.balance_xaf)), 0)}
+                  onSuccess={refreshAccount}
+                />
+              </div>
+            </div>
+          )}
+
           <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>Factures</p>
           {account.invoices.map((inv: any) => {
             const invoicePayments = account.payments.filter((p: any) => p.invoice_id === inv.id)
