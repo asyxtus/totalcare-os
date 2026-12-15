@@ -170,8 +170,8 @@ export async function collectPaymentAndProceed(
 export async function proceedPastGateOnly(visitId: string) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
-  const { error } = await supabase.rpc('advance_past_reception', { p_visit_id: visitId, p_staff_id: staff.staffId })
-  if (error) return friendlyError('advance_past_reception', 'Impossible de continuer. Contactez un administrateur.', error)
+  const { error } = await supabase.rpc('advance_registered_visit_to_triage', { p_visit_id: visitId, p_staff_id: staff.staffId })
+  if (error) return friendlyError('advance_registered_visit_to_triage', 'Impossible de continuer vers le triage. Vérifiez que la migration 187 est appliquée.', error)
   redirect('/dashboard')
 }
 
