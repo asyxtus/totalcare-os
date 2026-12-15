@@ -26,23 +26,42 @@ export default async function PatientBillingAccountPage({
 
   if (error || !patient) notFound()
 
-  const { data: invoices, error: invoicesError } = await supabase
+  const modernInvoices = await supabase
     .from('invoices')
     .select('id, invoice_number, total_amount_xaf, patient_total_xaf, patient_paid_xaf, insurer_total_xaf, insurer_paid_xaf, unapplied_amount_xaf, payment_reconciliation_required, payment_reconciliation_reason, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required, payment_reconciliation_reason))')
     .eq('patient_id', id)
     .order('created_at', { ascending: false })
+
+  let invoices = modernInvoices.data
+  let invoicesError = modernInvoices.error
+  if (invoicesError) {
+    // Migration-186 fields are optional until the live database is upgraded.
+    const legacyInvoices = await supabase
+      .from('invoices')
+      .select('id, invoice_number, total_amount_xaf, amount_paid_xaf, status, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, amount_paid_xaf))')
+      .eq('patient_id', id)
+      .order('created_at', { ascending: false })
+    invoices = legacyInvoices.data as any
+    invoicesError = legacyInvoices.error
+  }
 
   // service_charges are linked to invoices through invoice_items, not an
   // invoice_id column on service_charges. Build the set from the actual link.
   const invoicedChargeIds = new Set((invoices ?? []).flatMap((inv: any) =>
     (inv.invoice_items ?? []).map((item: any) => item.service_charge_id)
   ))
-  const { data: pendingCharges } = await supabase
+  const modernPendingCharges = await supabase
     .from('service_charges')
     .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required, status')
     .eq('patient_id', id)
     .neq('status', 'void')
     .order('created_at', { ascending: false })
+  const legacyPendingCharges = modernPendingCharges.error
+    ? await supabase.from('service_charges')
+        .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, status')
+        .eq('patient_id', id).neq('status', 'void').order('created_at', { ascending: false })
+    : null
+  const pendingCharges = modernPendingCharges.data ?? legacyPendingCharges?.data ?? []
   const uninvoicedCharges = (pendingCharges ?? []).filter(sc =>
     !invoicedChargeIds.has(sc.id) && (sc.payment_reconciliation_required ||
       Number(sc.patient_portion_xaf ?? Math.max(Number(sc.amount_xaf) - Number(sc.insurer_portion_xaf ?? 0), 0)) > Number(sc.patient_paid_xaf ?? sc.amount_paid_xaf ?? 0))
@@ -59,7 +78,7 @@ export default async function PatientBillingAccountPage({
         .in('service_charge_id', patientChargeIds)
     : { data: [], error: null }
 
-  const rpcErrors = [invoicesError?.message, paymentsError?.message].filter(Boolean)
+  const rpcErrors = [invoicesError?.message, modernPendingCharges.error?.message && !legacyPendingCharges?.data ? modernPendingCharges.error.message : null, paymentsError?.message].filter(Boolean)
 
   return (
     <div style={{ maxWidth: '750px' }}>
