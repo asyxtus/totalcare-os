@@ -408,7 +408,7 @@
     },
     {
       "filename": "188_reception_triage_rpc_revoke_anon.sql",
-      "git_blob_sha": "",
+      "git_blob_sha": "e8db974e906f92bf6d60e35740573201898825b0",
       "status": "applied_live",
       "evidence": "Applied successfully to Supabase project qotmftzhffapoohuvbtr on 2026-12-15 (migration version 20261215132611). Explicitly revoked anon and PUBLIC execution while retaining authenticated execution."
     }
