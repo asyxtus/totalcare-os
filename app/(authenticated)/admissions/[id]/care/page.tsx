@@ -113,14 +113,14 @@ export default async function InpatientCarePage({
   // and each item's administration log.
   const { data: prescriptions } = await supabase
     .from('prescriptions')
-    .select('id')
+    .select('id, created_at')
     .eq('visit_id', admission.visit_id)
 
   const prescriptionIds = (prescriptions ?? []).map((p) => p.id)
   const { data: rxItemsRaw, error: rxItemsError } = prescriptionIds.length > 0
     ? await supabase
         .from('prescription_items')
-        .select('id, drug_name_freetext, dose, route, frequency, products(name)')
+        .select('id, prescription_id, drug_name_freetext, dose, route, frequency, quantity_prescribed, products(name)')
         .in('prescription_id', prescriptionIds)
     : { data: [], error: null }
   if (rxItemsError) rpcErrors.push(`prescription_items: ${rxItemsError.message}`)
@@ -153,6 +153,22 @@ export default async function InpatientCarePage({
   for (const d of dispensingRaw ?? []) {
     dispensedTotalByItem.set(d.prescription_item_id, (dispensedTotalByItem.get(d.prescription_item_id) ?? 0) + d.quantity_dispensed)
   }
+
+  const prescriptionHistory = (prescriptions ?? []).map((rx: any) => ({
+    id: rx.id,
+    created_at: rx.created_at,
+    items: (rxItemsRaw ?? [])
+      .filter((item: any) => item.prescription_id === rx.id)
+      .map((item: any) => ({
+        id: item.id,
+        name: item.products?.name ?? item.drug_name_freetext ?? (lang === 'fr' ? 'Médicament' : 'Medication'),
+        dose: item.dose,
+        route: item.route,
+        frequency: item.frequency,
+        quantity: Number(item.quantity_prescribed ?? 0),
+        dispensed: dispensedTotalByItem.get(item.id) ?? 0,
+      })),
+  })).sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 
   const marItems = (rxItemsRaw ?? []).map((item: any) => ({
     id: item.id,
@@ -264,7 +280,7 @@ export default async function InpatientCarePage({
 
   const roundsContent = <RoundsTab admissionId={id} notes={notes} canEdit={isAdmitted} />
   const marContent = <MARTab admissionId={id} items={marItems} />
-  const careContent = <CareTab admissionId={id} products={(products ?? []).map((p: any) => ({
+  const careContent = <CareTab admissionId={id} prescriptionHistory={prescriptionHistory} products={(products ?? []).map((p: any) => ({
     id: p.product_id,
     name: p.name,
     dosageForm: p.dosage_form ?? null,
