@@ -120,7 +120,7 @@ export default async function PrintClinicalSummaryPage({
     .select(`
       id, started_at, completed_at, signed_at,
       subjective_notes, examination_notes, diagnosis, diagnosis_code, treatment_plan,
-      staff(full_name, license_number)
+      doctor:staff!consultations_doctor_id_fkey(full_name, license_number)
     `)
     .eq('visit_id', visitId)
     .order('started_at', { ascending: true })
@@ -170,7 +170,7 @@ export default async function PrintClinicalSummaryPage({
   }
 
   const consultationRows = (consultations ?? []) as any[]
-  const attendingDoctor = consultationRows[consultationRows.length - 1]?.staff ?? null
+  const attendingDoctor = consultationRows[consultationRows.length - 1]?.doctor ?? null
 
   const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
 
@@ -359,7 +359,7 @@ export default async function PrintClinicalSummaryPage({
         <>
           <SectionHeader lang={lang} fr="Consultations et notes cliniques" en="Consultations and clinical notes" />
           {consultations.map((consultation: any, consultationIndex: number) => {
-            const doctor = consultation.staff
+            const doctor = consultation.doctor
             const rawSubjective = consultation.subjective_notes ?? ''
             const subjectiveParts = rawSubjective.split(rosMarker)
             const subjectiveText = subjectiveParts[0]?.trim()
