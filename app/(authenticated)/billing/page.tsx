@@ -41,12 +41,18 @@ export default async function BillingPage() {
 
   const { data: todayPayments } = await supabase
     .from('payments')
-    .select('total_amount_xaf')
+    .select('total_amount_xaf, payment_splits(method, amount_xaf)')
     .eq('clinic_id', staff.clinicId)
     .eq('status', 'completed')
     .gte('created_at', todayStart.toISOString())
 
-  const totalRevenueToday = (todayPayments ?? []).reduce((sum, p) => sum + Number(p.total_amount_xaf), 0)
+  const totalRevenueToday = (todayPayments ?? []).reduce((sum, payment: any) => {
+    const splits = payment.payment_splits ?? []
+    // Applying a previously funded deposit is an internal transfer, not new revenue.
+    return sum + (splits.length
+      ? splits.filter((split: any) => split.method !== 'deposit').reduce((subtotal: number, split: any) => subtotal + Number(split.amount_xaf), 0)
+      : Number(payment.total_amount_xaf))
+  }, 0)
 
   const totalOutstanding = (queueRows ?? []).reduce((sum: number, r: any) => sum + Number(r.balance_xaf), 0)
   const patientsInQueue = (queueRows ?? []).length
@@ -215,18 +221,25 @@ export default async function BillingPage() {
   // as a call-to-action rather than buried in claim history.
   const { data: outstandingByInsurer } = await supabase
     .from('service_charges')
-    .select('insurer_id, insurer_portion_xaf, insurers(name)')
+    .select('id, insurer_id, insurer_portion_xaf, insurer_paid_xaf, payment_reconciliation_required, insurers(name)')
     .eq('clinic_id', staff.clinicId)
     .in('status', ['pending', 'partial', 'paid'])
     .not('insurer_id', 'is', null)
     .not('insurer_portion_xaf', 'is', null)
 
+  // Only charges not already attached to a claim belong in the "create claim" queue.
+  const { data: claimedChargeRows } = await supabase
+    .from('insurance_claim_items')
+    .select('service_charge_id')
+  const claimedChargeIds = new Set((claimedChargeRows ?? []).map((row: any) => row.service_charge_id))
+
   // Group by insurer: sum unclaimed portions
   const outstandingMap = new Map<string, { name: string; total: number }>()
   for (const sc of outstandingByInsurer ?? []) {
+    if ((sc as any).payment_reconciliation_required || claimedChargeIds.has((sc as any).id)) continue
     const key = (sc as any).insurer_id
     const existing = outstandingMap.get(key) ?? { name: (sc as any).insurers?.name ?? '—', total: 0 }
-    existing.total += Number((sc as any).insurer_portion_xaf ?? 0)
+    existing.total += Math.max(0, Number((sc as any).insurer_portion_xaf ?? 0) - Number((sc as any).insurer_paid_xaf ?? 0))
     outstandingMap.set(key, existing)
   }
   const outstandingInsurers = Array.from(outstandingMap.entries()).map(([id, v]) => ({ insurer_id: id, ...v }))
@@ -247,6 +260,27 @@ export default async function BillingPage() {
     .eq('clinic_id', staff.clinicId)
     .order('created_at', { ascending: false })
 
+  const claimIds = (claimsData ?? []).map((claim: any) => claim.id)
+  const { data: claimItems } = claimIds.length
+    ? await supabase.from('insurance_claim_items').select('claim_id, service_charge_id').in('claim_id', claimIds)
+    : { data: [] }
+  const claimIdByCharge = new Map((claimItems ?? []).map((item: any) => [item.service_charge_id, item.claim_id]))
+  const claimChargeIds = [...claimIdByCharge.keys()]
+  const { data: claimAllocations } = claimChargeIds.length
+    ? await supabase.from('payment_allocations')
+        .select('service_charge_id, amount_xaf, payer_type, payments(status)')
+        .eq('payer_type', 'insurer')
+        .in('service_charge_id', claimChargeIds)
+    : { data: [] }
+  const receivedByClaim = new Map<string, number>()
+  for (const allocation of claimAllocations ?? []) {
+    const payment = Array.isArray((allocation as any).payments) ? (allocation as any).payments[0] : (allocation as any).payments
+    const claimId = claimIdByCharge.get((allocation as any).service_charge_id)
+    if (payment?.status === 'completed' && claimId) {
+      receivedByClaim.set(claimId, (receivedByClaim.get(claimId) ?? 0) + Number((allocation as any).amount_xaf))
+    }
+  }
+
   const insuranceContent = (
     <InsuranceTab
       insurers={insurersData ?? []}
@@ -257,6 +291,7 @@ export default async function BillingPage() {
         status: c.status,
         total_claimed_xaf: c.total_claimed_xaf,
         total_approved_xaf: c.total_approved_xaf,
+        received_xaf: receivedByClaim.get(c.id) ?? 0,
         submitted_at: c.submitted_at,
         created_at: c.created_at,
         insurer_name: c.insurers?.name ?? '—',

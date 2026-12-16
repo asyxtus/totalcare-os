@@ -16,7 +16,7 @@ export default function OfflineConsultationContextSync() {
     const visitId = match[1]
     void getOfflineConsultationContext(visitId).then(async (context) => {
       if (!context) return
-      await setOfflineCache(`consultation:${context.clinicId}:${context.visitId}`, context, 12 * 60 * 60 * 1000)
+      await setOfflineCache(`consultation:${context.clinicId}:${context.staffId}:${context.visitId}`, context, 12 * 60 * 60 * 1000)
     }).catch(() => {})
   }, [pathname])
 

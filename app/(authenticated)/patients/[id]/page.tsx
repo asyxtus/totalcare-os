@@ -27,11 +27,57 @@ export default async function PatientDetailPage({ params, searchParams }: { para
     if (appt) appointmentForCheckIn = { id: appt.id, service_price_id: appt.service_price_id, doctor_id: appt.doctor_id, reason: appt.reason }
   }
 
-  let pendingCharge: { id: string; amount_xaf: number; amount_paid_xaf: number; status: string } | null = null
+  let pendingCharge: { id: string; amount_xaf: number; amount_paid_xaf: number; patient_portion_xaf: number | null; insurer_portion_xaf: number | null; patient_paid_xaf: number; payment_reconciliation_required?: boolean; payment_reconciliation_reason?: string | null; status: string } | null = null
   let pendingInvoiceId: string | null = null
+  let chargeLookupError = false
   if (activeVisit?.status === 'registered' && !activeVisit.is_emergency) {
-    const { data: charge } = await supabase.from('service_charges').select('id, amount_xaf, amount_paid_xaf, status').eq('visit_id', activeVisit.id).eq('category', 'consultation').neq('status', 'void').order('created_at', { ascending: false }).limit(1).maybeSingle()
-    if (charge) { pendingCharge = charge; const { data: invoice } = await supabase.from('invoices').select('id').eq('visit_id', activeVisit.id).limit(1).maybeSingle(); pendingInvoiceId = invoice?.id ?? null }
+    const chargeFilters = (query: any) => query
+      .eq('visit_id', activeVisit.id)
+      .eq('category', 'consultation')
+      .neq('status', 'void')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    const modernChargeResult = await chargeFilters(
+      supabase.from('service_charges').select('id, amount_xaf, amount_paid_xaf, patient_portion_xaf, insurer_portion_xaf, patient_paid_xaf, payment_reconciliation_required, payment_reconciliation_reason, status')
+    )
+
+    let charge = modernChargeResult.data
+    if (modernChargeResult.error) {
+      // Migration 186 adds the payer-specific paid and reconciliation fields.
+      // Retry against the pre-186 schema rather than treating a schema mismatch
+      // as proof that the visit has no consultation charge.
+      const legacyChargeResult = await chargeFilters(
+        supabase.from('service_charges').select('id, amount_xaf, amount_paid_xaf, patient_portion_xaf, insurer_portion_xaf, status')
+      )
+      if (legacyChargeResult.error) {
+        chargeLookupError = true
+        console.error('Consultation charge lookup failed:', legacyChargeResult.error)
+      } else if (legacyChargeResult.data) {
+        charge = {
+          ...legacyChargeResult.data,
+          patient_paid_xaf: legacyChargeResult.data.amount_paid_xaf,
+          payment_reconciliation_required: false,
+          payment_reconciliation_reason: null,
+        }
+      }
+    }
+
+    if (charge) {
+      pendingCharge = {
+        ...charge,
+        patient_paid_xaf: Number(charge.patient_paid_xaf ?? charge.amount_paid_xaf ?? 0),
+      }
+      const { data: invoice, error: invoiceError } = await supabase
+        .from('invoices')
+        .select('id')
+        .eq('visit_id', activeVisit.id)
+        .limit(1)
+        .maybeSingle()
+      if (invoiceError) console.error('Visit invoice lookup failed:', invoiceError)
+      pendingInvoiceId = invoice?.id ?? null
+    }
   }
 
   let consultationTypes: { id: string; service_name: string; price_xaf: number }[] = []
@@ -58,7 +104,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
   return <div style={{ maxWidth: '520px' }}>
     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1.25rem' }}><Link href="/patients" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '14px' }}>←</Link><div><h1 style={{ fontSize: '18px', fontWeight: 500, margin: 0 }}>{patient.full_name}</h1><p style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{patient.patient_code}</p></div></div>
     {patient.allergies && <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', fontSize: '13px', fontWeight: 500 }}>⚠ Allergies : {patient.allergies}</div>}
-    <CheckInPanel patientId={id} activeVisit={activeVisit ?? null} pendingCharge={pendingCharge} pendingInvoiceId={pendingInvoiceId} consultationTypes={consultationTypes} doctors={doctors} statusLabel={activeVisit ? (VISIT_STATUS_LABELS_FR[activeVisit.status] ?? activeVisit.status) : ''} appointment={appointmentForCheckIn} />
+    <CheckInPanel patientId={id} activeVisit={activeVisit ?? null} pendingCharge={pendingCharge} chargeLookupError={chargeLookupError} pendingInvoiceId={pendingInvoiceId} consultationTypes={consultationTypes} doctors={doctors} statusLabel={activeVisit ? (VISIT_STATUS_LABELS_FR[activeVisit.status] ?? activeVisit.status) : ''} appointment={appointmentForCheckIn} />
     <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '0.5rem 1rem' }}>{row('Sexe', patient.sex)}{row('Âge', ageDisplay)}{row('Date de naissance', patient.date_of_birth)}{row('CNI', patient.national_id_number)}{row(lang==='fr'?'Téléphone':'Phone', patient.phone)}{row('Quartier', patient.quartier)}{row('Ville', patient.city)}{row(lang==='fr'?'Personne à contacter':'Emergency contact', patient.next_of_kin_name)}{row(lang==='fr'?'Téléphone contact':'Contact phone', patient.next_of_kin_phone)}{row('Allergies', patient.allergies)}{row('Maladies chroniques', patient.chronic_conditions)}{row(lang==='fr'?'Catégorie de paiement':'Payment category', ({ cash: 'Comptant / Cash', employer_scheme: 'Régime employeur / Employer scheme', private_insurance: 'Assurance privée / Private insurance' } as Record<string,string>)[patient.payment_category as string] ?? patient.payment_category)}{patient.status !== 'active' && row('Statut', patient.status === 'deceased' ? (lang==='fr'?'Décédé(e)':'Deceased') : (lang==='fr'?'Inactif':'Inactive'))}</div>
     <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '1.25rem 0 8px' }}>Consultations</p>
     {(!consultationHistory || !consultationHistory.length) && <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Aucune consultation terminée.':'No completed consultations.'}</p>}

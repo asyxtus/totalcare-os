@@ -1,0 +1,424 @@
+{
+  "schema_version": 1,
+  "audit_date": "2026-12-16",
+  "repository": "asyxtus/totalcare-os",
+  "branch": "audit/offline-sync-hardening",
+  "ledger_table": "public.schema_migrations",
+  "repository_migration_files": 177,
+  "live_ledger_rows": 111,
+  "unrecorded_files": 68,
+  "files": [
+    {
+      "filename": "117_patient_insurance_update.sql",
+      "git_blob_sha": "d9e3507fae0c7696018ad6c3f1f0f559150feddb",
+      "status": "effect_present",
+      "evidence": "patient_insurance.updated_at and patient_insurance_updated_at trigger are present; ledger filename differs."
+    },
+    {
+      "filename": "118_cleanup_orphan_duplicate_products.sql",
+      "git_blob_sha": "94f6187238f687537697b58369aceb4d338981cf",
+      "status": "effect_present",
+      "evidence": "cleanup_orphan_duplicate_products(uuid) exists; exact function-body equivalence not yet verified."
+    },
+    {
+      "filename": "124_product_duplicate_protection.sql",
+      "git_blob_sha": "b2a837140c812a196f79ecb716b4886b814e0638",
+      "status": "effect_missing",
+      "evidence": "idx_products_active_identity_per_clinic is absent. Aggregate duplicate check found zero active duplicate groups at audit time."
+    },
+    {
+      "filename": "129_fix_patient_update_rls.sql",
+      "git_blob_sha": "941490833fe87951bbd55e77cf6929ad35cd9571",
+      "status": "effect_present",
+      "evidence": "patients_update_staff policy is present; exact policy equivalence still requires review."
+    },
+    {
+      "filename": "132_consultation_multiple_diagnoses.sql",
+      "git_blob_sha": "8599645ac807692319357fac4597207da1c7f45b",
+      "status": "effect_present",
+      "evidence": "consultation_diagnoses table, expected indexes and staff policies are present."
+    },
+    {
+      "filename": "133_atomic_consultation_diagnoses.sql",
+      "git_blob_sha": "da3d7facaa93f7b9836791d1f74ddc2a8b0657a5",
+      "status": "effect_present",
+      "evidence": "save_consultation_diagnoses(uuid,uuid,uuid,text,text,text,jsonb) exists."
+    },
+    {
+      "filename": "134_sync_legacy_diagnosis_summary.sql",
+      "git_blob_sha": "84b93b4aaaf9de6c5ea20158cfc4bfbebe7a8876",
+      "status": "effect_present",
+      "evidence": "sync_consultation_legacy_diagnosis_summary and consultation_diagnoses_sync_legacy trigger are present."
+    },
+    {
+      "filename": "135_fix_pos_sale_checkout.sql",
+      "git_blob_sha": "968fd91a726e8fa240c45d5ad717f4ecf08b32d4",
+      "status": "effect_present_superseded",
+      "evidence": "record_pos_sale exists, but later migrations 136 and 138 redefine it; historical body is not the live version."
+    },
+    {
+      "filename": "136_fix_pos_sale_movement_type.sql",
+      "git_blob_sha": "7afdb02793eadae99776416eccd5fd9ba012fef2",
+      "status": "effect_present_superseded",
+      "evidence": "record_pos_sale exists, but later migration 138 redefines it; exact final body comparison remains."
+    },
+    {
+      "filename": "137_fix_stock_adjustment_admin.sql",
+      "git_blob_sha": "cf4b0a7834216b1456634da563a0ca88f3863444",
+      "status": "partial",
+      "evidence": "record_stock_adjustment exists; exact authorization and audit behavior has not yet been compared."
+    },
+    {
+      "filename": "137_owner_pos_sales_board_reconciliation.sql",
+      "git_blob_sha": "6a59f67cc1d36bb9090c85cbdee35761a4d706db",
+      "status": "effect_present",
+      "evidence": "pos_daily_reconciliations table, unique/index structures and RLS policies are present."
+    },
+    {
+      "filename": "138_improve_pos_stock_errors.sql",
+      "git_blob_sha": "31e4d92d6dd41cdd01bb30fe45e15eb654970f30",
+      "status": "partial",
+      "evidence": "record_pos_sale exists; exact live body and all error-handling semantics remain to be compared."
+    },
+    {
+      "filename": "139_secure_batch_expiry_correction.sql",
+      "git_blob_sha": "ac93587d609ffc321ec7d1e6d85c361396da8066",
+      "status": "partial",
+      "evidence": "correct_batch_expiry_date exists; caller authorization and exact body need review."
+    },
+    {
+      "filename": "140_integrate_grix_labo_test_catalog.sql",
+      "git_blob_sha": "d63a5c72d86249e5b3fdfff9233481ed93ddc962",
+      "status": "effect_present",
+      "evidence": "GRIX lab_code metadata and unique index exist; 234 lab-code catalogue rows and 234 clinic links are present across three clinics."
+    },
+    {
+      "filename": "141_integrate_grix_into_laboratory_section.sql",
+      "git_blob_sha": "b008a8e6f9b2a3c3160f555351fe6b05de9e667a",
+      "status": "effect_present_with_clinical_review",
+      "evidence": "GRIX catalogue rows exist across all three clinics; 66 rows have starter reference ranges. Ranges require validation against each clinic's analyser/method before automated clinical interpretation."
+    },
+    {
+      "filename": "144_direct_lab_ancillary_visits.sql",
+      "git_blob_sha": "89ba4e2c32733f511897d087baab7bf90aae6c88",
+      "status": "partial",
+      "evidence": "direct lab visit and lab item completion RPCs plus visit encounter-type index are present; exact definitions need comparison."
+    },
+    {
+      "filename": "145_direct_imaging_catalog_orders.sql",
+      "git_blob_sha": "1a42d2abbb907ec7428be2cf56f1f2ed5d9274ac",
+      "status": "effect_present",
+      "evidence": "imaging catalog/orders/order-items tables, indexes, RLS policies and related RPCs are present."
+    },
+    {
+      "filename": "146_imaging_payment_sync.sql",
+      "git_blob_sha": "8b57c45cbbcb4469ae70b41c4d375cae0ae63afd",
+      "status": "effect_present",
+      "evidence": "sync_imaging_order_payment and trg_sync_imaging_order_payment are present."
+    },
+    {
+      "filename": "147_consultation_followup_entitlements.sql",
+      "git_blob_sha": "bb0b2ce21f512f20cb7c60c44b0718bb8e27b7d1",
+      "status": "effect_present_superseded",
+      "evidence": "follow-up policies, entitlements, appointment linkage, audit view and RPCs are present; register_visit_with_charge has later replacements."
+    },
+    {
+      "filename": "148_fix_followup_checkin_entitlement_guard.sql",
+      "git_blob_sha": "a52faf861928ed51c764985b9b4d04f1ad75ae6f",
+      "status": "partial",
+      "evidence": "register_visit_with_charge exists; exact guard behavior and current body require comparison."
+    },
+    {
+      "filename": "148_secure_followup_entitlement_window_and_doctor_identity.sql",
+      "git_blob_sha": "04cad1dcda8e9f49efa18623bb881f0760d6a945",
+      "status": "partial",
+      "evidence": "schedule_followup_from_consultation exists; exact time-window and authenticated-doctor checks require comparison."
+    },
+    {
+      "filename": "149_followup_checkin_stability.sql",
+      "git_blob_sha": "cb41f6172b0bb5d322f7bb31f24bb6b081b27107",
+      "status": "effect_present_superseded",
+      "evidence": "register_visit_with_charge exists but is redefined again by migration 150; exact current body remains to be reviewed."
+    },
+    {
+      "filename": "150_replace_checkin_rpc_no_record.sql",
+      "git_blob_sha": "19aa7f151ba9b2ae94af6c576f4fd3ba45946b39",
+      "status": "partial",
+      "evidence": "register_visit_with_charge(uuid,uuid,text,uuid,uuid,uuid) exists; exact no-record and entitlement semantics need comparison."
+    },
+    {
+      "filename": "151_pharmacy_patient_supplied_financial_guard.sql",
+      "git_blob_sha": "2ff1ad325db569a445fd1d2841003ac5f6d2f7ba",
+      "status": "effect_present_superseded",
+      "evidence": "patient-supplied dispensing fields and dispense_prescription_item exist; migration 152 and later 158 alter the function."
+    },
+    {
+      "filename": "152_pharmacy_patient_supplied_financial_guard_fix.sql",
+      "git_blob_sha": "f40fa3e594c545d12ec17bd348230b1f48f40173",
+      "status": "partial",
+      "evidence": "dispense_prescription_item exists with the extended patient-supplied signature; exact current body and financial safeguards require review."
+    },
+    {
+      "filename": "153_lab_billing_modes_and_deferred_items.sql",
+      "git_blob_sha": "b527a65a574ee8495c45dc997b2fe4084b77a838",
+      "status": "effect_present",
+      "evidence": "lab billing columns, create_lab_order overloads, defer/activate RPCs and payment status helper are present."
+    },
+    {
+      "filename": "154_lab_emergency_billing_wrapper.sql",
+      "git_blob_sha": "cd2507b4a0196e57f0e54ed829511ea0aca08b59",
+      "status": "effect_present",
+      "evidence": "four-argument create_lab_order overload is present."
+    },
+    {
+      "filename": "155_lab_ui_authorization_helpers.sql",
+      "git_blob_sha": "704ddc204fbef9670495bbe456db18072b910dc1",
+      "status": "effect_present",
+      "evidence": "set_lab_order_item_billing_mode exists."
+    },
+    {
+      "filename": "156_lab_billing_workflow_hardening.sql",
+      "git_blob_sha": "194c98d5d476aa9331cc579771e1193844edb9d5",
+      "status": "effect_present",
+      "evidence": "lab billing/readiness columns, synchronization/audit triggers and billing-mode RPC are present."
+    },
+    {
+      "filename": "156_lab_financial_integrity_and_audit.sql",
+      "git_blob_sha": "a5839fa7a8087c8cd783c703e59ae1f93a89912c",
+      "status": "effect_present",
+      "evidence": "laboratory_work_queue view, lab financial integrity helper, deferred activation RPC and financial audit/readiness triggers are present."
+    },
+    {
+      "filename": "156_reception_lab_selected_payment.sql",
+      "git_blob_sha": "15c462add1bb20d62a2d065e0055881dd92ebfe0",
+      "status": "effect_present_superseded",
+      "evidence": "prepare_selected_lab_payment exists; later migrations 157, 168, 181 and 183 redefine it."
+    },
+    {
+      "filename": "157_finalize_reception_lab_selection.sql",
+      "git_blob_sha": "c3540519f41fa108ffeeb0a205084a04e065d0ac",
+      "status": "partial",
+      "evidence": "prepare_selected_lab_payment exists; exact final selection/defer behavior after later replacements remains to be compared."
+    },
+    {
+      "filename": "157_lab_payment_audit.sql",
+      "git_blob_sha": "2d2dab24c97a7b223f365c1b485f31dc3848b739",
+      "status": "effect_present",
+      "evidence": "audit_lab_payment_allocation and trg_audit_lab_payment_allocation are present."
+    },
+    {
+      "filename": "158_pharmacy_dispensing_diagnostics.sql",
+      "git_blob_sha": "65b97de0dd7fc737ebfa389cc3bdd2f91c8595e7",
+      "status": "partial",
+      "evidence": "dispense_prescription_item exists; exact overload removal and EXECUTE grants from this migration need review."
+    },
+    {
+      "filename": "159_fix_lab_service_charge_trigger_alias.sql",
+      "git_blob_sha": "5f980388f7f27ba13ca0e799d619559496fca1d8",
+      "status": "effect_present",
+      "evidence": "sync_lab_order_item_from_service_charge and its service_charges trigger are present."
+    },
+    {
+      "filename": "160_encounter_journey_resolver.sql",
+      "git_blob_sha": "930ac003faf7bee8ba869bfc1182c0a8527d4759",
+      "status": "effect_present_superseded",
+      "evidence": "get_encounter_journey exists; later migrations 161–163 redefine it."
+    },
+    {
+      "filename": "160_lab_selected_payment_atomic.sql",
+      "git_blob_sha": "04e25002311a526c42f29922acf9fbb5fdf3abd5",
+      "status": "effect_present",
+      "evidence": "collect_selected_lab_payment(uuid,uuid[],numeric,uuid,text,text) exists."
+    },
+    {
+      "filename": "161_enrich_encounter_journey_next_actions.sql",
+      "git_blob_sha": "d03718334a523729e99f50c60071996788e48167",
+      "status": "effect_present_superseded",
+      "evidence": "get_encounter_journey exists but is redefined again by migrations 162 and 163."
+    },
+    {
+      "filename": "162_fix_encounter_journey_pharmacy_current_state.sql",
+      "git_blob_sha": "f00e218e19e68880e7339fd49dc29ff9bfd6b398",
+      "status": "effect_present_superseded",
+      "evidence": "get_encounter_journey exists but migration 163 later redefines it."
+    },
+    {
+      "filename": "163_force_encounter_journey_pharmacy_state.sql",
+      "git_blob_sha": "6dc9291cb1163a1990177fc01608d6c8abf729b3",
+      "status": "partial",
+      "evidence": "get_encounter_journey exists; exact final behavior and caller compatibility remain to be compared."
+    },
+    {
+      "filename": "164_advance_encounter_status.sql",
+      "git_blob_sha": "7eabb128693112fa9ace7edc3fff1634cbc110f1",
+      "status": "effect_present_superseded",
+      "evidence": "Historical implementation is superseded by migration 185, which adds authenticated active-staff and same-clinic authorization and transition audit logging."
+    },
+    {
+      "filename": "165_backfill_completed_encounters.sql",
+      "git_blob_sha": "ee40d619ec9f5f4f4bf94f84f0d4073e06d7113e",
+      "status": "unresolved_data_backfill",
+      "evidence": "A read-only re-evaluation of the current transition logic found 5 of 14 currently waiting_lab/waiting_pharmacy/billing encounters that would transition now (1 billing→discharged, 2 waiting_lab→billing, 1 waiting_lab→discharged, 1 waiting_pharmacy→discharged). This does not prove whether historical candidates were processed; new visits may have entered these states after the one-time migration. Do not replay."
+    },
+    {
+      "filename": "166_lab_state_aware_encounter_reconciliation.sql",
+      "git_blob_sha": "d55b40973ab7848757cfbf081d49df272671b483",
+      "status": "effect_present_superseded",
+      "evidence": "Historical implementation is superseded by migration 185, which adds authenticated active-staff and same-clinic authorization and transition audit logging."
+    },
+    {
+      "filename": "167_lab_state_transition_trigger.sql",
+      "git_blob_sha": "f70f197123f677bcff54ef2a7d956a7e383346cd",
+      "status": "effect_present",
+      "evidence": "reconcile_encounter_after_lab_item_change and trg_reconcile_encounter_after_lab_item_change are present."
+    },
+    {
+      "filename": "167_onboarding_framework_phase1.sql",
+      "git_blob_sha": "56eba62ff2f72724f4a4de4cbc6b031cc11b3731",
+      "status": "effect_present",
+      "evidence": "onboarding tables, indexes, RLS policies, grants and update triggers are present."
+    },
+    {
+      "filename": "168_fix_lab_reception_charge_enum.sql",
+      "git_blob_sha": "c257027934019b2b2aa4afe70cf2256291c6d099",
+      "status": "effect_present_superseded",
+      "evidence": "prepare_selected_lab_payment exists; later migrations 181 and 183 further redefine it."
+    },
+    {
+      "filename": "169_align_pos_displayed_stock_with_sellable_stock.sql",
+      "git_blob_sha": "4791dba4d096c40a97db06e6ebc6514237e338c8",
+      "status": "partial",
+      "evidence": "get_products_with_stock exists; exact sellable-stock calculation needs comparison."
+    },
+    {
+      "filename": "170_onboarding_phase2_module_tours.sql",
+      "git_blob_sha": "7f9ad3223956100c03ffac25da0628f557d02381",
+      "status": "effect_present",
+      "evidence": "Seven phase-2 tours and 21 phase-2 steps are present."
+    },
+    {
+      "filename": "171_onboarding_phase3_practice_tours.sql",
+      "git_blob_sha": "932f697c3016503caf496116b9bb6769479ad1da",
+      "status": "effect_present",
+      "evidence": "Five phase-3 tours and 19 phase-3 steps are present."
+    },
+    {
+      "filename": "172_onboarding_phase4_competency.sql",
+      "git_blob_sha": "179aaf0188de88d84097f71b6508c98be1405de8",
+      "status": "effect_present",
+      "evidence": "Training tables are present with five scenarios and 15 scenario steps."
+    },
+    {
+      "filename": "173_consultation_signature_and_addenda.sql",
+      "git_blob_sha": "6a0ec122d33450ffa55e50b6d3eec23b7be39ff3",
+      "status": "effect_present",
+      "evidence": "consultation signed_at/signed_by columns, consultation_addenda table and signing/addendum RPCs are present."
+    },
+    {
+      "filename": "174_harden_soap_audit_trail.sql",
+      "git_blob_sha": "62bc87b9d313e2391c7123e6514c5ecb9d8929b4",
+      "status": "effect_missing",
+      "evidence": "consultation_documentation_events is absent; live sign_consultation and create_consultation_addendum do not write this event trail."
+    },
+    {
+      "filename": "175_enforce_signed_consultation_immutability.sql",
+      "git_blob_sha": "efb96012977ad51d8e4135c73b4901f54cf41945",
+      "status": "effect_missing",
+      "evidence": "prevent_signed_consultation_mutation and trg_prevent_signed_consultation_mutation are absent."
+    },
+    {
+      "filename": "175_offline_patient_registration_idempotency.sql",
+      "git_blob_sha": "15a571367ae4b2fdc9230dc27d18f0d32824fd7d",
+      "status": "effect_present",
+      "evidence": "offline_mutation_idempotency and register_patient_idempotent are present."
+    },
+    {
+      "filename": "176_offline_appointment_idempotency.sql",
+      "git_blob_sha": "778c530e76be6e26ddc6e47bee2d5257ee9a6e31",
+      "status": "effect_present",
+      "evidence": "book_appointment_idempotent is present."
+    },
+    {
+      "filename": "177_offline_triage_idempotency.sql",
+      "git_blob_sha": "e0279e0f1b1d586ee1b6ed46b17e757571d223ed",
+      "status": "effect_missing",
+      "evidence": "save_triage_idempotent is absent although lib/actions/triageOffline.ts and OfflineSyncManager call it. Historical SQL checks s.role rather than coalesce(s.active_role,s.role), while current_staff_role() uses active_role; a hardened forward replacement must align role checks with the selected active role. The idempotency table has no request_hash column, so operation-ID reuse with changed payload and concurrent first submissions need explicit handling."
+    },
+    {
+      "filename": "178_offline_consultation_idempotency.sql",
+      "git_blob_sha": "86998a45c2d2f30b0f948f686dc50fa659660409",
+      "status": "effect_present",
+      "evidence": "complete_consultation_idempotent is present."
+    },
+    {
+      "filename": "179_offline_prescription_idempotency.sql",
+      "git_blob_sha": "ebfdecf612472c92c879c27919c48723f875477c",
+      "status": "effect_missing",
+      "evidence": "create_prescription_idempotent is absent although lib/actions/prescriptionOffline.ts and OfflineSyncManager call it. Historical SQL checks s.role (including its admin override) rather than coalesce(s.active_role,s.role), while current_staff_role() uses active_role; a hardened forward replacement must align permissions with the selected active role. The idempotency table has no request_hash column, so changed-payload key reuse and concurrent first submissions need explicit handling."
+    },
+    {
+      "filename": "180_offline_lab_order_idempotency.sql",
+      "git_blob_sha": "c74daabecbf267faa63fc48d0bb3b46a8a9d77b3",
+      "status": "effect_present",
+      "evidence": "create_lab_order_idempotent is present."
+    },
+    {
+      "filename": "181_lab_duplicate_financial_protection.sql",
+      "git_blob_sha": "237b3d29592684d8959f18b6c491b530fda4c321",
+      "status": "effect_present",
+      "evidence": "prevent_duplicate_invoice_service_charge and its invoice_items trigger are present; final create_lab_order/prepare_selected_lab_payment bodies still require semantic comparison."
+    },
+    {
+      "filename": "182_fix_lab_payment_rpc_schema.sql",
+      "git_blob_sha": "66dbd72208ef06ee71234084d56d913c43b3b072",
+      "status": "partial",
+      "evidence": "collect_selected_lab_payment exists; final function body/schema behavior has not been compared line by line."
+    },
+    {
+      "filename": "183_fix_lab_payment_prepare_uuid.sql",
+      "git_blob_sha": "0dd20dd139ba744fe5b46eddab29d39cf840036d",
+      "status": "partial",
+      "evidence": "prepare_selected_lab_payment exists; final function body/schema behavior has not been compared line by line."
+    },
+    {
+      "filename": "184_offline_sync_rpc_hardening.sql",
+      "git_blob_sha": "2c28778054918897066a3e093a40159657986cf1",
+      "status": "applied_live",
+      "execution": "applied",
+      "evidence": "Applied to live TotalCareOS Supabase project on 2026-12-13 after explicit user approval. Supabase migration version 20261213144023; custom public.schema_migrations ledger also records this filename. Post-apply checks confirmed both RPCs exist, anon EXECUTE is denied, authenticated EXECUTE is granted, search_path is pinned, request_hash column/check exist, no legacy triage_capture or prescription-order idempotency rows needed backfill, and critical security checks returned no findings. Git blob SHA remains 2c28778054918897066a3e093a40159657986cf1."
+    },
+    {
+      "filename": "185_harden_encounter_status_transition.sql",
+      "git_blob_sha": "86eae243c74ed6ba51ff6959322ae8d000ce7acd",
+      "status": "applied_live",
+      "execution": "applied",
+      "evidence": "Applied to live TotalCareOS Supabase project on 2026-12-13 after explicit user approval. Supabase migration version 20261213162253. Recorded in both Supabase migration history and public.schema_migrations (111 custom-ledger rows). Post-apply verification confirmed SECURITY DEFINER with pinned search_path (pg_catalog, public, pg_temp), anon/PUBLIC EXECUTE denied, authenticated EXECUTE granted, and critical security checks returned no findings."
+    },
+    {
+      "filename": "186_atomic_patient_and_insurer_payment_engine.sql",
+      "git_blob_sha": "67f08173e8a54ce8bc07f580bf0579a35560b0a5",
+      "status": "applied_live",
+      "evidence": "Applied to live TotalCareOS Supabase project qotmftzhffapoohuvbtr on 2026-12-16 after explicit user approval (Supabase migration version 20261216072844). Before balance recomputation, 105 per-charge reconciliation snapshots preserving 422,950 XAF in unmatched historical paid amounts were inserted into a table protected by RLS with no anon/authenticated SELECT access. Post-apply aggregate verification: 93 of 105 snapshot charges are no longer held after traceable reconstruction; 12 remain held. 22 total charges across 6 invoices are on reconciliation hold, including duplicate-invoice ambiguities. Payer-specific columns, atomic patient collection and insurer remittance functions are present. No patient payments were collected or reversed.",
+      "execution": "applied"
+    },
+    {
+      "filename": "187_reception_proceed_without_payment.sql",
+      "git_blob_sha": "c77777fa4ae62b538e70dfa9a06b62678c30d4cb",
+      "status": "applied_live",
+      "evidence": "Applied successfully to Supabase project qotmftzhffapoohuvbtr on 2026-12-15 (migration version 20261215132427). Verified public.advance_registered_visit_to_triage(uuid, uuid) exists as SECURITY DEFINER and authenticated has EXECUTE privilege. No patient records were read or changed."
+    },
+    {
+      "filename": "188_reception_triage_rpc_revoke_anon.sql",
+      "git_blob_sha": "e8db974e906f92bf6d60e35740573201898825b0",
+      "status": "applied_live",
+      "evidence": "Applied successfully to Supabase project qotmftzhffapoohuvbtr on 2026-12-15 (migration version 20261215132611). Explicitly revoked anon and PUBLIC execution while retaining authenticated execution."
+    },
+    {
+      "filename": "189_return_completed_lab_to_doctor.sql",
+      "git_blob_sha": "8cdebb5bcae9c9c7a26a668fccc923a04a9d2ee5",
+      "status": "applied_live",
+      "execution": "applied",
+      "evidence": "Applied to TotalCareOS Supabase project qotmftzhffapoohuvbtr on 2026-12-16. Updated authenticated same-clinic encounter reconciliation so completed/authorized laboratory work returns waiting_lab visits to waiting_consultation for ordering-doctor review; no automatic transition to pharmacy, billing, or discharge."
+    }
+  ]
+}

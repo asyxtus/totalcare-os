@@ -2,7 +2,7 @@
 
 // components/InsuranceTab.tsx
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createInsurerAction, createClaimAction, submitClaimAction, updateClaimStatusAction, recordClaimPaymentAction } from '@/lib/actions/insurance'
 import { useLang } from '@/lib/i18n/LangContext'
@@ -14,6 +14,7 @@ interface Claim {
   status: string
   total_claimed_xaf: number
   total_approved_xaf: number | null
+  received_xaf: number
   submitted_at: string | null
   created_at: string
   insurer_name: string
@@ -90,20 +91,33 @@ function ClaimRow({ claim }: { claim: Claim }) {
   const [mode, setMode] = useState<'none' | 'status' | 'payment'>('none')
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const paymentOperationId = useRef<string | null>(null)
   const status = STATUS_LABELS[claim.status] ?? STATUS_LABELS.draft
+  const approvedTarget = Number(claim.total_approved_xaf ?? claim.total_claimed_xaf)
+  const approvedBalance = Math.max(0, approvedTarget - Number(claim.received_xaf ?? 0))
 
   async function handleSubmit(action: string, formData: FormData) {
     setError(null)
     setSubmitting(true)
     let result
+    const receiptWindow = action === 'payment' ? window.open('about:blank', '_blank') : null
     if (action === 'submit') result = await submitClaimAction(claim.id)
     else if (action === 'status') result = await updateClaimStatusAction(claim.id, formData)
-    else result = await recordClaimPaymentAction(claim.id, formData)
+    else {
+      const operationId = paymentOperationId.current ?? crypto.randomUUID()
+      paymentOperationId.current = operationId
+      result = await recordClaimPaymentAction(claim.id, formData, operationId)
+    }
 
     if (result && 'error' in result && result.error) {
+      receiptWindow?.close()
       setError(result.error)
       setSubmitting(false)
     } else {
+      if (action === 'payment' && 'paymentId' in result && result.paymentId) {
+        if (receiptWindow) receiptWindow.location.href = `/print/payments/${result.paymentId}`
+      }
+      paymentOperationId.current = null
       setSubmitting(false)
       setMode('none')
       router.refresh()
@@ -121,7 +135,12 @@ function ClaimRow({ claim }: { claim: Claim }) {
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>{claim.claim_number}</span>
         <span>{claim.insurer_name}</span>
         <span style={{ fontFamily: 'var(--font-mono)' }}>{Number(claim.total_claimed_xaf).toLocaleString(lang==='fr'?'fr-FR':'en-US')} FCFA</span>
-        <span style={{ fontFamily: 'var(--font-mono)' }}>{claim.total_approved_xaf != null ? `${Number(claim.total_approved_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA` : '—'}</span>
+        <span style={{ fontFamily: 'var(--font-mono)' }}>
+          {claim.total_approved_xaf != null ? `${Number(claim.total_approved_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA` : '—'}
+          <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+            {lang === 'fr' ? 'Reçu' : 'Received'}: {Number(claim.received_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} · {lang === 'fr' ? 'Reste approuvé' : 'Approved due'}: {approvedBalance.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+          </span>
+        </span>
         <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: status.bg, color: status.text, textAlign: 'center' }}>{status[lang] ?? status.fr}</span>
         <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
           {claim.status === 'draft' && (
@@ -137,7 +156,7 @@ function ClaimRow({ claim }: { claim: Claim }) {
               Statut
             </button>
           )}
-          {['approved', 'partially_approved'].includes(claim.status) && (
+          {['approved', 'partially_approved'].includes(claim.status) && approvedBalance > 0 && (
             <button onClick={() => setMode(mode === 'payment' ? 'none' : 'payment')} style={{ fontSize: '11px', padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: 'none', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>
               Encaisser
             </button>
@@ -162,7 +181,7 @@ function ClaimRow({ claim }: { claim: Claim }) {
       )}
       {mode === 'payment' && (
         <form action={(fd) => handleSubmit('payment', fd)} style={{ display: 'flex', gap: '8px', padding: '0 14px 10px' }}>
-          <input name="amount_received_xaf" type="number" step="any" defaultValue={claim.total_approved_xaf ?? claim.total_claimed_xaf} placeholder={lang==='fr'?'Montant reçu (FCFA)':'Amount received (FCFA)'} required style={{ ...inputStyle, width: '160px' }} />
+          <input name="amount_received_xaf" type="number" step="any" defaultValue={approvedBalance} onChange={() => { paymentOperationId.current = null }} placeholder={lang==='fr'?'Montant reçu (FCFA)':'Amount received (FCFA)'} required style={{ ...inputStyle, width: '160px' }} />
           <button type="submit" disabled={submitting} style={{ fontSize: '11px', padding: '6px 14px', borderRadius: 'var(--radius-sm)', border: 'none', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>
             {submitting ? '…' : (lang==='fr'?'Confirmer la réception':'Confirm receipt')}
           </button>
@@ -298,13 +317,13 @@ export default function InsuranceTab({ insurers, claims, outstandingInsurers }: 
                     </span>
                   )}
                 </div>
-                <button
+                {outstanding && outstanding.total > 0 && <button
                   onClick={() => handleCreateClaim(ins.id)}
                   disabled={creatingClaimFor === ins.id}
                   style={{ fontSize: '11px', padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)', background: 'none', color: 'var(--color-accent)', cursor: 'pointer' }}
                 >
                   {creatingClaimFor === ins.id ? '…' : (lang === 'fr' ? 'Nouvelle réclamation' : 'New claim')}
-                </button>
+                </button>}
               </div>
             )
           })}

@@ -39,9 +39,10 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
     if (!visit?.patients) continue
     const existing = labPaymentMap.get(order.visit_id) ?? { visitId: order.visit_id, patientName: visit.patients.full_name, patientCode: visit.patients.patient_code, isEmergency: !!visit.is_emergency, items: [] }
     const charge = Array.isArray(item.service_charges) ? item.service_charges[0] : item.service_charges
-    const price = Number(charge?.amount_xaf ?? (item.item_type === 'panel' ? panelPrices.get(item.lab_panel_id) : testPrices.get(item.lab_test_catalog_id)) ?? 0)
+    const grossPrice = Number(charge?.amount_xaf ?? (item.item_type === 'panel' ? panelPrices.get(item.lab_panel_id) : testPrices.get(item.lab_test_catalog_id)) ?? 0)
+    const price = Math.max(0, Number(charge?.patient_portion_xaf ?? grossPrice) - Number(charge?.patient_paid_xaf ?? 0))
     const name = item.external_test_name || (item.item_type === 'panel' ? item.lab_panels?.name_fr : item.lab_test_catalog?.name_fr) || (lang === 'fr' ? 'Examen de laboratoire' : 'Laboratory investigation')
-    existing.items.push({ id: item.id, status: item.status, billing_status: item.billing_status, item_type: item.item_type, price_xaf: price, name })
+    existing.items.push({ id: item.id, status: item.status, billing_status: item.billing_status, item_type: item.item_type, price_xaf: price, payment_reconciliation_required: !!charge?.payment_reconciliation_required, name })
     labPaymentMap.set(order.visit_id, existing)
   }
   const labPaymentRows = [...labPaymentMap.values()]

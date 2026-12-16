@@ -35,22 +35,35 @@ export async function prepareSelectedLabPayment(itemIds: string[]) {
   return { success: true, invoiceId: data as string }
 }
 
-export async function collectLabPayment(invoiceId: string, itemIds: string[], amount: number, method: string, reference?: string) {
+export async function collectLabPayment(
+  invoiceId: string,
+  itemIds: string[],
+  amount: number,
+  method: string,
+  reference?: string,
+) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
   const ids = [...new Set((itemIds || []).filter(Boolean))]
   if (!invoiceId || !ids.length) return { error: 'Les examens sélectionnés sont requis.' }
   if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
-  if (!method) return { error: 'Mode de paiement requis.' }
+
+  const normalizedMethod = method === 'mobile_money' ? 'momo' : method
+  if (!['cash', 'momo', 'orange_money'].includes(normalizedMethod)) {
+    return { error: 'Mode de paiement non pris en charge.' }
+  }
+
+  // This dedicated RPC predates migration 186 and remains the correct
+  // laboratory-specific collection contract on the current live schema.
   const { data, error } = await supabase.rpc('collect_selected_lab_payment', {
     p_invoice_id: invoiceId,
     p_lab_order_item_ids: ids,
     p_total_amount_xaf: amount,
     p_received_by: staff.staffId,
-    p_method: method,
+    p_method: normalizedMethod,
     p_reference: reference?.trim() || null,
   })
   if (error) return { error: error.message || "Impossible d'encaisser le paiement." }
   revalidatePath('/billing'); revalidatePath('/reception'); revalidatePath('/laboratory'); revalidatePath('/dashboard')
-  return { success: true, paymentId: data as string | null }
+  return { success: true, paymentId: data as string }
 }
