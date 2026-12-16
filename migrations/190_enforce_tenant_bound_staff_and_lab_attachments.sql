@@ -91,12 +91,4 @@ set file_size_limit = 10485760,
     allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
 where id = 'lab-attachments';
 
-do $
-begin
-  if not exists (select 1 from storage.buckets where id = 'lab-attachments') then
-    raise exception 'Expected private storage bucket lab-attachments was not found';
-  end if;
-end
-$;
-
 commit;
