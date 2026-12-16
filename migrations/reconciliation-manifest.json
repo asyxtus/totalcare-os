@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "audit_date": "2026-12-15",
+  "audit_date": "2026-12-16",
   "repository": "asyxtus/totalcare-os",
   "branch": "audit/offline-sync-hardening",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 176,
+  "repository_migration_files": 177,
   "live_ledger_rows": 111,
   "unrecorded_files": 67,
   "files": [
@@ -412,6 +412,13 @@
       "git_blob_sha": "e8db974e906f92bf6d60e35740573201898825b0",
       "status": "applied_live",
       "evidence": "Applied successfully to Supabase project qotmftzhffapoohuvbtr on 2026-12-15 (migration version 20261215132611). Explicitly revoked anon and PUBLIC execution while retaining authenticated execution."
+    },
+    {
+      "filename": "189_return_completed_lab_to_doctor.sql",
+      "git_blob_sha": "8cdebb5bcae9c9c7a26a668fccc923a04a9d2ee5",
+      "status": "applied_live",
+      "execution": "applied",
+      "evidence": "Applied to TotalCareOS Supabase project qotmftzhffapoohuvbtr on 2026-12-16. Updated authenticated same-clinic encounter reconciliation so completed/authorized laboratory work returns waiting_lab visits to waiting_consultation for ordering-doctor review; no automatic transition to pharmacy, billing, or discharge."
     }
   ]
 }
