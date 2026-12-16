@@ -73,7 +73,7 @@ The live migration history also records:
 - `191_optimize_rls_initplans_and_remove_duplicate_index` — applied at version `20261216164716`; changed selected RLS predicates to scalar subqueries and removed the duplicate lab-order-item index.
 - `192_split_all_policies_into_command_specific_policies` — applied at version `20261216165257`; replaced broad ALL policies with command-specific write policies while retaining SELECT policies.
 
-The current Performance Advisor no longer reports the earlier `auth_rls_initplan` findings. It still reports 10 multiple-permissive-policy findings, representing two logical policy groups: clinic UPDATE (clinic admin and platform admin) and patient SELECT (platform owner, own-clinic staff and authorized support access). Those are separate authorization paths, not duplicate copies of the same predicate; do not remove one without preserving all three access paths.
+Migration 193 (`20261216172750`) consolidated the final two overlapping policy groups while preserving their complete OR semantics: clinic UPDATE still allows clinic admin or platform admin; patient SELECT still allows platform owner, own-clinic staff or authorized support access. The Performance Advisor now reports no warning-level performance findings. Informational findings about unindexed foreign keys and unused indexes remain; they are not RLS warnings and require workload-aware review before adding or dropping indexes.
 
 ## Known limitations and next reconciliation work
 
