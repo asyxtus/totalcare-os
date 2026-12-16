@@ -25,6 +25,14 @@ import { NextResponse } from 'next/server'
 import { provisionClinicCore } from '@/lib/platformAdmin/provisionClinic'
 
 export async function POST(request: Request) {
+  // Preview deployments share the live Supabase project with production.
+  // Do not allow the machine-secret provisioning endpoint to create tenants
+  // from a Preview URL; use the authenticated platform-admin console in the
+  // intended environment instead.
+  if (process.env.VERCEL_ENV === 'preview') {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
   const authHeader = request.headers.get('authorization')
   const expected = process.env.PLATFORM_ADMIN_SECRET
 
