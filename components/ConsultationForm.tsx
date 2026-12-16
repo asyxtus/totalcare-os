@@ -323,7 +323,7 @@ export default function ConsultationForm({
     { key: 'endocrine', en: 'Endocrine', fr: 'Endocrinien' },
     { key: 'haematological', en: 'Haematological', fr: 'Hématologique' },
   ]
-  const rosMarker = '\\n\\n--- REVIEW OF SYSTEMS ---\\n'
+  const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
   const subjectiveWithRos = subjective + (Object.keys(rosRows).length
     ? rosMarker + rosSystems.filter(system => rosRows[system.key]).map(system => {
         const row = rosRows[system.key]
@@ -331,7 +331,7 @@ export default function ConsultationForm({
           : row.status === 'negative' ? (lang === 'fr' ? 'Négatif' : 'Negative')
           : (lang === 'fr' ? 'Non évalué' : 'Not assessed')
         return `${lang === 'fr' ? system.fr : system.en}: ${status}${row.details.trim() ? ` — ${row.details.trim()}` : ''}`
-      }).join('\\n')
+      }).join('\n')
     : '')
   const [objective, setObjective] = useState(initialValues.objective)
   const [diagnoses, setDiagnoses] = useState<DiagnosisEntry[]>(() => initialValues.diagnosis.trim() ? [{ diagnosis: initialValues.diagnosis, icd10Code: initialValues.diagnosisCode, isPrimary: true }] : [{ diagnosis: '', icd10Code: '', isPrimary: true }])
