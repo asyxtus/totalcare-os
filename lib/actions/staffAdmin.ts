@@ -88,6 +88,7 @@ export async function inviteStaffAction(formData: FormData) {
           .from('staff')
           .select('id')
           .eq('auth_user_id', existingAuthUserId)
+          .eq('is_active', true)
           .neq('clinic_id', admin.clinicId)
           .limit(1)
 
