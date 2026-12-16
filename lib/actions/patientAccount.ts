@@ -81,7 +81,7 @@ export async function getPatientAccountData(patientId: string) {
   ].filter(Boolean))]
   const collectibleChargeIds = new Set([
     ...collectibleRows.map((item: any) => item.service_charge_id),
-    ...uninvoicedCharges.map((charge: any) => charge.id),
+    ...uninvoicedCharges.filter((charge: any) => !charge.payment_reconciliation_required).map((charge: any) => charge.id),
   ])
   const { data: allocations, error: allocationsError } = patientChargeIds.length > 0
     ? await supabase
