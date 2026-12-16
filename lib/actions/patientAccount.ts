@@ -86,7 +86,7 @@ export async function getPatientAccountData(patientId: string) {
   const { data: allocations, error: allocationsError } = patientChargeIds.length > 0
     ? await supabase
         .from('payment_allocations')
-        .select('service_charge_id, amount_xaf, payer_type, payments(id, payer_type, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf))')
+        .select('service_charge_id, amount_xaf, payments(id, patient_id, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf))')
         .in('service_charge_id', patientChargeIds)
     : { data: [], error: null }
 
@@ -104,16 +104,17 @@ export async function getPatientAccountData(patientId: string) {
     if (!payment) continue
     if (payment.status === 'completed') {
       if (collectibleChargeIds.has(allocation.service_charge_id)) {
-        if (allocation.payer_type === 'patient') {
-          const amount = Number(allocation.amount_xaf)
-          totalPaid += amount
-          paidByCharge.set(allocation.service_charge_id, (paidByCharge.get(allocation.service_charge_id) ?? 0) + amount)
-        }
-        if (allocation.payer_type === 'insurer') insurerPaid += Number(allocation.amount_xaf)
+        // The deployed legacy schema has no payer_type on either payments or
+        // payment_allocations. Its patient-linked allocation records therefore
+        // represent patient collections; insurer remittances are tracked via
+        // the insurer claims workflow, not this legacy payment relation.
+        const amount = Number(allocation.amount_xaf)
+        totalPaid += amount
+        paidByCharge.set(allocation.service_charge_id, (paidByCharge.get(allocation.service_charge_id) ?? 0) + amount)
       }
     }
     const existing = paymentMap.get(payment.id) ?? {
-      ...payment, allocatedAmount: 0, payerType: allocation.payer_type ?? payment.payer_type,
+      ...payment, allocatedAmount: 0, payerType: 'patient',
     }
     existing.allocatedAmount += Number(allocation.amount_xaf)
     paymentMap.set(payment.id, existing)
