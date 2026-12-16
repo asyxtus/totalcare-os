@@ -2,7 +2,7 @@
 
 // components/inpatient/CareTab.tsx
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createInpatientPrescriptionAction, recordCareTaskAction } from '@/lib/actions/inpatientCare'
 import { useLang } from '@/lib/i18n/LangContext'
@@ -105,6 +105,7 @@ export default function CareTab({
   const [rxError, setRxError] = useState<string | null>(null)
   const [rxSuccess, setRxSuccess] = useState(false)
   const [rxSubmitting, setRxSubmitting] = useState(false)
+  const rxSubmissionLock = useRef(false)
   const [taskError, setTaskError] = useState<string | null>(null)
   const [taskSubmitting, setTaskSubmitting] = useState(false)
 
@@ -118,7 +119,8 @@ export default function CareTab({
   }
 
   async function handleRxSubmit(formData: FormData) {
-    if (rxSubmitting) return
+    if (rxSubmissionLock.current) return
+    rxSubmissionLock.current = true
     setRxError(null)
     setRxSuccess(false)
     setRxSubmitting(true)
@@ -136,8 +138,10 @@ export default function CareTab({
     if (result && 'error' in result && result.error) {
       setRxError(result.error)
       setRxSubmitting(false)
+      rxSubmissionLock.current = false
     } else {
       setRxSubmitting(false)
+      rxSubmissionLock.current = false
       setRxSuccess(true)
       setRxRows([emptyRow()])
       router.refresh()
