@@ -10,6 +10,41 @@ ALTER TABLE public.service_charges
   ADD COLUMN IF NOT EXISTS payment_reconciliation_required boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS payment_reconciliation_reason text;
 
+-- Preserve the exact legacy paid figures that cannot be matched to completed
+-- payment allocations before the balance recomputation below. This private
+-- snapshot is append-only for the migration and is not exposed to API roles.
+CREATE TABLE IF NOT EXISTS public.payment_reconciliation_snapshots (
+  service_charge_id uuid PRIMARY KEY REFERENCES public.service_charges(id),
+  clinic_id uuid NOT NULL REFERENCES public.clinics(id),
+  original_amount_paid_xaf numeric(12,2) NOT NULL,
+  traceable_completed_allocations_xaf numeric(12,2) NOT NULL,
+  discrepancy_xaf numeric(12,2) NOT NULL,
+  original_status text NOT NULL,
+  reconciliation_reason text NOT NULL,
+  captured_at timestamptz NOT NULL DEFAULT now(),
+  migration_name text NOT NULL DEFAULT '186_atomic_patient_and_insurer_payment_engine'
+);
+ALTER TABLE public.payment_reconciliation_snapshots ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.payment_reconciliation_snapshots FROM PUBLIC, anon, authenticated;
+
+INSERT INTO public.payment_reconciliation_snapshots (
+  service_charge_id, clinic_id, original_amount_paid_xaf,
+  traceable_completed_allocations_xaf, discrepancy_xaf, original_status,
+  reconciliation_reason
+)
+SELECT sc.id, sc.clinic_id, sc.amount_paid_xaf, coalesce(alloc.traceable_paid_xaf,0),
+       sc.amount_paid_xaf-coalesce(alloc.traceable_paid_xaf,0), sc.status::text,
+       'unreconciled_legacy_paid_amount'
+FROM public.service_charges sc
+LEFT JOIN LATERAL (
+  SELECT sum(pa.amount_xaf) AS traceable_paid_xaf
+  FROM public.payment_allocations pa
+  JOIN public.payments p ON p.id=pa.payment_id AND p.status='completed'
+  WHERE pa.service_charge_id=sc.id
+) alloc ON true
+WHERE abs(sc.amount_paid_xaf-coalesce(alloc.traceable_paid_xaf,0))>0.005
+ON CONFLICT (service_charge_id) DO NOTHING;
+
 -- Service-charge status is patient-facing. Gross amount_paid_xaf includes both
 -- payers, so the trigger must use patient_paid_xaf or insurer remittances could
 -- incorrectly close a patient's balance.
