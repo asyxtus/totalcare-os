@@ -4,9 +4,9 @@
   "repository": "asyxtus/totalcare-os",
   "branch": "security/server-only-admin-client",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 178,
+  "repository_migration_files": 179,
   "live_ledger_rows": 111,
-  "unrecorded_files": 69,
+  "unrecorded_files": 70,
   "files": [
     {
       "filename": "117_patient_insurance_update.sql",
@@ -422,9 +422,15 @@
     },
     {
       "filename": "190_enforce_tenant_bound_staff_and_lab_attachments.sql",
-      "git_blob_sha": "e92b19e3a3ce00bcb466524633e9d296d0922dd7",
-      "status": "effect_missing",
-      "evidence": "New forward-only hardening migration. Preflight confirmed zero active multi-clinic auth identities, zero cross-clinic lab attachment references, and all existing lab-attachment objects are JPEGs below the proposed 10 MiB limit. Not applied; execution approval intentionally omitted pending review and Preview verification."
+      "git_blob_sha": "3b8d9b209d382dc902ae4fc2da9e44569f8a92f8",
+      "status": "effect_present",
+      "evidence": "Applied to live Supabase native migration history as version 20261216164454. Verified unique active-clinic identity index, clinic/order-bound lab attachment and Storage policies, private bucket MIME allowlist and 10 MiB limit. Authenticated-role cross-clinic attachment and Storage INSERT attempts were rejected."
+    },
+    {
+      "filename": "191_optimize_rls_initplans_and_remove_duplicate_index.sql",
+      "git_blob_sha": "f78e0e6cb4cf6983aeee78d7d47c343ef77b29d3",
+      "status": "effect_present",
+      "evidence": "Applied to live Supabase native migration history as version 20261216164716. Verified the 10 auth_rls_initplan warnings and exact duplicate index finding cleared; authenticated row-visibility checks on affected tables completed without errors."
     }
   ]
 }
