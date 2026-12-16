@@ -33,19 +33,8 @@ create policy lab_attachments_select
 drop policy if exists lab_attachments_write on public.lab_result_attachments;
 create policy lab_attachments_write
   on public.lab_result_attachments
-  for all
+  for insert
   to authenticated
-  using (
-    clinic_id = public.current_staff_clinic_id()
-    and public.current_staff_role() = any (array['admin'::public.staff_role, 'lab_technician'::public.staff_role])
-    and exists (
-      select 1
-      from public.lab_order_items loi
-      join public.lab_orders lo on lo.id = loi.lab_order_id
-      where loi.id = lab_result_attachments.lab_order_item_id
-        and lo.clinic_id = public.current_staff_clinic_id()
-    )
-  )
   with check (
     clinic_id = public.current_staff_clinic_id()
     and public.current_staff_role() = any (array['admin'::public.staff_role, 'lab_technician'::public.staff_role])
@@ -102,12 +91,12 @@ set file_size_limit = 10485760,
     allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
 where id = 'lab-attachments';
 
-do $$
+do $
 begin
-  if not found then
+  if not exists (select 1 from storage.buckets where id = 'lab-attachments') then
     raise exception 'Expected private storage bucket lab-attachments was not found';
   end if;
 end
-$$;
+$;
 
 commit;
