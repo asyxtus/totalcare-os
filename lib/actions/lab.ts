@@ -188,12 +188,44 @@ export async function completeViaAttachment(itemId: string) {
   return { success: true }
 }
 
-export async function recordAttachment(itemId: string, clinicId: string, filePath: string, fileType: string) {
+export async function recordAttachment(itemId: string, filePath: string, fileType: string) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
 
+  // Never trust a clinic ID supplied by the browser. Resolve the lab item
+  // through the authenticated session and verify that its parent order
+  // belongs to this staff member's clinic before recording the attachment.
+  const { data: itemLink, error: itemError } = await supabase
+    .from('lab_order_items')
+    .select('lab_order_id')
+    .eq('id', itemId)
+    .maybeSingle()
+
+  if (itemError || !itemLink?.lab_order_id) {
+    return friendlyError('recordAttachment item lookup', 'Examen introuvable dans cette clinique.', itemError)
+  }
+
+  const { data: labOrder, error: orderError } = await supabase
+    .from('lab_orders')
+    .select('clinic_id')
+    .eq('id', itemLink.lab_order_id)
+    .maybeSingle()
+
+  if (orderError || !labOrder || labOrder.clinic_id !== staff.clinicId) {
+    return friendlyError('recordAttachment clinic check', 'Examen introuvable dans cette clinique.', orderError)
+  }
+
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+  if (!allowedTypes.includes(fileType)) {
+    return { error: 'Type de fichier non autorisé. Utilisez une image JPEG, PNG, WebP ou un PDF.' }
+  }
+
+  if (!filePath.startsWith(`${staff.clinicId}/${itemId}/`)) {
+    return { error: 'Chemin de fichier invalide pour cet examen.' }
+  }
+
   const { error } = await supabase.from('lab_result_attachments').insert({
-    clinic_id: clinicId,
+    clinic_id: staff.clinicId,
     lab_order_item_id: itemId,
     file_path: filePath,
     file_type: fileType,
