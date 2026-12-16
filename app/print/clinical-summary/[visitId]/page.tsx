@@ -141,6 +141,8 @@ export default async function PrintClinicalSummaryPage({
     addendaByConsultation.set(addendum.consultation_id, current)
   }
 
+  const attendingDoctor = (consultations as any[] | null)?.[consultations.length - 1]?.staff ?? null
+
   const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
 
   // ─── Prescriptions ────────────────────────────────────────────────────────
@@ -628,15 +630,15 @@ export default async function PrintClinicalSummaryPage({
 
       {/* ── Signature ── */}
       <div style={{ marginTop: '48px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        {doctor && (
+        {attendingDoctor && (
           <div style={{ textAlign: 'center' }}>
             <p style={{ fontSize: '12px', margin: '0 0 40px', color: '#5C6B65' }}>
               {lang === 'fr' ? 'Signature du médecin' : "Doctor's signature"}
             </p>
             <div style={{ borderTop: '1px solid #16211E', paddingTop: '6px', minWidth: '180px' }}>
-              <p style={{ fontSize: '13px', margin: 0 }}>{doctor.full_name}</p>
-              {doctor.license_number && (
-                <p style={{ fontSize: '11px', color: '#5C6B65', margin: '2px 0 0' }}>N° {doctor.license_number}</p>
+              <p style={{ fontSize: '13px', margin: 0 }}>{attendingDoctor.full_name}</p>
+              {attendingDoctor.license_number && (
+                <p style={{ fontSize: '11px', color: '#5C6B65', margin: '2px 0 0' }}>N° {attendingDoctor.license_number}</p>
               )}
             </div>
           </div>
