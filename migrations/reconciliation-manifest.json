@@ -6,7 +6,7 @@
   "ledger_table": "public.schema_migrations",
   "repository_migration_files": 181,
   "live_ledger_rows": 115,
-  "unrecorded_files": 69,
+  "unrecorded_files": 68,
   "files": [
     {
       "filename": "117_patient_insurance_update.sql",
@@ -419,13 +419,6 @@
       "status": "applied_live",
       "execution": "applied",
       "evidence": "Applied to TotalCareOS Supabase project qotmftzhffapoohuvbtr on 2026-12-16. Updated authenticated same-clinic encounter reconciliation so completed/authorized laboratory work returns waiting_lab visits to waiting_consultation for ordering-doctor review; no automatic transition to pharmacy, billing, or discharge."
-    },
-    {
-      "filename": "193_consolidate_remaining_permissive_rls_policies.sql",
-      "git_blob_sha": "71182e95ee2c822514f439324de781ba0865928e",
-      "status": "approved_to_apply",
-      "execution": "approved_to_apply",
-      "evidence": "Reviewed forward-only migration. Replaces two groups of overlapping permissive policies with equivalent OR predicates: clinic UPDATE retains clinic-admin and platform-admin paths; patient SELECT retains platform-owner, own-clinic staff and active-support-grant paths. No data or table grants change. Apply only after migration preflight and backup plan."
     }
   ]
 }
