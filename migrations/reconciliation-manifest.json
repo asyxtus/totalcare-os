@@ -4,8 +4,8 @@
   "repository": "asyxtus/totalcare-os",
   "branch": "security/server-only-admin-client",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 179,
-  "live_ledger_rows": 114,
+  "repository_migration_files": 180,
+  "live_ledger_rows": 115,
   "unrecorded_files": 68,
   "files": [
     {
