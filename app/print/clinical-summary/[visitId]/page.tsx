@@ -141,7 +141,8 @@ export default async function PrintClinicalSummaryPage({
     addendaByConsultation.set(addendum.consultation_id, current)
   }
 
-  const attendingDoctor = (consultations as any[] | null)?.[consultations.length - 1]?.staff ?? null
+  const consultationRows = (consultations ?? []) as any[]
+  const attendingDoctor = consultationRows[consultationRows.length - 1]?.staff ?? null
 
   const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
 
