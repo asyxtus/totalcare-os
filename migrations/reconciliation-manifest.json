@@ -2,11 +2,11 @@
   "schema_version": 1,
   "audit_date": "2026-12-16",
   "repository": "asyxtus/totalcare-os",
-  "branch": "audit/offline-sync-hardening",
+  "branch": "security/server-only-admin-client",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 177,
+  "repository_migration_files": 178,
   "live_ledger_rows": 111,
-  "unrecorded_files": 68,
+  "unrecorded_files": 69,
   "files": [
     {
       "filename": "117_patient_insurance_update.sql",
@@ -419,6 +419,12 @@
       "status": "applied_live",
       "execution": "applied",
       "evidence": "Applied to TotalCareOS Supabase project qotmftzhffapoohuvbtr on 2026-12-16. Updated authenticated same-clinic encounter reconciliation so completed/authorized laboratory work returns waiting_lab visits to waiting_consultation for ordering-doctor review; no automatic transition to pharmacy, billing, or discharge."
+    },
+    {
+      "filename": "190_enforce_tenant_bound_staff_and_lab_attachments.sql",
+      "git_blob_sha": "e92b19e3a3ce00bcb466524633e9d296d0922dd7",
+      "status": "effect_missing",
+      "evidence": "New forward-only hardening migration. Preflight confirmed zero active multi-clinic auth identities, zero cross-clinic lab attachment references, and all existing lab-attachment objects are JPEGs below the proposed 10 MiB limit. Not applied; execution approval intentionally omitted pending review and Preview verification."
     }
   ]
 }
