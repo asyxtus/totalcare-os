@@ -21,7 +21,10 @@ export default function ConsultationDocumentationPanel({
 }: Props) {
   const lang = useLang()
   const fr = lang === 'fr'
-  const [subjective, setSubjective] = useState(initialValues.subjective)
+  const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
+  const initialSubjectiveParts = initialValues.subjective.split(rosMarker)
+  const [subjective, setSubjective] = useState(initialSubjectiveParts[0] ?? '')
+  const [reviewOfSystems, setReviewOfSystems] = useState(initialSubjectiveParts.slice(1).join(rosMarker))
   const [objective, setObjective] = useState(initialValues.objective)
   const [diagnosis, setDiagnosis] = useState(initialValues.diagnosis)
   const [plan, setPlan] = useState(initialValues.treatmentPlan)
@@ -37,7 +40,7 @@ export default function ConsultationDocumentationPanel({
 
   async function save() {
     setBusy(true); setMessage(null)
-    const result = await updateUnsignedSoap({ consultationId, visitId, subjective, objective, diagnosis, treatmentPlan: plan })
+    const result = await updateUnsignedSoap({ consultationId, visitId, subjective: subjective + (reviewOfSystems.trim() ? rosMarker + reviewOfSystems.trim() : ''), objective, diagnosis, treatmentPlan: plan })
     setMessage(result.error ? `❌ ${result.error}` : (fr ? '✓ Note mise à jour.' : '✓ Note updated.'))
     setBusy(false)
   }
@@ -78,7 +81,8 @@ export default function ConsultationDocumentationPanel({
       </div>
 
       {canEdit && <>
-        {field(fr ? 'S — Subjectif' : 'S — Subjective', subjective, setSubjective)}
+        {field(fr ? 'S — Subjectif / Histoire' : 'S — Subjective / History', subjective, setSubjective)}
+        {field(fr ? 'ROS — Revue des systèmes' : 'ROS — Review of Systems', reviewOfSystems, setReviewOfSystems)}
         {field(fr ? 'O — Objectif' : 'O — Objective', objective, setObjective)}
         {field(fr ? 'A — Analyse / Diagnostic' : 'A — Assessment / Diagnosis', diagnosis, setDiagnosis)}
         {field(fr ? 'P — Plan' : 'P — Plan', plan, setPlan)}
