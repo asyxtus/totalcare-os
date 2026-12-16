@@ -86,7 +86,7 @@ export async function getPatientAccountData(patientId: string) {
   const { data: allocations, error: allocationsError } = patientChargeIds.length > 0
     ? await supabase
         .from('payment_allocations')
-        .select('service_charge_id, amount_xaf, payer_type, payments(id, patient_id, insurer_id, payer_type, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf))')
+        .select('service_charge_id, amount_xaf, payer_type, payments(id, patient_id, insurer_id, payer_type, invoice_id, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf))')
         .in('service_charge_id', patientChargeIds)
     : { data: [], error: null }
 
@@ -96,7 +96,6 @@ export async function getPatientAccountData(patientId: string) {
 
   const paymentMap = new Map<string, any>()
   const paidByCharge = new Map<string, number>()
-  const insurerPaidByCharge = new Map<string, number>()
   let totalPaid = 0
   let insurerPaid = 0
   for (const allocation of allocations ?? []) {
@@ -108,7 +107,6 @@ export async function getPatientAccountData(patientId: string) {
       const payerType = (allocation as any).payer_type ?? payment.payer_type ?? 'patient'
       if (payerType === 'insurer') {
         insurerPaid += amount
-        insurerPaidByCharge.set(allocation.service_charge_id, (insurerPaidByCharge.get(allocation.service_charge_id) ?? 0) + amount)
       } else {
         totalPaid += amount
         paidByCharge.set(allocation.service_charge_id, (paidByCharge.get(allocation.service_charge_id) ?? 0) + amount)
