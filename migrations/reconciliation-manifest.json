@@ -396,9 +396,10 @@
     },
     {
       "filename": "186_atomic_patient_and_insurer_payment_engine.sql",
-      "git_blob_sha": "848663ae0d5a47b076c8d128520dc9923ca9d6ec",
-      "status": "prepared_not_applied",
-      "evidence": "Prepared on branch audit/offline-sync-hardening; current migration blob SHA verified. Not applied to the live database. Includes payer-specific balances, conservative legacy payment reconstruction/holds, one-payment multi-charge patient collection, one-payment insurer claim remittance capped at approved claim value and bound to same-clinic/same-insurer charges, patient-only cashier queue/status, gross-paid mirror, duplicate-invoice holds across all affected charges/invoices while preserving traceable allocations, atomic deposit funding/application with compensating application reversals and cashier-shift-safe accounting, deposit-revenue double-count prevention, authenticated actor verification, idempotency and payment reversal. PostgreSQL 17 integration suite and final review are pending; explicit production approval is required before application."
+      "git_blob_sha": "67f08173e8a54ce8bc07f580bf0579a35560b0a5",
+      "status": "applied_live",
+      "evidence": "Applied to live TotalCareOS Supabase project qotmftzhffapoohuvbtr on 2026-12-16 after explicit user approval (Supabase migration version 20261216072844). Before balance recomputation, 105 per-charge reconciliation snapshots preserving 422,950 XAF in unmatched historical paid amounts were inserted into a table protected by RLS with no anon/authenticated SELECT access. Post-apply aggregate verification: 93 of 105 snapshot charges are no longer held after traceable reconstruction; 12 remain held. 22 total charges across 6 invoices are on reconciliation hold, including duplicate-invoice ambiguities. Payer-specific columns, atomic patient collection and insurer remittance functions are present. No patient payments were collected or reversed.",
+      "execution": "applied"
     },
     {
       "filename": "187_reception_proceed_without_payment.sql",
