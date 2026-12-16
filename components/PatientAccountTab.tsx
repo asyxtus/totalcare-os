@@ -72,7 +72,7 @@ export default function PatientAccountTab() {
       }))
     ),
     ...account.payments
-      .filter((p: any) => p.status === 'completed')
+      .filter((p: any) => p.status === 'completed' && p.payerType !== 'insurer')
       .map((p: any) => ({
         date: p.created_at,
         type: 'payment' as const,
@@ -229,7 +229,7 @@ export default function PatientAccountTab() {
 
           <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>Factures</p>
           {account.invoices.map((inv: any) => {
-            const invoicePayments = account.payments.filter((p: any) => p.invoice_id === inv.id)
+            const invoicePayments = account.payments.filter((p: any) => p.invoice_id === inv.id && p.payerType !== 'insurer')
             const invoiceHasHold = Boolean(inv.payment_reconciliation_required) ||
               (inv.invoice_items ?? []).some((item: any) => item.service_charges?.payment_reconciliation_required)
             // Use payer-specific charge balances, not payment.invoice_id: one
