@@ -4,7 +4,7 @@
   "repository": "asyxtus/totalcare-os",
   "branch": "audit/offline-sync-hardening",
   "ledger_table": "public.schema_migrations",
-  "repository_migration_files": 178,
+  "repository_migration_files": 177,
   "live_ledger_rows": 111,
   "unrecorded_files": 68,
   "files": [
