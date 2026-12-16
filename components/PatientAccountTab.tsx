@@ -185,7 +185,23 @@ export default function PatientAccountTab() {
             </div>
           )}
 
-          {(account.uninvoicedCharges ?? []).filter((charge: any) => Number(charge.balance_xaf) > 0).length > 0 && (
+          {(account.reconciliationHeldCharges ?? []).length > 0 && (
+            <div style={{ background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning-text)', borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: '1rem' }}>
+              <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-warning-text)', margin: '0 0 6px' }}>
+                {lang === 'fr' ? 'Frais en attente de rapprochement' : 'Charges awaiting reconciliation'} ({account.reconciliationHeldCharges.length})
+              </p>
+              <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>
+                {lang === 'fr' ? 'Ces frais restent visibles, mais sont exclus du solde encaissable jusqu’à vérification de leur historique de paiement.' : 'These charges remain visible but are excluded from collectible balances until their payment history is reviewed.'}
+              </p>
+              {account.reconciliationHeldCharges.map((charge: any) => (
+                <div key={charge.id} style={{ fontSize: '12px', padding: '2px 0' }}>
+                  {charge.description} <span style={{ color: 'var(--color-text-secondary)' }}>· {charge.reason}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(account.uninvoicedCharges ?? []).filter((charge: any) => !charge.held && Number(charge.balance_xaf) > 0).length > 0 && (
             <div style={{
               background: 'var(--color-warning-bg)', border: '1px solid var(--color-warning-text)',
               borderRadius: 'var(--radius-md)', padding: '12px 16px', marginBottom: '1rem',
@@ -193,7 +209,7 @@ export default function PatientAccountTab() {
               <p style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-warning-text)', margin: '0 0 8px' }}>
                 {lang === 'fr' ? 'Frais non facturés' : 'Uninvoiced charges'}
               </p>
-              {(account.uninvoicedCharges ?? []).filter((charge: any) => Number(charge.balance_xaf) > 0).map((charge: any) => (
+              {(account.uninvoicedCharges ?? []).filter((charge: any) => !charge.held && Number(charge.balance_xaf) > 0).map((charge: any) => (
                 <div key={charge.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '13px', padding: '3px 0' }}>
                   <span>{charge.description} <span style={{ color: 'var(--color-text-secondary)', fontSize: '11px' }}>· {charge.category}</span></span>
                   <strong style={{ fontFamily: 'var(--font-mono)' }}>{Number(charge.balance_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</strong>
@@ -203,8 +219,8 @@ export default function PatientAccountTab() {
                 <CollectPaymentForm
                   invoiceId={null}
                   patientId={account.patient.id}
-                  chargeIds={(account.uninvoicedCharges ?? []).filter((charge: any) => Number(charge.balance_xaf) > 0).map((charge: any) => charge.id)}
-                  totalOwed={(account.uninvoicedCharges ?? []).reduce((sum: number, charge: any) => sum + Math.max(0, Number(charge.balance_xaf)), 0)}
+                  chargeIds={(account.uninvoicedCharges ?? []).filter((charge: any) => !charge.held && Number(charge.balance_xaf) > 0).map((charge: any) => charge.id)}
+                  totalOwed={(account.uninvoicedCharges ?? []).filter((charge: any) => !charge.held).reduce((sum: number, charge: any) => sum + Math.max(0, Number(charge.balance_xaf)), 0)}
                   onSuccess={refreshAccount}
                 />
               </div>
@@ -214,17 +230,18 @@ export default function PatientAccountTab() {
           <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>Factures</p>
           {account.invoices.map((inv: any) => {
             const invoicePayments = account.payments.filter((p: any) => p.invoice_id === inv.id)
-            const invoicePaid = invoicePayments.filter((p: any) => p.status === 'completed').reduce((s: number, p: any) => s + Number(p.total_amount_xaf), 0)
-            // Patient-owed total for this invoice — per item, using
-            // patient_portion_xaf when insurance applies. This directly
-            // feeds CollectPaymentForm's amount below, so getting this
-            // wrong would mean asking the patient for the insurer's
-            // share too.
+            const invoiceHasHold = Boolean(inv.payment_reconciliation_required) ||
+              (inv.invoice_items ?? []).some((item: any) => item.service_charges?.payment_reconciliation_required)
+            // Use payer-specific charge balances, not payment.invoice_id: one
+            // atomic receipt may now allocate across several invoices.
+            const invoicePaid = (inv.invoice_items ?? []).reduce((sum: number, item: any) =>
+              sum + Number(item.service_charges?.patient_paid_xaf ?? 0), 0)
             const invoicePatientOwed = (inv.invoice_items ?? []).reduce((sum: number, item: any) => {
-              const portion = item.service_charges?.patient_portion_xaf
-              return sum + Number(portion != null ? portion : item.amount_xaf)
+              const charge = item.service_charges
+              const portion = charge?.patient_portion_xaf
+              return sum + Number(portion != null ? portion : Math.max(0, Number(item.amount_xaf) - Number(charge?.insurer_portion_xaf ?? 0)))
             }, 0)
-            const invoiceBalance = invoicePatientOwed - invoicePaid
+            const invoiceBalance = Math.max(0, invoicePatientOwed - invoicePaid)
             return (
               <div key={inv.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
@@ -240,7 +257,7 @@ export default function PatientAccountTab() {
                             </span>
                           )}
                         </span>
-                        {invoiceBalance > 0 && item.service_charge_id && (
+                        {invoiceBalance > 0 && !invoiceHasHold && !item.service_charges?.payment_reconciliation_required && item.service_charge_id && (
                           <span style={{ marginLeft: '8px' }}><RequestDiscountButton serviceChargeId={item.service_charge_id} onSuccess={refreshAccount} /></span>
                         )}
                       </div>
@@ -250,7 +267,12 @@ export default function PatientAccountTab() {
                     {invoiceBalance > 0 ? `${lang==='fr'?'Solde':'Balance'} ${invoiceBalance.toLocaleString(lang==='fr'?'fr-FR':'en-US')} FCFA` : lang==='fr'?'Payée':'Paid'}
                   </span>
                 </div>
-                {invoiceBalance > 0 && (
+                {invoiceHasHold && (
+                  <p style={{ fontSize: '12px', color: 'var(--color-warning-text)', margin: '8px 0' }}>
+                    {lang === 'fr' ? 'Encaissement suspendu : cette facture contient des frais à rapprocher. Aucune nouvelle collecte ne sera autorisée avant vérification.' : 'Collection is on hold: this invoice contains charges requiring reconciliation. No further payment can be collected until reviewed.'}
+                  </p>
+                )}
+                {invoiceBalance > 0 && !invoiceHasHold && (
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                     <CollectPaymentForm invoiceId={inv.id} balance={invoiceBalance} onSuccess={refreshAccount} />
                     {account.depositBalance > 0 && (
