@@ -75,9 +75,9 @@ These are targeted SQL authenticated-role simulations, not a full browser penetr
 
 ## Migration ledger reconciliation warning
 
-The Supabase native migration history and the application's custom `public.schema_migrations` ledger are separate systems. At snapshot time the custom ledger contained **112 rows** and its latest recorded filename was `189_return_completed_lab_to_doctor.sql`. Migrations 190 and 191 are present in Supabase native history but are not yet recorded in the custom application ledger.
+The Supabase native migration history and the application's custom `public.schema_migrations` ledger are separate systems. After verifying migrations 190 and 191 in the Supabase native history and checking their live effects, both filenames were inserted into the custom application ledger. The custom ledger now contains **114 rows**, with migration 191 recorded as the latest filename.
 
-The application migration runner is intentionally fail-closed and requires a matching reconciliation-manifest entry plus explicit approval for execution. Do not run the old baseline command or replay these migrations just to make the two ledgers' counts match. Reconcile the custom ledger deliberately, using the runner's documented single-file process only after confirming the file is already applied and determining the safe ledger-recording procedure.
+The broader historical mismatch remains: **68 repository migration files remain unrecorded** in the custom ledger and are classified in `migrations/reconciliation-manifest.json`. This is not permission to execute or baseline them. The application migration runner remains fail-closed; do not run the old baseline command or replay historical files just to make counts match. Reconcile each remaining file individually from live evidence before any execution decision.
 
 ## Backup and recovery status
 
