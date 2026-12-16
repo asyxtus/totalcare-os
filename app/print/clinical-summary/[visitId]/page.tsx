@@ -115,7 +115,7 @@ export default async function PrintClinicalSummaryPage({
     .maybeSingle()
 
   // ─── Consultation (SOAP) ──────────────────────────────────────────────────
-  const { data: consultations } = await supabase
+  const { data: consultations, error: consultationsError } = await supabase
     .from('consultations')
     .select(`
       id, started_at, completed_at, signed_at,
@@ -126,7 +126,35 @@ export default async function PrintClinicalSummaryPage({
     .order('started_at', { ascending: true })
     .limit(50)
 
+  if (consultationsError) {
+    console.error('Failed to load consultations for clinical summary:', consultationsError)
+  }
+
   const consultationIds = (consultations ?? []).map((row: any) => row.id)
+
+  // Diagnoses are stored in consultation_diagnoses (one primary + optional
+  // secondary diagnoses). Keep the legacy consultations.diagnosis fields as
+  // a fallback and as the current primary value after an unsigned SOAP edit.
+  const { data: structuredDiagnoses, error: structuredDiagnosesError } = consultationIds.length > 0
+    ? await supabase
+        .from('consultation_diagnoses')
+        .select('id, consultation_id, diagnosis, icd10_code, is_primary, sequence')
+        .eq('clinic_id', staff.clinicId)
+        .in('consultation_id', consultationIds)
+        .order('sequence', { ascending: true })
+    : { data: [], error: null }
+
+  if (structuredDiagnosesError) {
+    console.error('Failed to load structured consultation diagnoses:', structuredDiagnosesError)
+  }
+
+  const diagnosesByConsultation = new Map<string, any[]>()
+  for (const diagnosis of structuredDiagnoses ?? []) {
+    const current = diagnosesByConsultation.get(diagnosis.consultation_id) ?? []
+    current.push(diagnosis)
+    diagnosesByConsultation.set(diagnosis.consultation_id, current)
+  }
+
   const { data: consultationAddenda } = consultationIds.length > 0
     ? await supabase
         .from('consultation_addenda')
@@ -336,6 +364,26 @@ export default async function PrintClinicalSummaryPage({
             const subjectiveParts = rawSubjective.split(rosMarker)
             const subjectiveText = subjectiveParts[0]?.trim()
             const rosText = subjectiveParts.length > 1 ? subjectiveParts.slice(1).join(rosMarker).trim() : ''
+            const savedDiagnoses = diagnosesByConsultation.get(consultation.id) ?? []
+            // The unsigned-note editor updates the legacy primary diagnosis
+            // field. Prefer that value for the primary diagnosis, while
+            // retaining all structured secondary diagnoses.
+            const displayDiagnoses = consultation.diagnosis
+              ? [
+                  {
+                    id: 'legacy-primary',
+                    diagnosis: consultation.diagnosis,
+                    icd10_code: consultation.diagnosis_code,
+                    is_primary: true,
+                    sequence: 0,
+                  },
+                  ...savedDiagnoses.filter((d: any) =>
+                    d.diagnosis.trim().toLowerCase() !== consultation.diagnosis.trim().toLowerCase()
+                  ),
+                ]
+              : savedDiagnoses.length > 0
+                ? savedDiagnoses
+                : []
             return (
               <div key={consultation.id} style={{ marginBottom: '18px', paddingBottom: '14px', borderBottom: '1px solid var(--color-border)' }}>
                 <p style={{ ...H.label, margin: '0 0 10px' }}>
@@ -354,12 +402,18 @@ export default async function PrintClinicalSummaryPage({
                   <p style={H.subHeader}>O — Objectif / Objective</p>
                   <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.examination_notes}</p>
                 </>}
-                {(consultation.diagnosis || consultation.diagnosis_code) && <>
+                {displayDiagnoses.length > 0 && <>
                   <p style={H.subHeader}>A — Évaluation / Assessment</p>
-                  <p style={{ ...H.body, marginBottom: '10px' }}>
-                    {consultation.diagnosis}
-                    {consultation.diagnosis_code ? ` (ICD-10: ${consultation.diagnosis_code})` : ''}
-                  </p>
+                  <div style={{ ...H.body, marginBottom: '10px' }}>
+                    {displayDiagnoses.map((diagnosis: any, diagnosisIndex: number) => (
+                      <p key={diagnosis.id ?? diagnosisIndex} style={{ margin: '0 0 4px' }}>
+                        {diagnosis.is_primary ? '• ' : '– '}
+                        {diagnosis.diagnosis}
+                        {diagnosis.icd10_code ? ` (ICD-10: ${diagnosis.icd10_code})` : ''}
+                        {diagnosis.is_primary ? (lang === 'fr' ? ' — Principal' : ' — Primary') : ''}
+                      </p>
+                    ))}
+                  </div>
                 </>}
                 {consultation.treatment_plan && <>
                   <p style={H.subHeader}>P — Plan</p>
