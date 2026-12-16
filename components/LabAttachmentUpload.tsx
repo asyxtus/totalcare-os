@@ -86,7 +86,7 @@ export default function LabAttachmentUpload({
       return
     }
 
-    const result = await recordAttachment(itemId, clinicId, filePath, file.type)
+    const result = await recordAttachment(itemId, filePath, file.type)
     if (result && 'error' in result && result.error) {
       setError(result.error)
     } else {
