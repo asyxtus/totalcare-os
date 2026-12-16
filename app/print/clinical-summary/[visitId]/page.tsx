@@ -115,7 +115,7 @@ export default async function PrintClinicalSummaryPage({
     .maybeSingle()
 
   // ─── Consultation (SOAP) ──────────────────────────────────────────────────
-  const { data: consultation } = await supabase
+  const { data: consultations } = await supabase
     .from('consultations')
     .select(`
       id, started_at, completed_at,
@@ -123,9 +123,10 @@ export default async function PrintClinicalSummaryPage({
       staff(full_name, license_number)
     `)
     .eq('visit_id', visitId)
-    .maybeSingle()
+    .order('started_at', { ascending: true })
+    .limit(50)
 
-  const doctor = (consultation as any)?.staff
+  const rosMarker = '\\n\\n--- REVIEW OF SYSTEMS ---\\n'
 
   // ─── Prescriptions ────────────────────────────────────────────────────────
   const { data: prescriptions } = await supabase
@@ -307,44 +308,51 @@ export default async function PrintClinicalSummaryPage({
         </>
       )}
 
-      {/* ── SOAP Consultation ── */}
-      {consultation && (
+      {/* ── SOAP Consultations ── */}
+      {consultations && consultations.length > 0 && (
         <>
-          <SectionHeader lang={lang} fr="Consultation" en="Consultation" />
-          <p style={{ ...H.label, margin: '0 0 10px' }}>
-            {fmt(consultation.started_at, lang)} · {doctor?.full_name}
-            {doctor?.license_number ? ` — N° ${doctor.license_number}` : ''}
-          </p>
-          {consultation.subjective_notes && (
-            <>
-              <p style={H.subHeader}>S — Subjectif / Subjective</p>
-              <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.subjective_notes}</p>
-            </>
-          )}
-          {consultation.examination_notes && (
-            <>
-              <p style={H.subHeader}>O — Objectif / Objective</p>
-              <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.examination_notes}</p>
-            </>
-          )}
-          {(consultation.diagnosis || consultation.diagnosis_code) && (
-            <>
-              <p style={H.subHeader}>A — Évaluation / Assessment</p>
-              <p style={{ ...H.body, marginBottom: '10px' }}>
-                {consultation.diagnosis}
-                {consultation.diagnosis_code ? ` (ICD-10: ${consultation.diagnosis_code})` : ''}
-              </p>
-            </>
-          )}
-          {consultation.treatment_plan && (
-            <>
-              <p style={H.subHeader}>P — Plan</p>
-              <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.treatment_plan}</p>
-            </>
-          )}
+          <SectionHeader lang={lang} fr="Consultations et notes cliniques" en="Consultations and clinical notes" />
+          {consultations.map((consultation: any, consultationIndex: number) => {
+            const doctor = consultation.staff
+            const rawSubjective = consultation.subjective_notes ?? ''
+            const subjectiveParts = rawSubjective.split(rosMarker)
+            const subjectiveText = subjectiveParts[0]?.trim()
+            const rosText = subjectiveParts.length > 1 ? subjectiveParts.slice(1).join(rosMarker).trim() : ''
+            return (
+              <div key={consultation.id} style={{ marginBottom: '18px', paddingBottom: '14px', borderBottom: '1px solid var(--color-border)' }}>
+                <p style={{ ...H.label, margin: '0 0 10px' }}>
+                  {lang === 'fr' ? 'Consultation' : 'Consultation'} {consultationIndex + 1} · {fmt(consultation.started_at, lang)} · {doctor?.full_name}
+                  {doctor?.license_number ? ` — N° ${doctor.license_number}` : ''}
+                </p>
+                {subjectiveText && <>
+                  <p style={H.subHeader}>S — Subjectif / Subjective</p>
+                  <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{subjectiveText}</p>
+                </>}
+                {rosText && <>
+                  <p style={H.subHeader}>ROS — Revue des systèmes / Review of Systems</p>
+                  <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{rosText}</p>
+                </>}
+                {consultation.examination_notes && <>
+                  <p style={H.subHeader}>O — Objectif / Objective</p>
+                  <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.examination_notes}</p>
+                </>}
+                {(consultation.diagnosis || consultation.diagnosis_code) && <>
+                  <p style={H.subHeader}>A — Évaluation / Assessment</p>
+                  <p style={{ ...H.body, marginBottom: '10px' }}>
+                    {consultation.diagnosis}
+                    {consultation.diagnosis_code ? ` (ICD-10: ${consultation.diagnosis_code})` : ''}
+                  </p>
+                </>}
+                {consultation.treatment_plan && <>
+                  <p style={H.subHeader}>P — Plan</p>
+                  <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.treatment_plan}</p>
+                </>}
+              </div>
+            )
+          })}
         </>
       )}
-
+      
       {/* ── Prescriptions ── */}
       {prescriptions && prescriptions.length > 0 && (
         <>
