@@ -81,6 +81,23 @@ export async function inviteStaffAction(formData: FormData) {
       }
 
       if (existingAuthUserId) {
+        // current_staff_clinic_id() intentionally resolves one active clinic
+        // per auth identity. Linking the same login to a second clinic would
+        // make that tenant identity ambiguous, so reject cross-clinic reuse.
+        const { data: otherClinicMemberships, error: membershipLookupError } = await adminClient
+          .from('staff')
+          .select('id')
+          .eq('auth_user_id', existingAuthUserId)
+          .neq('clinic_id', admin.clinicId)
+          .limit(1)
+
+        if (membershipLookupError) {
+          return friendlyError('staff membership lookup', 'Impossible de vérifier ce compte.', membershipLookupError)
+        }
+        if (otherClinicMemberships?.length) {
+          return { error: 'Ce compte est déjà associé à une autre clinique. Utilisez un compte distinct ou faites transférer le compte avant de continuer.' }
+        }
+
         const { data: existingStaff } = await adminClient
           .from('staff')
           .select('id, is_active, full_name')
@@ -217,6 +234,23 @@ export async function toggleStaffActiveAction(staffId: string, makeActive: boole
     const remaining = await countActiveAdmins(admin.clinicId, staffId)
     if (remaining === 0) {
       return { error: 'Impossible : ce membre est le seul administrateur actif de la clinique.' }
+    }
+  }
+
+  if (makeActive && target.auth_user_id) {
+    const { data: otherActiveMemberships, error: membershipLookupError } = await adminClient
+      .from('staff')
+      .select('id')
+      .eq('auth_user_id', target.auth_user_id)
+      .neq('clinic_id', admin.clinicId)
+      .eq('is_active', true)
+      .limit(1)
+
+    if (membershipLookupError) {
+      return friendlyError('staff activation membership lookup', 'Impossible de vérifier ce compte.', membershipLookupError)
+    }
+    if (otherActiveMemberships?.length) {
+      return { error: 'Ce compte est déjà actif dans une autre clinique. Désactivez ou transférez cette appartenance avant de le réactiver ici.' }
     }
   }
 
