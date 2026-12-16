@@ -310,6 +310,29 @@ export default function ConsultationForm({
   const submissionInFlight = useRef(false)
 
   const [subjective, setSubjective] = useState(initialValues.subjective)
+  const [rosRows, setRosRows] = useState<Record<string, { status: 'not_assessed' | 'negative' | 'positive'; details: string }>>({})
+  const rosSystems = [
+    { key: 'general', en: 'General', fr: 'Général' },
+    { key: 'cardiovascular', en: 'Cardiovascular', fr: 'Cardiovasculaire' },
+    { key: 'respiratory', en: 'Respiratory', fr: 'Respiratoire' },
+    { key: 'gastrointestinal', en: 'Gastrointestinal', fr: 'Digestif' },
+    { key: 'genitourinary', en: 'Genitourinary', fr: 'Génito-urinaire' },
+    { key: 'neurological', en: 'Neurological', fr: 'Neurologique' },
+    { key: 'musculoskeletal', en: 'Musculoskeletal', fr: 'Musculosquelettique' },
+    { key: 'dermatological', en: 'Skin', fr: 'Cutané' },
+    { key: 'endocrine', en: 'Endocrine', fr: 'Endocrinien' },
+    { key: 'haematological', en: 'Haematological', fr: 'Hématologique' },
+  ]
+  const rosMarker = '\\n\\n--- REVIEW OF SYSTEMS ---\\n'
+  const subjectiveWithRos = subjective + (Object.keys(rosRows).length
+    ? rosMarker + rosSystems.filter(system => rosRows[system.key]).map(system => {
+        const row = rosRows[system.key]
+        const status = row.status === 'positive' ? (lang === 'fr' ? 'Positif' : 'Positive')
+          : row.status === 'negative' ? (lang === 'fr' ? 'Négatif' : 'Negative')
+          : (lang === 'fr' ? 'Non évalué' : 'Not assessed')
+        return `${lang === 'fr' ? system.fr : system.en}: ${status}${row.details.trim() ? ` — ${row.details.trim()}` : ''}`
+      }).join('\\n')
+    : '')
   const [objective, setObjective] = useState(initialValues.objective)
   const [diagnoses, setDiagnoses] = useState<DiagnosisEntry[]>(() => initialValues.diagnosis.trim() ? [{ diagnosis: initialValues.diagnosis, icd10Code: initialValues.diagnosisCode, isPrimary: true }] : [{ diagnosis: '', icd10Code: '', isPrimary: true }])
   const [treatmentPlan, setTreatmentPlan] = useState(initialValues.treatmentPlan)
@@ -409,7 +432,7 @@ export default function ConsultationForm({
   return (
     <form action={handleSubmit}>
       {/* Hidden SOAP fields */}
-      <input type="hidden" name="subjective_notes" value={subjective} />
+      <input type="hidden" name="subjective_notes" value={subjectiveWithRos} />
       <input type="hidden" name="examination_notes" value={objective} />
       <input type="hidden" name="diagnosis" value={(diagnoses.find(d => d.isPrimary) ?? diagnoses[0])?.diagnosis ?? ''} />
       <input type="hidden" name="diagnosis_code" value={(diagnoses.find(d => d.isPrimary) ?? diagnoses[0])?.icd10Code ?? ''} />
@@ -441,6 +464,25 @@ export default function ConsultationForm({
       <p style={{ fontSize: '13px', fontWeight: 500, margin: '0 0 8px' }}>{t.subjective}</p>
       <textarea value={subjective} onChange={e => setSubjective(e.target.value)} rows={3}
         placeholder={t.subjectivePh} style={{ ...inputStyle, resize: 'vertical', marginBottom: '1rem' }} />
+
+      <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '12px', marginBottom: '1rem' }}>
+        <p style={{ fontSize: '13px', fontWeight: 600, margin: '0 0 8px' }}>{lang === 'fr' ? 'Revue des systèmes (ROS)' : 'Review of Systems (ROS)'}</p>
+        <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>
+          {lang === 'fr' ? 'Choisissez un statut pour chaque système évalué. Non évalué ne signifie pas normal.' : 'Choose a status for each system assessed. Not assessed does not mean normal.'}
+        </p>
+        {rosSystems.map(system => {
+          const row = rosRows[system.key] ?? { status: 'not_assessed' as const, details: '' }
+          return <div key={system.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 1fr) minmax(130px, 0.8fr) minmax(140px, 1.4fr)', gap: 8, alignItems: 'center', marginBottom: 7 }}>
+            <span style={{ fontSize: 12 }}>{lang === 'fr' ? system.fr : system.en}</span>
+            <select value={row.status} onChange={e => setRosRows(current => ({ ...current, [system.key]: { ...row, status: e.target.value as 'not_assessed' | 'negative' | 'positive' } }))} style={inputStyle}>
+              <option value="not_assessed">{lang === 'fr' ? 'Non évalué' : 'Not assessed'}</option>
+              <option value="negative">{lang === 'fr' ? 'Négatif' : 'Negative'}</option>
+              <option value="positive">{lang === 'fr' ? 'Positif' : 'Positive'}</option>
+            </select>
+            <input value={row.details} onChange={e => setRosRows(current => ({ ...current, [system.key]: { ...row, details: e.target.value } }))} placeholder={lang === 'fr' ? 'Détails / symptômes' : 'Details / symptoms'} style={inputStyle} />
+          </div>
+        })}
+      </div>
 
       <p style={{ fontSize: '13px', fontWeight: 500, margin: '0 0 8px' }}>{t.objective}</p>
       <textarea value={objective} onChange={e => setObjective(e.target.value)} rows={3}
