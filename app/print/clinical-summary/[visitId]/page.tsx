@@ -126,7 +126,7 @@ export default async function PrintClinicalSummaryPage({
     .order('started_at', { ascending: true })
     .limit(50)
 
-  const rosMarker = '\\n\\n--- REVIEW OF SYSTEMS ---\\n'
+  const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
 
   // ─── Prescriptions ────────────────────────────────────────────────────────
   const { data: prescriptions } = await supabase
