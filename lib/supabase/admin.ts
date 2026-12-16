@@ -1,4 +1,5 @@
 // lib/supabase/admin.ts
+import 'server-only'
 // SERVER-ONLY. Uses the service role key, which bypasses RLS entirely —
 // never import this into a client component or anything that could end
 // up in a browser bundle. Reserved for genuinely privileged operations
