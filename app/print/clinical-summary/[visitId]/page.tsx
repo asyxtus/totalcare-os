@@ -118,13 +118,28 @@ export default async function PrintClinicalSummaryPage({
   const { data: consultations } = await supabase
     .from('consultations')
     .select(`
-      id, started_at, completed_at,
+      id, started_at, completed_at, signed_at,
       subjective_notes, examination_notes, diagnosis, diagnosis_code, treatment_plan,
       staff(full_name, license_number)
     `)
     .eq('visit_id', visitId)
     .order('started_at', { ascending: true })
     .limit(50)
+
+  const consultationIds = (consultations ?? []).map((row: any) => row.id)
+  const { data: consultationAddenda } = consultationIds.length > 0
+    ? await supabase
+        .from('consultation_addenda')
+        .select('id, consultation_id, section, reason, content, created_at')
+        .in('consultation_id', consultationIds)
+        .order('created_at', { ascending: true })
+    : { data: [] }
+  const addendaByConsultation = new Map<string, any[]>()
+  for (const addendum of consultationAddenda ?? []) {
+    const current = addendaByConsultation.get(addendum.consultation_id) ?? []
+    current.push(addendum)
+    addendaByConsultation.set(addendum.consultation_id, current)
+  }
 
   const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
 
@@ -347,6 +362,14 @@ export default async function PrintClinicalSummaryPage({
                   <p style={H.subHeader}>P — Plan</p>
                   <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.treatment_plan}</p>
                 </>}
+                {consultation.signed_at && <p style={{ ...H.label, margin: '4px 0 8px' }}>{lang === 'fr' ? 'Note signée le' : 'Note signed'} {fmt(consultation.signed_at, lang)}</p>}
+                {(addendaByConsultation.get(consultation.id) ?? []).map((addendum: any) => (
+                  <div key={addendum.id} style={{ margin: '8px 0', padding: '8px', borderLeft: '3px solid var(--color-accent)', background: 'var(--color-surface)' }}>
+                    <p style={H.subHeader}>{lang === 'fr' ? 'Addendum clinique' : 'Clinical addendum'} · {fmt(addendum.created_at, lang)} · {addendum.section}</p>
+                    <p style={{ ...H.body, marginBottom: 4 }}><strong>{lang === 'fr' ? 'Motif :' : 'Reason:'}</strong> {addendum.reason}</p>
+                    <p style={{ ...H.body, whiteSpace: 'pre-wrap', margin: 0 }}>{addendum.content}</p>
+                  </div>
+                ))}
               </div>
             )
           })}
