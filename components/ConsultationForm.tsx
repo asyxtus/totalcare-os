@@ -395,14 +395,8 @@ export default function ConsultationForm({
     setError(null)
     setSubmitting(true)
     const result = await completeConsultation(visitId, consultationId, formData)
-    if (result && 'error' in result && result.error) {
-      // "status: admitted" means the admit action already ran and changed the visit
-      // status — this is actually success, not an error. Show the back-to-queue link.
-      if (result.error.includes('admitted') || result.error.includes('status:')) {
-        setAlreadyCompleted(true)
-        setSubmitting(false)
-        return
-      }
+    if (result?.error) {
+      // Never treat a database error containing a status value as success.
       setError(result.error)
       setSubmitting(false)
       if (result.alreadyCompleted) {
@@ -411,7 +405,7 @@ export default function ConsultationForm({
         submissionInFlight.current = false
       }
     }
-    // On success, completeConsultation redirects — component unmounts
+    // On success, completeConsultation redirects — component unmounts.
   }
 
   const templatesByCategory = templates.reduce<Record<string, Template[]>>((acc, tpl) => {
