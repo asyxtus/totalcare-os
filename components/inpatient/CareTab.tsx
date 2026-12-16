@@ -9,15 +9,20 @@ import { useLang } from '@/lib/i18n/LangContext'
 
 const STR = {
   fr: {
-    rxTitle: '💊 Prescrire un médicament (envoyé à la pharmacie)',
+    rxTitle: '💊 Prescrire des médicaments (ordonnance groupée)',
     searchInventory: 'Rechercher dans le stock…',
     freetextPh: 'Nom du médicament',
     fromCatalog: '← Choisir depuis le catalogue', offCatalog: 'Médicament hors catalogue →',
-    dose: 'Dose', dosePh: 'ex. 500mg', route: 'Voie', topical: 'Topique',
-    frequency: 'Fréquence', freqPh: 'BD / TDS / QID',
+    dose: 'Dose', dosePh: 'ex. 500 mg', route: 'Voie', topical: 'Topique',
+    frequency: 'Fréquence', freqPh: 'ex. 2 fois/jour',
     duration: 'Durée (jours)', quantity: 'Quantité *', instructions: 'Instructions',
-    rxSent: '✓ Prescription envoyée à la pharmacie.',
-    sendToPharmacy: 'Envoyer à la pharmacie',
+    addMedication: '+ Ajouter un médicament',
+    remove: 'Retirer',
+    rxSent: 'Ordonnance groupée envoyée à la pharmacie.',
+    sendToPharmacy: 'Envoyer les médicaments à la pharmacie',
+    orderHistory: 'Ordonnances déjà envoyées',
+    noOrders: 'Aucune ordonnance envoyée pour cette admission.',
+    pending: 'En attente de délivrance', partial: 'Partiellement délivré', dispensed: 'Délivré',
     tasksTitle: 'Tâches de soins',
     taskPh: 'ex. Pansement refait, patient repositionné…',
     logTask: '+ Consigner',
@@ -25,15 +30,20 @@ const STR = {
     locale: 'fr-FR',
   },
   en: {
-    rxTitle: '💊 Prescribe Medication (sent to pharmacy)',
+    rxTitle: '💊 Prescribe medications (group prescription)',
     searchInventory: 'Search inventory…',
     freetextPh: 'Medication name',
     fromCatalog: '← Choose from catalog', offCatalog: 'Off-catalog medication →',
-    dose: 'Dose', dosePh: 'e.g. 500mg', route: 'Route', topical: 'Topical',
-    frequency: 'Frequency', freqPh: 'BD / TDS / QID',
+    dose: 'Dose', dosePh: 'e.g. 500 mg', route: 'Route', topical: 'Topical',
+    frequency: 'Frequency', freqPh: 'e.g. twice daily',
     duration: 'Duration (days)', quantity: 'Quantity *', instructions: 'Instructions',
-    rxSent: '✓ Prescription sent to pharmacy.',
-    sendToPharmacy: 'Send to Pharmacy',
+    addMedication: '+ Add another medication',
+    remove: 'Remove',
+    rxSent: 'Grouped prescription sent to pharmacy.',
+    sendToPharmacy: 'Send medications to pharmacy',
+    orderHistory: 'Previously sent prescriptions',
+    noOrders: 'No prescriptions have been sent for this admission.',
+    pending: 'Awaiting dispensing', partial: 'Partially dispensed', dispensed: 'Dispensed',
     tasksTitle: 'Care Tasks',
     taskPh: 'e.g. Wound dressing changed, patient repositioned…',
     logTask: '+ Log Task',
@@ -50,12 +60,48 @@ interface Product {
   onHand?: number
 }
 interface Task { id: string; task_description: string; completed_at: string; staff_name: string }
+interface RxHistoryItem {
+  id: string
+  name: string
+  dose: string | null
+  route: string | null
+  frequency: string | null
+  quantity: number
+  dispensed: number
+}
+interface RxHistory {
+  id: string
+  created_at: string
+  items: RxHistoryItem[]
+}
+interface RxRow {
+  mode: 'catalog' | 'freetext'
+  productId: string
+  freetextName: string
+  dose: string
+  route: string
+  frequency: string
+  durationDays: string
+  quantity: string
+  instructions: string
+}
+const emptyRow = (): RxRow => ({
+  mode: 'catalog', productId: '', freetextName: '', dose: '', route: 'PO',
+  frequency: '', durationDays: '', quantity: '', instructions: '',
+})
 
-export default function CareTab({ admissionId, products, tasks }: { admissionId: string; products: Product[]; tasks: Task[] }) {
+export default function CareTab({
+  admissionId, products, tasks, prescriptionHistory = [],
+}: {
+  admissionId: string
+  products: Product[]
+  tasks: Task[]
+  prescriptionHistory?: RxHistory[]
+}) {
   const lang = useLang()
   const t = STR[lang]
   const router = useRouter()
-  const [useFreetext, setUseFreetext] = useState(false)
+  const [rxRows, setRxRows] = useState<RxRow[]>([emptyRow()])
   const [rxError, setRxError] = useState<string | null>(null)
   const [rxSuccess, setRxSuccess] = useState(false)
   const [rxSubmitting, setRxSubmitting] = useState(false)
@@ -67,10 +113,25 @@ export default function CareTab({ admissionId, products, tasks }: { admissionId:
     fontSize: '13px', background: 'var(--color-surface)', color: 'var(--color-text-primary)', width: '100%', boxSizing: 'border-box',
   }
 
+  function updateRow(index: number, patch: Partial<RxRow>) {
+    setRxRows(rows => rows.map((row, i) => i === index ? { ...row, ...patch } : row))
+  }
+
   async function handleRxSubmit(formData: FormData) {
+    if (rxSubmitting) return
     setRxError(null)
     setRxSuccess(false)
     setRxSubmitting(true)
+    formData.set('items_json', JSON.stringify(rxRows.map(row => ({
+      product_id: row.mode === 'catalog' ? row.productId : '',
+      freetext_name: row.mode === 'freetext' ? row.freetextName.trim() : '',
+      dose: row.dose.trim(),
+      route: row.route,
+      frequency: row.frequency.trim(),
+      duration_days: row.durationDays,
+      instructions: row.instructions.trim(),
+      quantity: row.quantity,
+    }))))
     const result = await createInpatientPrescriptionAction(admissionId, formData)
     if (result && 'error' in result && result.error) {
       setRxError(result.error)
@@ -78,9 +139,8 @@ export default function CareTab({ admissionId, products, tasks }: { admissionId:
     } else {
       setRxSubmitting(false)
       setRxSuccess(true)
+      setRxRows([emptyRow()])
       router.refresh()
-      const form = document.getElementById('inpatient-rx-form') as HTMLFormElement | null
-      form?.reset()
     }
   }
 
@@ -102,117 +162,74 @@ export default function CareTab({ admissionId, products, tasks }: { admissionId:
       <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1.25rem' }}>
         <p style={{ fontSize: '14px', fontWeight: 600, margin: '0 0 10px' }}>{t.rxTitle}</p>
         <form id="inpatient-rx-form" action={handleRxSubmit}>
-          {!useFreetext ? (
-            <select name="product_id" style={{ ...inputStyle, marginBottom: '8px' }}>
-              <option value="">{t.searchInventory}</option>
-              {products.map((p) => {
-                const oos = (p.onHand ?? 0) === 0
-                const low = !oos && (p.onHand ?? 0) < 10
-                const stock = oos
-                  ? (lang === 'fr' ? 'épuisé' : 'out of stock')
-                  : low
-                  ? `${p.onHand} ${lang === 'fr' ? 'restants' : 'left'}`
-                  : `${p.onHand} ${lang === 'fr' ? 'en stock' : 'in stock'}`
-                // Only show dosage form if it adds info not already in the name.
-                // e.g. name "Fluoxetine 10MG" + form "10MG Capsule" → show just "Capsule"
-                let formPart = ''
-                if (p.dosageForm) {
-                  const nameLower = p.name.toLowerCase()
-                  // Strip any token from the dosage form that's already in the name
-                  const formTokens = p.dosageForm.split(/\s+/).filter((tok: string) =>
-                    !nameLower.includes(tok.toLowerCase())
-                  )
-                  formPart = formTokens.join(' ').trim()
-                }
-                const label = [
-                  p.name,
-                  formPart || null,
-                  p.isAntibiotic ? '[Ab]' : null,
-                ].filter(Boolean).join(' · ') + ` — ${stock}`
-                return <option key={p.id} value={p.id} disabled={oos}>{label}</option>
-              })}
-            </select>
-          ) : (
-            <input name="freetext_name" placeholder={t.freetextPh} style={{ ...inputStyle, marginBottom: '8px' }} />
-          )}
-          <button type="button" onClick={() => setUseFreetext((f) => !f)} style={{ fontSize: '11px', color: 'var(--color-accent)', background: 'none', border: 'none', cursor: 'pointer', marginBottom: '8px', display: 'block' }}>
-            {useFreetext ? t.fromCatalog : t.offCatalog}
-          </button>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
-            <div>
-              <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{t.dose}</label>
-              <input name="dose" placeholder={t.dosePh} style={inputStyle} />
+          {rxRows.map((row, index) => (
+            <div key={index} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '10px', marginBottom: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+                <strong style={{ fontSize: 12 }}>{lang === 'fr' ? 'Médicament' : 'Medication'} {index + 1}</strong>
+                {rxRows.length > 1 && <button type="button" onClick={() => setRxRows(rows => rows.filter((_, i) => i !== index))} style={{ border: 0, background: 'none', color: 'var(--color-critical-text)', cursor: 'pointer', fontSize: 11 }}>{t.remove}</button>}
+              </div>
+              {row.mode === 'catalog' ? (
+                <select value={row.productId} onChange={e => updateRow(index, { productId: e.target.value })} style={{ ...inputStyle, marginBottom: 8 }}>
+                  <option value="">{t.searchInventory}</option>
+                  {products.map(p => {
+                    const oos = (p.onHand ?? 0) <= 0
+                    const stock = oos ? (lang === 'fr' ? 'épuisé' : 'out of stock') : `${p.onHand} ${lang === 'fr' ? 'en stock' : 'in stock'}`
+                    return <option key={p.id} value={p.id} disabled={oos}>{p.name}{p.dosageForm ? ` · ${p.dosageForm}` : ''}{p.isAntibiotic ? ' [Ab]' : ''} — {stock}</option>
+                  })}
+                </select>
+              ) : (
+                <input value={row.freetextName} onChange={e => updateRow(index, { freetextName: e.target.value })} placeholder={t.freetextPh} style={{ ...inputStyle, marginBottom: 8 }} />
+              )}
+              <button type="button" onClick={() => updateRow(index, { mode: row.mode === 'catalog' ? 'freetext' : 'catalog', productId: '', freetextName: '' })} style={{ fontSize: 11, color: 'var(--color-accent)', background: 'none', border: 0, cursor: 'pointer', marginBottom: 8 }}>
+                {row.mode === 'catalog' ? t.offCatalog : t.fromCatalog}
+              </button>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.dose}<input value={row.dose} onChange={e => updateRow(index, { dose: e.target.value })} placeholder={t.dosePh} style={inputStyle} /></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.route}<select value={row.route} onChange={e => updateRow(index, { route: e.target.value })} style={inputStyle}><option value="PO">PO</option><option value="IV">IV</option><option value="IM">IM</option><option value="SC">SC</option><option value="Topique">{t.topical}</option></select></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.frequency}<input value={row.frequency} onChange={e => updateRow(index, { frequency: e.target.value })} placeholder={t.freqPh} style={inputStyle} /></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.duration}<input value={row.durationDays} onChange={e => updateRow(index, { durationDays: e.target.value })} type="number" min="1" style={inputStyle} /></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.quantity}<input value={row.quantity} onChange={e => updateRow(index, { quantity: e.target.value })} type="number" min="1" required style={inputStyle} /></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.instructions}<input value={row.instructions} onChange={e => updateRow(index, { instructions: e.target.value })} style={inputStyle} /></label>
+              </div>
             </div>
-            <div>
-              <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{t.route}</label>
-              <select name="route" style={inputStyle}>
-                <option value="PO">PO</option>
-                <option value="IV">IV</option>
-                <option value="IM">IM</option>
-                <option value="SC">SC</option>
-                <option value="Topique">{t.topical}</option>
-              </select>
-            </div>
-            <div>
-              <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{t.frequency}</label>
-              <input name="frequency" placeholder={t.freqPh} style={inputStyle} />
-            </div>
-            <div>
-              <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{t.duration}</label>
-              <input name="duration_days" type="number" placeholder="5" style={inputStyle} />
-            </div>
-            <div>
-              <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{t.quantity}</label>
-              <input name="quantity" type="number" required style={inputStyle} />
-            </div>
-            <div>
-              <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{t.instructions}</label>
-              <input name="instructions" style={inputStyle} />
-            </div>
-          </div>
-
-          {rxError && <p style={{ fontSize: '12px', color: 'var(--color-critical-text)', marginBottom: '8px' }}>{rxError}</p>}
-          {rxSuccess && (
-            <p style={{ fontSize: '12px', color: 'var(--color-success-text)', background: 'var(--color-success-bg)', padding: '8px 12px', borderRadius: 'var(--radius-sm)', marginBottom: '8px' }}>
-              {t.rxSent}
-            </p>
-          )}
-
-          <button type="submit" disabled={rxSubmitting} style={{
-            width: '100%', fontSize: '14px', fontWeight: 500, padding: '10px', borderRadius: 'var(--radius-sm)', border: 'none',
-            background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer',
-          }}>
+          ))}
+          <button type="button" onClick={() => setRxRows(rows => [...rows, emptyRow()])} style={{ width: '100%', border: '1px dashed var(--color-border)', borderRadius: 'var(--radius-sm)', padding: 9, background: 'none', color: 'var(--color-accent)', cursor: 'pointer', marginBottom: 10 }}>{t.addMedication}</button>
+          {rxError && <p style={{ fontSize: 12, color: 'var(--color-critical-text)' }}>{rxError}</p>}
+          {rxSuccess && <p style={{ fontSize: 12, color: 'var(--color-success-text)', background: 'var(--color-success-bg)', padding: '8px 12px', borderRadius: 'var(--radius-sm)' }}>{t.rxSent}</p>}
+          <button type="submit" disabled={rxSubmitting || rxRows.length === 0} style={{ width: '100%', fontSize: 14, fontWeight: 500, padding: 10, borderRadius: 'var(--radius-sm)', border: 0, background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>
             {rxSubmitting ? '…' : t.sendToPharmacy}
           </button>
         </form>
       </div>
 
       <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1.25rem' }}>
+        <p style={{ fontSize: 14, fontWeight: 600, margin: '0 0 10px' }}>{t.orderHistory}</p>
+        {prescriptionHistory.length === 0 ? <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{t.noOrders}</p> : prescriptionHistory.map((rx, index) => (
+          <div key={rx.id} style={{ borderTop: '1px solid var(--color-border-subtle)', padding: '9px 0' }}>
+            <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 6 }}>{lang === 'fr' ? 'Ordonnance' : 'Prescription'} {prescriptionHistory.length - index} · {new Date(rx.created_at).toLocaleString(t.locale)}</div>
+            {rx.items.map(item => {
+              const status = item.dispensed <= 0 ? t.pending : item.dispensed < item.quantity ? t.partial : t.dispensed
+              return <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '4px 0', fontSize: 12 }}>
+                <span>{item.name} · {item.dose ?? '—'} · {item.route ?? '—'} · {item.frequency ?? '—'}</span>
+                <span style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{item.dispensed}/{item.quantity} · {status}</span>
+              </div>
+            })}
+          </div>
+        ))}
+      </div>
+
+      <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '1.25rem' }}>
         <p style={{ fontSize: '14px', fontWeight: 600, margin: '0 0 10px' }}>{t.tasksTitle}</p>
         <form action={handleTaskSubmit} style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
           <input name="task_description" placeholder={t.taskPh} required style={{ ...inputStyle, flex: 1 }} />
-          <button type="submit" disabled={taskSubmitting} style={{
-            fontSize: '13px', padding: '8px 16px', borderRadius: 'var(--radius-sm)', border: 'none',
-            background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer', whiteSpace: 'nowrap',
-          }}>
-            {taskSubmitting ? '…' : t.logTask}
-          </button>
+          <button type="submit" disabled={taskSubmitting} style={{ fontSize: 13, padding: '8px 16px', borderRadius: 'var(--radius-sm)', border: 0, background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer', whiteSpace: 'nowrap' }}>{taskSubmitting ? '…' : t.logTask}</button>
         </form>
-        {taskError && <p style={{ fontSize: '12px', color: 'var(--color-critical-text)', marginBottom: '8px' }}>{taskError}</p>}
-
-        {tasks.length === 0 ? (
-          <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{t.noTasks}</p>
-        ) : (
-          tasks.map((task) => (
-            <div key={task.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--color-border-subtle)', fontSize: '13px' }}>
-              {task.task_description}
-              <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginLeft: '8px' }}>
-                — {task.staff_name}, {new Date(task.completed_at).toLocaleString(t.locale)}
-              </span>
-            </div>
-          ))
-        )}
+        {taskError && <p style={{ fontSize: 12, color: 'var(--color-critical-text)' }}>{taskError}</p>}
+        {tasks.length === 0 ? <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{t.noTasks}</p> : tasks.map(task => (
+          <div key={task.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--color-border-subtle)', fontSize: 13 }}>
+            {task.task_description}<span style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginLeft: 8 }}>— {task.staff_name}, {new Date(task.completed_at).toLocaleString(t.locale)}</span>
+          </div>
+        ))}
       </div>
     </div>
   )
