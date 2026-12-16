@@ -35,7 +35,7 @@ export async function getPatientAccountData(patientId: string) {
   // database. Try the modern projection first, then use schema-stable fields.
   const modernInvoices = await supabase
     .from('invoices')
-    .select('id, invoice_number, total_amount_xaf, payment_reconciliation_required, payment_reconciliation_reason, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, payment_reconciliation_required, payment_reconciliation_reason))')
+    .select('id, invoice_number, total_amount_xaf, payment_reconciliation_required, payment_reconciliation_reason, created_at, invoice_items(id, service_charge_id, amount_xaf, service_charges(description, category, insurer_portion_xaf, patient_portion_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required, payment_reconciliation_reason))')
     .eq('patient_id', patientId)
     .order('created_at', { ascending: false })
 
@@ -63,7 +63,7 @@ export async function getPatientAccountData(patientId: string) {
   // still legitimate patient liabilities and must remain visible in the account.
   const { data: pendingCharges, error: pendingChargesError } = await supabase
     .from('service_charges')
-    .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, status, created_at')
+    .select('id, description, category, amount_xaf, patient_portion_xaf, insurer_portion_xaf, amount_paid_xaf, patient_paid_xaf, insurer_paid_xaf, payment_reconciliation_required, payment_reconciliation_reason, status, created_at')
     .eq('patient_id', patientId)
     .neq('status', 'void')
     .order('created_at', { ascending: false })
@@ -86,7 +86,7 @@ export async function getPatientAccountData(patientId: string) {
   const { data: allocations, error: allocationsError } = patientChargeIds.length > 0
     ? await supabase
         .from('payment_allocations')
-        .select('service_charge_id, amount_xaf, payments(id, patient_id, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf))')
+        .select('service_charge_id, amount_xaf, payer_type, payments(id, patient_id, insurer_id, payer_type, total_amount_xaf, status, created_at, payment_splits(method, amount_xaf))')
         .in('service_charge_id', patientChargeIds)
     : { data: [], error: null }
 
@@ -96,25 +96,26 @@ export async function getPatientAccountData(patientId: string) {
 
   const paymentMap = new Map<string, any>()
   const paidByCharge = new Map<string, number>()
+  const insurerPaidByCharge = new Map<string, number>()
   let totalPaid = 0
   let insurerPaid = 0
   for (const allocation of allocations ?? []) {
     const rawPayment = allocation.payments as any
     const payment = Array.isArray(rawPayment) ? rawPayment[0] : rawPayment
     if (!payment) continue
-    if (payment.status === 'completed') {
-      if (collectibleChargeIds.has(allocation.service_charge_id)) {
-        // The deployed legacy schema has no payer_type on either payments or
-        // payment_allocations. Its patient-linked allocation records therefore
-        // represent patient collections; insurer remittances are tracked via
-        // the insurer claims workflow, not this legacy payment relation.
-        const amount = Number(allocation.amount_xaf)
+    if (payment.status === 'completed' && collectibleChargeIds.has(allocation.service_charge_id)) {
+      const amount = Number(allocation.amount_xaf)
+      const payerType = (allocation as any).payer_type ?? payment.payer_type ?? 'patient'
+      if (payerType === 'insurer') {
+        insurerPaid += amount
+        insurerPaidByCharge.set(allocation.service_charge_id, (insurerPaidByCharge.get(allocation.service_charge_id) ?? 0) + amount)
+      } else {
         totalPaid += amount
         paidByCharge.set(allocation.service_charge_id, (paidByCharge.get(allocation.service_charge_id) ?? 0) + amount)
       }
     }
     const existing = paymentMap.get(payment.id) ?? {
-      ...payment, allocatedAmount: 0, payerType: 'patient',
+      ...payment, allocatedAmount: 0, payerType: payment.payer_type ?? (allocation as any).payer_type ?? 'patient',
     }
     existing.allocatedAmount += Number(allocation.amount_xaf)
     paymentMap.set(payment.id, existing)
@@ -130,10 +131,12 @@ export async function getPatientAccountData(patientId: string) {
     const allocatedPaid = paidByCharge.get(charge.id) ?? 0
     // Older deployments may have a denormalized amount_paid_xaf without a
     // corresponding allocation row; do not lose that historical payment.
-    const paid = Math.max(allocatedPaid, Number(charge.amount_paid_xaf ?? 0))
-    return { ...charge, patient_portion_xaf: patientPortion, patient_paid_xaf: paid, balance_xaf: Math.max(0, patientPortion - paid) }
+    const paid = Math.max(allocatedPaid, Number(charge.patient_paid_xaf ?? charge.amount_paid_xaf ?? 0))
+    const held = Boolean(charge.payment_reconciliation_required)
+    return { ...charge, patient_portion_xaf: patientPortion, patient_paid_xaf: paid, balance_xaf: Math.max(0, patientPortion - paid), held }
   })
-  const legacyUnallocatedPaid = uninvoicedPatientBalances.reduce((sum: number, charge: any) =>
+  const collectibleUninvoiced = uninvoicedPatientBalances.filter((charge: any) => !charge.held)
+  const legacyUnallocatedPaid = collectibleUninvoiced.reduce((sum: number, charge: any) =>
     sum + Math.max(0, Number(charge.patient_paid_xaf) - (paidByCharge.get(charge.id) ?? 0)), 0)
   totalPaid += legacyUnallocatedPaid
 
@@ -143,11 +146,18 @@ export async function getPatientAccountData(patientId: string) {
       ? Number(charge.patient_portion_xaf)
       : Math.max(0, Number(item.amount_xaf) - Number(charge?.insurer_portion_xaf ?? 0))
     return sum + patientPortion
-  }, 0) + uninvoicedPatientBalances.reduce((sum: number, charge: any) => sum + Number(charge.patient_portion_xaf), 0)
+  }, 0) + collectibleUninvoiced.reduce((sum: number, charge: any) => sum + Number(charge.patient_portion_xaf), 0)
   const insurerCharged = collectibleRows.reduce((sum: number, item: any) => {
     return sum + Number(item.service_charges?.insurer_portion_xaf ?? 0)
-  }, 0)
+  }, 0) + collectibleUninvoiced.reduce((sum: number, charge: any) => sum + Number(charge.insurer_portion_xaf ?? 0), 0)
   const balance = Math.max(0, totalCharged - totalPaid)
+  const reconciliationHeldCharges = [
+    ...invoiceChargeRows.filter((item: any) => item.invoice_reconciliation_required || item.service_charges?.payment_reconciliation_required)
+      .map((item: any) => ({ id: item.service_charge_id, description: item.service_charges?.description ?? 'Charge', reason: item.service_charges?.payment_reconciliation_reason ?? 'Invoice reconciliation required' })),
+    ...uninvoicedPatientBalances.filter((charge: any) => charge.held)
+      .map((charge: any) => ({ id: charge.id, description: charge.description, reason: charge.payment_reconciliation_reason ?? 'Payment reconciliation required' })),
+  ]
+  const uniqueHeldCharges = [...new Map(reconciliationHeldCharges.map((charge: any) => [charge.id, charge])).values()]
   const insurerBalance = Math.max(0, insurerCharged - insurerPaid)
 
   const { data: depositBalance } = await supabase.rpc('get_patient_deposit_balance', {
@@ -173,8 +183,9 @@ export async function getPatientAccountData(patientId: string) {
     patient,
     invoices: invoices ?? [],
     uninvoicedCharges: uninvoicedPatientBalances,
+    reconciliationHeldCharges: uniqueHeldCharges,
     payments,
-    totals: { charged: totalCharged, paid: totalPaid, balance, insurerCharged, insurerPaid, insurerBalance, reconciliationHoldCount: (invoices ?? []).filter((inv: any) => inv.payment_reconciliation_required).length + invoiceChargeRows.filter((item: any) => item.service_charges?.payment_reconciliation_required).length },
+    totals: { charged: totalCharged, paid: totalPaid, balance, insurerCharged, insurerPaid, insurerBalance, reconciliationHoldCount: uniqueHeldCharges.length },
     depositBalance: Number(depositBalance ?? 0),
     activeInsurance: activeInsurance ? {
       id: activeInsurance.id,
