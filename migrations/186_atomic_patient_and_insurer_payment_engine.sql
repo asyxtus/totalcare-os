@@ -1568,7 +1568,7 @@ $function$;
 -- Preserve old RPC signatures while routing them through the authenticated
 -- deposit transactions. Legacy callers receive no caller-selected staff power.
 CREATE OR REPLACE FUNCTION public.record_patient_deposit(
-  p_clinic_id uuid,p_patient_id uuid,p_amount_xaf numeric,p_method text,p_received_by uuid,p_notes text
+  p_clinic_id uuid,p_patient_id uuid,p_amount_xaf numeric,p_method text,p_received_by uuid,p_notes text DEFAULT NULL
 )
 RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER
 SET search_path=pg_catalog,public,auth,pg_temp
