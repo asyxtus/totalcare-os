@@ -53,7 +53,8 @@ export default function BillingTabs({
     insurance: insuranceContent,
     aging: agingContent,
     approvals: approvalsContent,
-    reconciliation: reconciliationContent,\n    legacyReconciliation: legacyReconciliationContent,
+    reconciliation: reconciliationContent,
+    legacyReconciliation: legacyReconciliationContent,
     revenue: revenueContent,
     receipts: receiptsContent,
   }
