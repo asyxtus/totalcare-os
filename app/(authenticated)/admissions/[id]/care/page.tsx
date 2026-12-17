@@ -9,6 +9,7 @@ import CareTab from '@/components/inpatient/CareTab'
 import MARTab from '@/components/inpatient/MARTab'
 import VitalsTab from '@/components/inpatient/VitalsTab'
 import LabsTab from '@/components/inpatient/LabsTab'
+import InpatientRunningAccount from '@/components/inpatient/InpatientRunningAccount'
 
 export default async function InpatientCarePage({
   params,
@@ -22,7 +23,7 @@ export default async function InpatientCarePage({
 
   const { data: admission, error } = await supabase
     .from('admissions')
-    .select('id, admission_number, admission_reason, status, visit_id, patients(full_name, patient_code, allergies), wards(name), beds(bed_number)')
+    .select('id, admission_number, admission_reason, status, visit_id, admitted_at, bed_assigned_at, patients(full_name, patient_code, allergies), wards(name), beds(bed_number)')
     .eq('id', id)
     .maybeSingle()
 
@@ -31,6 +32,12 @@ export default async function InpatientCarePage({
   const patient = admission.patients as any
   const isAdmitted = admission.status === 'admitted'
   const rpcErrors: string[] = []
+
+  const { data: runningAccountRows, error: runningAccountError } = await (supabase as any).rpc('get_inpatient_running_account', {
+    p_clinic_id: staff.clinicId,
+    p_admission_id: id,
+  })
+  if (runningAccountError) rpcErrors.push(`get_inpatient_running_account: ${runningAccountError.message}`)
 
   // Rounds
   const { data: notesRaw, error: notesError } = await supabase
@@ -325,6 +332,8 @@ export default async function InpatientCarePage({
           </ul>
         </div>
       )}
+
+      <InpatientRunningAccount rows={runningAccountRows ?? []} lang={lang} />
 
       <div style={{ marginTop: '1.25rem' }}>
         <InpatientCareTabs
