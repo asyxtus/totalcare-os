@@ -183,8 +183,7 @@ BEGIN
     ) RETURNING id INTO v_payment_id;
 
     INSERT INTO public.payment_splits(payment_id,method,amount_xaf,provider_transaction_ref)
-    VALUES(v_payment_id,p_payment_method,v_snapshot.discrepancy_xaf,
-      nullif(trim(p_evidence_reference),''));
+    VALUES(v_payment_id,p_payment_method,v_snapshot.discrepancy_xaf,NULL);
 
     INSERT INTO public.payment_allocations(payment_id,service_charge_id,amount_xaf,payer_type)
     VALUES(v_payment_id,p_service_charge_id,v_snapshot.discrepancy_xaf,'patient');
