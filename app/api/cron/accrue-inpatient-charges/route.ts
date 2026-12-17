@@ -32,12 +32,13 @@ export async function GET(request: Request) {
 
     if (runError) console.error('Could not read inpatient billing run audit:', runError)
     const status = run?.status ?? 'unknown'
+    const successful = status === 'succeeded'
     return NextResponse.json({
-      success: status === 'succeeded' || status === 'unknown',
+      success: successful,
       run,
       admissions_charged: data?.length ?? 0,
       details: data ?? [],
-    }, { status: status === 'failed' ? 500 : 200 })
+    }, { status: successful ? 200 : 500 })
   } catch (err: any) {
     console.error('Nightly inpatient billing route crashed:', err)
     return NextResponse.json({ error: err?.message ?? 'Unknown error' }, { status: 500 })
