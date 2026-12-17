@@ -246,27 +246,3 @@ export async function recordAttachment(itemId: string, filePath: string, fileTyp
   revalidatePath(`/laboratory/${itemId}`)
   return { success: true }
 }
-
-export async function verifyResult(resultId: string, itemId: string) {
-  const staff = await getCurrentStaff()
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc('verify_lab_result', {
-    p_lab_result_id: resultId,
-    p_verified_by: staff.staffId,
-  })
-
-  if (error) return friendlyError('verify_lab_result', 'Impossible de valider ce résultat.', error)
-
-  await supabase.from('audit_log').insert({
-    clinic_id: staff.clinicId,
-    staff_id: staff.staffId,
-    action: 'laboratory.result_verified',
-    entity_type: 'lab_result',
-    entity_id: resultId,
-    details: { lab_order_item_id: itemId, verified_by: staff.staffId },
-  })
-
-  revalidatePath(`/laboratory/${itemId}`)
-  return { success: true }
-}
