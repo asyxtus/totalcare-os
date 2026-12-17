@@ -1,6 +1,7 @@
 // app/(authenticated)/billing/page.tsx
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { StatCard, StatCardRow } from '@/components/dashboard/StatCard'
 import OpenShiftForm from '@/components/OpenShiftForm'
@@ -134,8 +135,12 @@ export default async function BillingPage() {
   // Legacy payment holds are intentionally visible only to clinic administrators.
   // The screen is separate from cashier-shift reconciliation.
   const showLegacyReconciliation = staff.role === 'admin'
+  // The reconciliation snapshot table is intentionally not readable by
+  // authenticated clients. Fetch this admin-only report server-side with
+  // the service-role client after verifying the caller's admin role above.
+  // Keep the clinic predicate mandatory to prevent cross-clinic disclosure.
   const { data: legacyHeldCharges, error: legacyHoldsError } = showLegacyReconciliation
-    ? await supabase
+    ? await createAdminClient()
         .from('service_charges')
         .select('id, description, amount_xaf, patient_portion_xaf, insurer_portion_xaf, payment_reconciliation_reason, service_date, patients(full_name, patient_code), payment_reconciliation_snapshots(original_amount_paid_xaf, traceable_completed_allocations_xaf, discrepancy_xaf, original_status, reconciliation_reason), legacy_payment_reconciliation_events(id, decision, reason, evidence_reference, created_at)')
         .eq('clinic_id', staff.clinicId)
