@@ -18,11 +18,14 @@ export async function GET(request: Request) {
     const allDetails: any[] = []
     let latestRun: any = null
     let lastError: string | null = null
+    let attempts = 0
 
     // Retry partial/failed admissions twice. Successful admissions are
     // protected by the admission/date unique key, so retries only pick up
     // admissions whose earlier subtransaction rolled back.
     for (let attempt = 1; attempt <= 3; attempt++) {
+      attempts = attempt
+      const attemptStartedAt = new Date().toISOString()
       const { data, error } = await adminClient.rpc('accrue_nightly_inpatient_charges')
       if (error) {
         lastError = error.message
@@ -35,6 +38,7 @@ export async function GET(request: Request) {
       const { data: run, error: runError } = await (adminClient as any)
         .from('inpatient_billing_runs')
         .select('id, scheduled_for_date, started_at, completed_at, status, admissions_processed, admissions_failed, errors')
+        .gte('started_at', attemptStartedAt)
         .order('started_at', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -53,7 +57,7 @@ export async function GET(request: Request) {
     const successful = latestRun?.status === 'succeeded'
     return NextResponse.json({
       success: successful,
-      attempts: latestRun?.status === 'succeeded' ? undefined : 3,
+      attempts,
       run: latestRun,
       error: successful ? undefined : (lastError ?? 'Nightly billing did not complete successfully after three attempts'),
       admissions_charged: allDetails.length,
