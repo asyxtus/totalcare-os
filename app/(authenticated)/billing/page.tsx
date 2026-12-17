@@ -11,7 +11,8 @@ import DiscountApprovalRow from '@/components/DiscountApprovalRow'
 import ShiftVarianceRow from '@/components/ShiftVarianceRow'
 import PatientAccountTab from '@/components/PatientAccountTab'
 import InsuranceTab from '@/components/InsuranceTab'
-import InsuranceAgingReport from '@/components/InsuranceAgingReport'\nimport LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliation'
+import InsuranceAgingReport from '@/components/InsuranceAgingReport'
+import LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliation'
 
 export default async function BillingPage() {
   const staff = await getCurrentStaff()
