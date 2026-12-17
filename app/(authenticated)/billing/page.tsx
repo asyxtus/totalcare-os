@@ -11,7 +11,7 @@ import DiscountApprovalRow from '@/components/DiscountApprovalRow'
 import ShiftVarianceRow from '@/components/ShiftVarianceRow'
 import PatientAccountTab from '@/components/PatientAccountTab'
 import InsuranceTab from '@/components/InsuranceTab'
-import InsuranceAgingReport from '@/components/InsuranceAgingReport'
+import InsuranceAgingReport from '@/components/InsuranceAgingReport'\nimport LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliation'
 
 export default async function BillingPage() {
   const staff = await getCurrentStaff()
@@ -129,6 +129,23 @@ export default async function BillingPage() {
       )}
     </div>
   )
+
+  // Legacy payment holds are intentionally visible only to clinic administrators.
+  // The screen is separate from cashier-shift reconciliation.
+  const showLegacyReconciliation = staff.role === 'admin'
+  const { data: legacyHeldCharges, error: legacyHoldsError } = showLegacyReconciliation
+    ? await supabase
+        .from('service_charges')
+        .select('id, description, amount_xaf, patient_portion_xaf, insurer_portion_xaf, payment_reconciliation_reason, service_date, patients(full_name, patient_code), payment_reconciliation_snapshots(original_amount_paid_xaf, traceable_completed_allocations_xaf, discrepancy_xaf, original_status, reconciliation_reason), legacy_payment_reconciliation_events(id, decision, reason, evidence_reference, created_at)')
+        .eq('clinic_id', staff.clinicId)
+        .eq('payment_reconciliation_required', true)
+        .order('service_date', { ascending: true })
+    : { data: [], error: null }
+  if (legacyHoldsError) rpcErrors.push(`legacy payment holds: ${legacyHoldsError.message}`)
+
+  const legacyReconciliationContent = showLegacyReconciliation
+    ? <LegacyPaymentReconciliation charges={(legacyHeldCharges ?? []) as any} lang={lang} />
+    : null
 
   const reconciliationContent = (
     <div>
