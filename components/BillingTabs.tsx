@@ -36,6 +36,8 @@ interface Props {
   agingContent: React.ReactNode
   approvalsContent: React.ReactNode
   reconciliationContent: React.ReactNode
+  legacyReconciliationContent?: React.ReactNode
+  showLegacyReconciliation?: boolean
   revenueContent: React.ReactNode
   receiptsContent: React.ReactNode
 }
@@ -44,7 +46,7 @@ export default function BillingTabs({
   lang = 'fr', queueContent, emergencyContent, accountContent, insuranceContent, agingContent, approvalsContent, reconciliationContent, legacyReconciliationContent, revenueContent, receiptsContent, showLegacyReconciliation,
 }: Props) {
   const [activeTab, setActiveTab] = useState<BillingTab>('queue')
-  const TABS = billingTabs(lang, showLegacyReconciliation)
+  const TABS = billingTabs(lang, Boolean(showLegacyReconciliation))
 
   const contentByTab: Record<BillingTab, React.ReactNode> = {
     queue: queueContent,
@@ -54,7 +56,7 @@ export default function BillingTabs({
     aging: agingContent,
     approvals: approvalsContent,
     reconciliation: reconciliationContent,
-    legacyReconciliation: legacyReconciliationContent,
+    legacyReconciliation: legacyReconciliationContent ?? null,
     revenue: revenueContent,
     receipts: receiptsContent,
   }
