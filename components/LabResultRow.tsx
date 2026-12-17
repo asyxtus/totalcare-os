@@ -18,7 +18,7 @@ interface LabResultRowProps {
   qualitativeOptions: string[] | null
   value: string
   onChange: (value: string) => void
-  existingFlags: { isAbnormal: boolean; isCritical: boolean; verifiedAt: string | null } | null
+  existingFlags: { isAbnormal: boolean; isCritical: boolean } | null
 }
 
 export default function LabResultRow({
@@ -70,9 +70,6 @@ export default function LabResultRow({
         <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: 'var(--radius-sm)', background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' }}>
           Anormal
         </span>
-      )}
-      {existingFlags && !existingFlags.verifiedAt && (
-        <span style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'(non validé)':'(not validated)'}</span>
       )}
     </div>
   )
