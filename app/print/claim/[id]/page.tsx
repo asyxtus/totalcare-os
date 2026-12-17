@@ -39,7 +39,7 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
   const { data: claim } = await supabase
     .from('insurance_claims')
     .select(`
-      id, claim_number, status, total_claimed_xaf, total_approved_xaf,
+      id, clinic_id, claim_number, status, total_claimed_xaf, total_approved_xaf,
       submitted_at, created_at, notes,
       insurers(name, payer_type, coverage_percentage, contact_name, phone, email, address),
       created_by_staff:staff!created_by(full_name),
@@ -47,6 +47,7 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
       clinics!clinic_id(name, city, quartier, phone)
     `)
     .eq('id', id)
+    .eq('clinic_id', staff.clinicId)
     .maybeSingle()
 
   if (!claim) notFound()
@@ -57,8 +58,8 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
       id, amount_xaf,
       service_charges(
         id, description, category, amount_xaf, insurer_portion_xaf, patient_portion_xaf,
-        created_at,
-        patients(full_name, patient_code, date_of_birth, estimated_age),
+        created_at, service_date, visit_id,
+        patients(id, full_name, patient_code, date_of_birth, estimated_age),
         patient_insurance(policy_number, policyholder_name)
       )
     `)
@@ -81,7 +82,11 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
   }
 
   const totalItems = items?.length ?? 0
-  const totalClaimed = Number(claim.total_claimed_xaf)
+  const totalBilled = (items ?? []).reduce((sum, item: any) => {
+    const sc = Array.isArray(item.service_charges) ? item.service_charges[0] : item.service_charges
+    return sum + Number(sc?.amount_xaf ?? 0)
+  }, 0)
+  const totalClaimed = (items ?? []).reduce((sum, item: any) => sum + Number(item.amount_xaf ?? 0), 0) || Number(claim.total_claimed_xaf)
 
   const L = {
     docTitle: lang === 'fr' ? "Réclamation d'assurance" : 'Insurance Claim',
@@ -92,6 +97,8 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
     submittedLbl: lang === 'fr' ? 'Soumise le' : 'Submitted',
     serviceCount: lang === 'fr' ? 'Nombre de prestations' : 'Number of services',
     totalBilled: lang === 'fr' ? 'Total facturé' : 'Total billed',
+    birthDate: lang === 'fr' ? 'Date de naissance' : 'Date of birth',
+    visitRef: lang === 'fr' ? 'Réf. visite' : 'Visit reference',
     insurerPortionClaimed: lang === 'fr' ? 'Part assureur réclamée' : 'Insurer portion claimed',
     approvedAmount: lang === 'fr' ? 'Montant approuvé' : 'Approved amount',
     serviceDetail: lang === 'fr' ? 'Détail des prestations' : 'Service Detail',
@@ -180,7 +187,7 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '24px' }}>
         {[
           { label: L.serviceCount, value: String(totalItems) },
-          { label: L.totalBilled, value: fmtMoney(totalClaimed) },
+          { label: L.totalBilled, value: fmtMoney(totalBilled) },
           { label: L.insurerPortionClaimed, value: fmtMoney(totalClaimed) },
           { label: L.approvedAmount, value: claim.total_approved_xaf != null ? fmtMoney(Number(claim.total_approved_xaf)) : '—' },
         ].map((card, i) => (
@@ -214,6 +221,16 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
                     ({pi.policyholder_name})
                   </span>
                 )}
+                {patient?.date_of_birth && (
+                  <span style={{ fontSize: '11px', color: '#5C6B65', marginLeft: '8px' }}>
+                    {L.birthDate}: {fmtDate(patient.date_of_birth)}
+                  </span>
+                )}
+                {patient?.estimated_age != null && !patient?.date_of_birth && (
+                  <span style={{ fontSize: '11px', color: '#5C6B65', marginLeft: '8px' }}>
+                    {patient.estimated_age} {lang === 'fr' ? 'ans' : 'years'}
+                  </span>
+                )}
               </div>
               <span style={{ fontSize: '13px', fontWeight: 600, fontFamily: 'monospace' }}>
                 {fmtMoney(patientTotal)}
@@ -226,6 +243,7 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
                   <th style={{ textAlign: 'left', padding: '3px 6px', fontWeight: 500 }}>{L.date}</th>
                   <th style={{ textAlign: 'left', padding: '3px 6px', fontWeight: 500 }}>{L.service}</th>
                   <th style={{ textAlign: 'left', padding: '3px 6px', fontWeight: 500 }}>{L.category}</th>
+                  <th style={{ textAlign: 'left', padding: '3px 6px', fontWeight: 500 }}>{L.visitRef}</th>
                   <th style={{ textAlign: 'right', padding: '3px 6px', fontWeight: 500 }}>{L.totalAmount}</th>
                   <th style={{ textAlign: 'right', padding: '3px 6px', fontWeight: 500 }}>{L.insurerPortion}</th>
                   <th style={{ textAlign: 'right', padding: '3px 6px', fontWeight: 500 }}>{L.patientPortion}</th>
@@ -235,11 +253,14 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
                 {charges.map((c, i) => (
                   <tr key={i} style={{ borderTop: '1px solid #E8EDEB' }}>
                     <td style={{ padding: '5px 6px', fontFamily: 'monospace', fontSize: '11px' }}>
-                      {fmtDate(c.created_at)}
+                      {fmtDate(c.service_date ?? c.created_at)}
                     </td>
                     <td style={{ padding: '5px 6px' }}>{c.description}</td>
                     <td style={{ padding: '5px 6px', color: '#5C6B65' }}>
                       {CATEGORY_LABELS[c.category]?.[lang] ?? c.category}
+                    </td>
+                    <td style={{ padding: '5px 6px', fontFamily: 'monospace', fontSize: '10px' }}>
+                      {c.visit_id ? c.visit_id.slice(0, 8).toUpperCase() : '—'}
                     </td>
                     <td style={{ padding: '5px 6px', textAlign: 'right', fontFamily: 'monospace' }}>
                       {Number(c.amount_xaf).toLocaleString(locale)}
