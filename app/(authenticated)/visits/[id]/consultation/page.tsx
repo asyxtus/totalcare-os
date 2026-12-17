@@ -191,7 +191,7 @@ export default async function ConsultationPage({
   const { data: labResults } = labOrderItemIds.length > 0
     ? await supabase
         .from('lab_results')
-        .select('id, lab_order_item_id, lab_test_catalog_id, numeric_value, qualitative_value, is_abnormal, is_critical, verified_at, lab_test_catalog(name_fr, name_en, unit)')
+        .select('id, lab_order_item_id, lab_test_catalog_id, numeric_value, qualitative_value, is_abnormal, is_critical, lab_test_catalog(name_fr, name_en, unit)')
         .in('lab_order_item_id', labOrderItemIds)
     : { data: [] }
 
