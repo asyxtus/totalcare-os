@@ -18,6 +18,7 @@ interface Claim {
   submitted_at: string | null
   created_at: string
   insurer_name: string
+  patients: { full_name: string; patient_code: string }[]
 }
 
 const STATUS_LABELS: Record<string, { fr: string; en: string; bg: string; text: string }> = {
@@ -131,9 +132,28 @@ function ClaimRow({ claim }: { claim: Claim }) {
 
   return (
     <div style={{ borderBottom: '1px solid var(--color-border-subtle)' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 1fr 1fr 1fr 1.5fr', gap: '10px', padding: '10px 14px', alignItems: 'center', fontSize: '13px', minWidth: '620px' }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}>{claim.claim_number}</span>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr 1.6fr 1fr 1fr 1fr 1.5fr', gap: '10px', padding: '10px 14px', alignItems: 'center', fontSize: '13px', minWidth: '900px' }}>
+        <span>
+          <a href={`/billing/insurance/claims/${claim.id}`} style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-accent)', fontWeight: 600, textDecoration: 'none' }}>
+            {claim.claim_number}
+          </a>
+          <a href={`/billing/insurance/claims/${claim.id}`} style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)', textDecoration: 'none', marginTop: 3 }}>
+            {lang === 'fr' ? 'Voir le dossier →' : 'View claim →'}
+          </a>
+        </span>
         <span>{claim.insurer_name}</span>
+        <span style={{ fontSize: '11px', lineHeight: 1.5 }}>
+          {(claim.patients ?? []).slice(0, 2).map((p) => (
+            <span key={p.patient_code} style={{ display: 'block' }}>
+              {p.full_name} <span style={{ color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono)' }}>{p.patient_code}</span>
+            </span>
+          ))}
+          {(claim.patients ?? []).length > 2 && <span style={{ color: 'var(--color-text-secondary)' }}>+{claim.patients.length - 2} {lang === 'fr' ? 'autre(s)' : 'more'}</span>}
+          {(claim.patients ?? []).length === 0 && <span style={{ color: 'var(--color-text-secondary)' }}>—</span>}
+          <span style={{ display: 'block', color: 'var(--color-text-secondary)', marginTop: 2 }}>
+            {(claim.patients ?? []).length} {lang === 'fr' ? 'patient(s)' : 'patient(s)'}
+          </span>
+        </span>
         <span style={{ fontFamily: 'var(--font-mono)' }}>{Number(claim.total_claimed_xaf).toLocaleString(lang==='fr'?'fr-FR':'en-US')} FCFA</span>
         <span style={{ fontFamily: 'var(--font-mono)' }}>
           {claim.total_approved_xaf != null ? `${Number(claim.total_approved_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA` : '—'}
@@ -347,9 +367,10 @@ export default function InsuranceTab({ insurers, claims, outstandingInsurers }: 
         </div>
       ) : (
         <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflowX: 'auto' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 1fr 1fr 1fr 1.5fr', gap: '10px', padding: '10px 14px', fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', borderBottom: '1px solid var(--color-border)', minWidth: '620px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr 1.6fr 1fr 1fr 1fr 1.5fr', gap: '10px', padding: '10px 14px', fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', borderBottom: '1px solid var(--color-border)', minWidth: '900px' }}>
             <span>{lang === 'fr' ? 'N° réclamation' : 'Claim no.'}</span>
             <span>{lang === 'fr' ? 'Assureur' : 'Insurer'}</span>
+            <span>{lang === 'fr' ? 'Patients concernés' : 'Patients included'}</span>
             <span>{lang === 'fr' ? 'Réclamé' : 'Claimed'}</span>
             <span>{lang === 'fr' ? 'Approuvé' : 'Approved'}</span>
             <span>Statut</span>
