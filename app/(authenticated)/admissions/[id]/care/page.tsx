@@ -212,7 +212,7 @@ export default async function InpatientCarePage({
   const { data: recentResultsRaw } = labOrderIds.length > 0
     ? await supabase
         .from('lab_order_items')
-        .select('id, status, external_test_name, lab_order_id, lab_panels(name_fr, name_en), lab_test_catalog(name_fr, name_en), lab_results(numeric_value, qualitative_value, is_abnormal, is_critical, verified_at)')
+        .select('id, status, external_test_name, lab_order_id, lab_panels(name_fr, name_en), lab_test_catalog(name_fr, name_en), lab_results(numeric_value, qualitative_value, is_abnormal, is_critical, recorded_at)')
         .in('lab_order_id', labOrderIds)
     : { data: [] }
 
@@ -235,7 +235,7 @@ export default async function InpatientCarePage({
   }
 
   const recentResults = (recentResultsRaw ?? [])
-    .filter((item: any) => firstResult(item)?.verified_at)
+    .filter((item: any) => item.status === 'completed' && firstResult(item))
     .map((item: any) => {
       const result = firstResult(item)
       return {
@@ -244,25 +244,15 @@ export default async function InpatientCarePage({
         result_value: result?.numeric_value != null ? String(result.numeric_value) : (result?.qualitative_value ?? null),
         is_abnormal: result?.is_abnormal ?? false,
         is_critical: result?.is_critical ?? false,
-        verified_at: result?.verified_at ?? null,
+        recorded_at: result?.recorded_at ?? null,
         ordered_at: orderedAtByOrderId.get(item.lab_order_id) ?? null,
       }
     })
 
-  // Tests ordered (during consultation or in-stay) that don't have a
-  // verified result yet — nurses and doctors need to see these are still
-  // outstanding, not just silently missing from the tab.
+  // Only genuinely unfinished tests remain in the pending list. A completed
+  // result is immediately visible; no separate validation status is required.
   const pendingResults = (recentResultsRaw ?? [])
-    .filter((item: any) => {
-      if (item.status === 'cancelled') return false
-      const result = firstResult(item)
-      // Attachment-only completions have no result row to verify — they're
-      // done, not "in progress." Exclude them rather than showing a
-      // misleading "awaiting verification" for something that can't be
-      // verified through this mechanism.
-      if (item.status === 'completed' && !result) return false
-      return !result?.verified_at
-    })
+    .filter((item: any) => item.status !== 'completed' && item.status !== 'cancelled')
     .map((item: any) => ({
       id: item.id,
       test_name: testDisplayName(item),
