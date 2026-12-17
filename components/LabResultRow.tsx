@@ -23,6 +23,7 @@ interface LabResultRowProps {
 export default function LabResultRow({
   testId, testNameFr, testNameEn, unit, resultType, qualitativeOptions, value, onChange, existingFlags,
 }: LabResultRowProps) {
+  const lang = useLang()
   const inputStyle: React.CSSProperties = {
     padding: '7px 10px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
     fontSize: '13px', background: 'var(--color-bg)', color: 'var(--color-text-primary)', width: '140px',
