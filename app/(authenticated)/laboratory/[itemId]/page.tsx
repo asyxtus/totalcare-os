@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import LabResultsForm from '@/components/LabResultsForm'
-import VerifyResultsList from '@/components/VerifyResultsList'
 import LabAttachmentUpload from '@/components/LabAttachmentUpload'
 import MarkSampleCollectedButton from '@/components/CompleteLabItemButton'
 
@@ -83,23 +82,26 @@ export default async function LabItemPage({
 
       {item.status === 'completed' ? (
         <>
-          <VerifyResultsList
-            itemId={itemId}
-            results={(catalogTests ?? [])
-              .filter((t) => existingResultsByTestId[t.id])
-              .map((t) => {
-                const r = existingResultsByTestId[t.id]
-                return {
-                  id: r.id,
-                  testName: (lang === 'en' && t.name_en) ? t.name_en : t.name_fr,
-                  unit: t.unit,
-                  value: String(r.numeric_value ?? r.qualitative_value ?? ''),
-                  isAbnormal: r.is_abnormal,
-                  isCritical: r.is_critical,
-                  verifiedAt: r.verified_at,
-                }
-              })}
-          />
+          <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem' }}>
+            {(catalogTests ?? []).filter((t) => existingResultsByTestId[t.id]).map((t) => {
+              const result = existingResultsByTestId[t.id]
+              return (
+                <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '7px 0', borderBottom: '1px solid var(--color-border-subtle)' }}>
+                  <span style={{ fontSize: '13px' }}>{lang === 'en' && t.name_en ? t.name_en : t.name_fr}</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+                    <strong>{result.numeric_value ?? result.qualitative_value ?? '—'}{t.unit ? ` ${t.unit}` : ''}</strong>
+                    {result.is_critical && <span style={{ fontSize: '10px', color: 'var(--color-critical-text)' }}>⚠ CRITICAL</span>}
+                    {result.is_abnormal && !result.is_critical && <span style={{ fontSize: '10px', color: 'var(--color-warning-text)' }}>ABNORMAL</span>}
+                  </span>
+                </div>
+              )
+            })}
+            {(catalogTests ?? []).every((t) => !existingResultsByTestId[t.id]) && (
+              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0 }}>
+                {lang === 'fr' ? 'Examen terminé via une pièce jointe.' : 'Test completed using an attachment.'}
+              </p>
+            )}
+          </div>
           <p style={{ fontSize: '13px', color: 'var(--color-success-text)', marginTop: '1rem' }}>✓ {lang==='fr'?'Examen terminé.':'Test completed.'}</p>
         </>
       ) : (
