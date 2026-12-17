@@ -2,6 +2,8 @@
 
 // components/LabResultRow.tsx
 
+import { useLang } from '@/lib/i18n/LangContext'
+
 // Now a plain controlled input, no independent save action of its own —
 // its value lives in the parent form and gets submitted together with
 // every other row when "Enregistrer et terminer" is clicked. This is
