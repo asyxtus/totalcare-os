@@ -9,9 +9,9 @@ import {
 } from 'lucide-react'
 import { TabBar, type TabDef } from './ui'
 
-type BillingTab = 'queue' | 'emergency' | 'account' | 'insurance' | 'aging' | 'approvals' | 'reconciliation' | 'revenue' | 'receipts'
+type BillingTab = 'queue' | 'emergency' | 'account' | 'insurance' | 'aging' | 'approvals' | 'reconciliation' | 'legacyReconciliation' | 'revenue' | 'receipts'
 
-function billingTabs(lang: 'fr' | 'en'): TabDef<BillingTab>[] {
+function billingTabs(lang: 'fr' | 'en', showLegacyReconciliation: boolean): TabDef<BillingTab>[] {
   const fr = lang === 'fr'
   return [
     { id: 'queue', label: fr ? "File d'attente caisse" : 'Cashier queue', icon: ListOrdered },
@@ -20,7 +20,8 @@ function billingTabs(lang: 'fr' | 'en'): TabDef<BillingTab>[] {
     { id: 'insurance', label: fr ? 'Assurance' : 'Insurance', icon: ShieldPlus },
     { id: 'aging', label: fr ? 'Créances assureurs' : 'Insurer aging', icon: Clock },
     { id: 'approvals', label: fr ? 'Approbations' : 'Approvals', icon: BadgeCheck },
-    { id: 'reconciliation', label: fr ? 'Réconciliation' : 'Reconciliation', icon: Scale },
+    { id: 'reconciliation', label: fr ? 'Écarts de caisse' : 'Cash variances', icon: Scale },
+    ...(showLegacyReconciliation ? [{ id: 'legacyReconciliation' as const, label: fr ? 'Anciens paiements' : 'Legacy payments', icon: ReceiptText }] : []),
     { id: 'revenue', label: fr ? 'Recettes' : 'Revenue', icon: TrendingUp },
     { id: 'receipts', label: fr ? 'Reçus' : 'Receipts', icon: ReceiptText },
   ]
@@ -40,10 +41,10 @@ interface Props {
 }
 
 export default function BillingTabs({
-  lang = 'fr', queueContent, emergencyContent, accountContent, insuranceContent, agingContent, approvalsContent, reconciliationContent, revenueContent, receiptsContent,
+  lang = 'fr', queueContent, emergencyContent, accountContent, insuranceContent, agingContent, approvalsContent, reconciliationContent, legacyReconciliationContent, revenueContent, receiptsContent, showLegacyReconciliation,
 }: Props) {
   const [activeTab, setActiveTab] = useState<BillingTab>('queue')
-  const TABS = billingTabs(lang)
+  const TABS = billingTabs(lang, showLegacyReconciliation)
 
   const contentByTab: Record<BillingTab, React.ReactNode> = {
     queue: queueContent,
@@ -52,7 +53,7 @@ export default function BillingTabs({
     insurance: insuranceContent,
     aging: agingContent,
     approvals: approvalsContent,
-    reconciliation: reconciliationContent,
+    reconciliation: reconciliationContent,\n    legacyReconciliation: legacyReconciliationContent,
     revenue: revenueContent,
     receipts: receiptsContent,
   }
