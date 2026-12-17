@@ -15,19 +15,19 @@ const STR = {
     externalPh: 'Nom du test externe',
     selectFromCatalog: 'Sélectionner un test depuis le catalogue…',
     order: 'Demander',
-    resultsTitle: 'Résultats validés (récents)',
-    noResults: 'Aucun résultat validé pour le moment',
+    resultsTitle: 'Résultats récents',
+    noResults: 'Aucun résultat pour le moment',
     critical: ' ⚠ CRITIQUE', abnormal: ' (anormal)',
     pendingTitle: 'Examens en cours',
     noPending: 'Aucun examen en attente.',
     statusPending: 'En attente de prélèvement',
     statusCollected: 'Prélevé — en cours',
-    statusCompleted: 'Résultat saisi — en attente de validation',
+    statusCompleted: 'Résultat saisi',
     open: 'Ouvrir →',
     attachmentTitle: 'Terminés via pièce jointe',
     viewAttachment: 'Voir →',
     ordered: 'Prescrit',
-    validated: 'Validé',
+    validated: 'Enregistré',
     locale: 'fr-FR',
   },
   en: {
@@ -36,19 +36,19 @@ const STR = {
     externalPh: 'External test name',
     selectFromCatalog: 'Select a test from the catalog…',
     order: 'Order Lab',
-    resultsTitle: 'Validated Lab Results (recent)',
-    noResults: 'No validated results yet',
+    resultsTitle: 'Recent Lab Results',
+    noResults: 'No results yet',
     critical: ' ⚠ CRITICAL', abnormal: ' (abnormal)',
     pendingTitle: 'Tests in Progress',
     noPending: 'No tests pending.',
     statusPending: 'Awaiting sample',
     statusCollected: 'Sample collected — in progress',
-    statusCompleted: 'Result entered — awaiting verification',
+    statusCompleted: 'Result entered',
     open: 'Open →',
     attachmentTitle: 'Completed via Attachment',
     viewAttachment: 'View →',
     ordered: 'Ordered',
-    validated: 'Validated',
+    validated: 'Recorded',
     locale: 'en-US',
   },
 } as const
@@ -56,7 +56,7 @@ const STR = {
 interface CatalogItem { id: string; name: string; category: string | null }
 interface Result {
   id: string; test_name: string; result_value: string | null; is_abnormal: boolean; is_critical: boolean
-  verified_at: string | null; ordered_at?: string | null
+  recorded_at: string | null; ordered_at?: string | null
 }
 interface PendingResult { id: string; test_name: string; status: string }
 interface AttachmentResult { id: string; test_name: string }
@@ -185,11 +185,11 @@ export default function LabsTab({
           // Group same-name tests together, oldest first, so a doctor
           // comparing control/repeat labs (e.g. three fasting glucose
           // readings over a stay) sees them in chronological sequence
-          // rather than scattered by whichever order they were validated.
+          // rather than scattered by whichever order they were entered.
           [...recentResults]
             .sort((a, b) => {
               if (a.test_name !== b.test_name) return a.test_name.localeCompare(b.test_name)
-              return new Date(a.ordered_at ?? a.verified_at ?? 0).getTime() - new Date(b.ordered_at ?? b.verified_at ?? 0).getTime()
+              return new Date(a.ordered_at ?? a.recorded_at ?? 0).getTime() - new Date(b.ordered_at ?? b.recorded_at ?? 0).getTime()
             })
             .map((r) => (
               <div key={r.id} style={{
@@ -201,8 +201,8 @@ export default function LabsTab({
                   <div>{r.test_name}{r.is_critical ? t.critical : r.is_abnormal ? t.abnormal : ''}</div>
                   <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
                     {r.ordered_at && `${t.ordered} ${new Date(r.ordered_at).toLocaleString(t.locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}
-                    {r.ordered_at && r.verified_at && ' · '}
-                    {r.verified_at && `${t.validated} ${new Date(r.verified_at).toLocaleString(t.locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}
+                    {r.ordered_at && r.recorded_at && ' · '}
+                    {r.recorded_at && `${t.validated} ${new Date(r.recorded_at).toLocaleString(t.locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`}
                   </div>
                 </div>
                 <span style={{ fontFamily: 'var(--font-mono)' }}>{r.result_value ?? '—'}</span>
