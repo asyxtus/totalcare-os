@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/accrue-inpatient-charges",
-      "schedule": "0 0 * * *"
+      "schedule": "5 23 * * *"
     }
   ]
 }
