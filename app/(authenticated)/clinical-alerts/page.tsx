@@ -40,7 +40,7 @@ export default async function ClinicalAlertsPage() {
                   {r.test_name} — <strong>{r.result_display}</strong>
                 </p>
                 <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', margin: 0 }}>
-                  Validé le {new Date(r.verified_at).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
+                  Enregistré le {new Date(r.verified_at).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0 }}>
