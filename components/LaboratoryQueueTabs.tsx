@@ -17,11 +17,10 @@ const STATUS_LABELS: Record<string, { fr: string; en: string }> = {
 type Tab = 'queue' | 'completed'
 
 export default function LaboratoryQueueTabs({
-  lang, pendingItems, unverifiedItems, completedItems, panels, tests,
+  lang, pendingItems, completedItems, panels, tests,
 }: {
   lang: 'fr' | 'en'
   pendingItems: any[]
-  unverifiedItems: any[]
   completedItems: any[]
   panels: CatalogItem[]
   tests: CatalogItem[]
@@ -48,11 +47,8 @@ export default function LaboratoryQueueTabs({
     return `${item.external_test_name} (${lang === 'fr' ? 'externe' : 'external'})`
   }
 
-  // Tests ordered together (same lab_order_id) grouped under one card —
-  // a patient with 3 tests from one visit shouldn't repeat their name 3
-  // times. Used for all three lists (pending, unverified, completed) so
-  // the same visual grouping applies everywhere, not just the pending
-  // queue as before.
+  // Group tests ordered together so a patient with multiple tests from
+  // one visit appears once in the queue and once in completed history.
   function groupByOrder(list: any[]) {
     const groups = new Map<string, { order: any; patient: any; items: any[] }>()
     for (const item of list) {
@@ -79,7 +75,6 @@ export default function LaboratoryQueueTabs({
   }
 
   const pendingGroups = groupByOrder(pendingItems)
-  const unverifiedGroups = groupByOrder(unverifiedItems)
   const completedGroups = groupByOrder(completedItems)
 
   return (
@@ -89,14 +84,14 @@ export default function LaboratoryQueueTabs({
       <div style={{ marginTop: '1rem' }}>
         {tab === 'queue' && (
           <>
-            {pendingItems.length === 0 && unverifiedItems.length === 0 && (
+            {pendingItems.length === 0 && (
               <p style={{ color: 'var(--color-text-secondary)', fontSize: '14px' }}>
                 {lang === 'fr' ? 'Aucun examen en attente.' : 'No tests pending.'}
               </p>
             )}
 
             {pendingGroups.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: unverifiedGroups.length > 0 ? '1.25rem' : 0 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: 0 }}>
                 {pendingGroups.map((group) => {
                   const patient = group.patient
                   const orderedAt = fmtOrderedAt(group.order?.ordered_at)
@@ -169,57 +164,7 @@ export default function LaboratoryQueueTabs({
               </div>
             )}
 
-            {unverifiedGroups.length > 0 && (
-              <div>
-                <p style={{ fontSize: '13px', fontWeight: 600, margin: '0 0 8px', color: 'var(--color-warning-text)' }}>
-                  ⚠ {lang === 'fr' ? 'Résultats saisis en attente de validation' : 'Results entered, awaiting verification'}
-                </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {unverifiedGroups.map((group) => {
-                    const patient = group.patient
-                    const orderedAt = fmtOrderedAt(group.order?.ordered_at)
-                    return (
-                      <div key={group.order?.id ?? group.items[0].id} style={{
-                        background: 'var(--color-surface)', border: '1px solid var(--color-warning-text)', borderRadius: 'var(--radius-md)', overflow: 'hidden',
-                      }}>
-                        <div style={{
-                          display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
-                          padding: '10px 16px', borderBottom: '1px solid var(--color-border-subtle)',
-                          background: 'var(--color-bg)',
-                        }}>
-                          <div>
-                            <span style={{ fontSize: '13px', fontWeight: 600 }}>{patient?.full_name ?? '—'}</span>
-                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--color-text-secondary)', marginLeft: '8px' }}>
-                              {patient?.patient_code}
-                            </span>
-                          </div>
-                          {orderedAt && (
-                            <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-                              {lang === 'fr' ? 'Prescrit' : 'Ordered'} {orderedAt}
-                            </span>
-                          )}
-                        </div>
-                        {group.items.map((item: any, i: number) => (
-                          <div key={item.id} style={{
-                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                            padding: '10px 16px',
-                            borderBottom: i < group.items.length - 1 ? '1px solid var(--color-border-subtle)' : 'none',
-                          }}>
-                            <span style={{ fontSize: '13px', fontFamily: 'var(--font-mono)' }}>{itemLabel(item)}</span>
-                            <Link href={`/laboratory/${item.id}`} style={{
-                              fontSize: '12px', color: 'var(--color-accent)', textDecoration: 'none',
-                              border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '4px 10px',
-                            }}>
-                              {lang === 'fr' ? 'Valider →' : 'Verify →'}
-                            </Link>
-                          </div>
-                        ))}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
+
           </>
         )}
 
