@@ -114,6 +114,7 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
     submittedLbl: lang === 'fr' ? 'Soumise le' : 'Submitted',
     serviceCount: lang === 'fr' ? 'Nombre de prestations' : 'Number of services',
     totalBilled: lang === 'fr' ? 'Total facturé' : 'Total billed',
+    patientId: lang === 'fr' ? 'Patient' : 'Patient',
     birthDate: lang === 'fr' ? 'Date de naissance' : 'Date of birth',
     visitRef: lang === 'fr' ? 'Réf. visite' : 'Visit reference',
     insurerPortionClaimed: lang === 'fr' ? 'Part assureur réclamée' : 'Insurer portion claimed',
