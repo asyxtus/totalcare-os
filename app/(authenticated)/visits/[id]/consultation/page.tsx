@@ -294,7 +294,6 @@ export default async function ConsultationPage({
               <span style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                 {r.is_critical && <span style={{ fontSize: '10px', padding: '2px 6px', borderRadius: 'var(--radius-sm)', background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)' }}>CRITIQUE</span>}
                 {r.is_abnormal && !r.is_critical && <span style={{ fontSize: '10px', padding: '2px 6px', borderRadius: 'var(--radius-sm)', background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' }}>Anormal</span>}
-                {!r.verified_at && <span style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>(non validé)</span>}
               </span>
             </div>
           ))}
