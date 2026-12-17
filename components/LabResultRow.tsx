@@ -1,7 +1,6 @@
 'use client'
 
 // components/LabResultRow.tsx
-import { useLang } from '@/lib/i18n/LangContext'
 
 // Now a plain controlled input, no independent save action of its own —
 // its value lives in the parent form and gets submitted together with
@@ -24,7 +23,6 @@ interface LabResultRowProps {
 export default function LabResultRow({
   testId, testNameFr, testNameEn, unit, resultType, qualitativeOptions, value, onChange, existingFlags,
 }: LabResultRowProps) {
-  const lang = useLang()
   const inputStyle: React.CSSProperties = {
     padding: '7px 10px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
     fontSize: '13px', background: 'var(--color-bg)', color: 'var(--color-text-primary)', width: '140px',
