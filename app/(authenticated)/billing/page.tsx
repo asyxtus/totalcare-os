@@ -387,6 +387,8 @@ export default async function BillingPage() {
         agingContent={agingContent}
         approvalsContent={approvalsContent}
         reconciliationContent={reconciliationContent}
+        legacyReconciliationContent={legacyReconciliationContent}
+        showLegacyReconciliation={showLegacyReconciliation}
         revenueContent={revenueContent}
         receiptsContent={receiptsContent}
       />
