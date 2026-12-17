@@ -34,31 +34,6 @@ export default async function LaboratoryPage() {
     .in('billing_status', ['paid', 'authorized'])
     .order('created_at', { ascending: true })
 
-  // Results entered but not yet verified.
-  const { data: unverifiedRaw, error: unverifiedError } = await supabase
-    .from('lab_order_items')
-    .select(`
-      id, item_type, billing_status, created_at, external_test_name, lab_order_id,
-      lab_panel_id, lab_test_catalog_id,
-      lab_orders(id, ordered_at, visit_id, visits(patients(id, full_name, patient_code))),
-      lab_results(id, verified_at)
-    `)
-    .eq('status', 'completed')
-    .in('billing_status', ['paid', 'authorized'])
-    .order('created_at', { ascending: true })
-
-  const firstResultOf = (item: any) => {
-    const r = item.lab_results
-    if (!r) return null
-    return Array.isArray(r) ? (r[0] ?? null) : r
-  }
-
-  const unverified = (unverifiedRaw ?? []).filter((item: any) => {
-    const result = firstResultOf(item)
-    return result && !result.verified_at
-  })
-  if (unverifiedError) console.error('unverified lab items:', unverifiedError)
-
   // Completed history is also restricted to investigations that were
   // financially authorized. Deferred/unpaid orders must never appear as if
   // the laboratory had performed them.
@@ -68,7 +43,7 @@ export default async function LaboratoryPage() {
       id, item_type, billing_status, created_at, external_test_name, lab_order_id,
       lab_panel_id, lab_test_catalog_id,
       lab_orders(id, ordered_at, visit_id, visits(patients(id, full_name, patient_code))),
-      lab_results(id, verified_at, numeric_value, qualitative_value, is_abnormal, is_critical)
+      lab_results(id, numeric_value, qualitative_value, is_abnormal, is_critical)
     `)
     .eq('status', 'completed')
     .in('billing_status', ['paid', 'authorized'])
@@ -76,10 +51,7 @@ export default async function LaboratoryPage() {
     .limit(200)
   if (completedError) console.error('completed lab items:', completedError)
 
-  const completed = (completedRaw ?? []).filter((item: any) => {
-    const result = firstResultOf(item)
-    return !result || result.verified_at
-  })
+  const completed = completedRaw ?? []
 
   const { data: panels } = await supabase.from('lab_panels').select('id, name_fr, name_en')
   const { data: tests } = await supabase.from('lab_test_catalog').select('id, name_fr, name_en')
@@ -117,7 +89,6 @@ export default async function LaboratoryPage() {
       <StatCardRow>
         <StatCard label={lang === 'fr' ? 'En attente' : 'Pending'} value={(items ?? []).filter((i: any) => i.status === 'pending').length} />
         <StatCard label={lang === 'fr' ? 'En cours' : 'In progress'} value={(items ?? []).filter((i: any) => i.status === 'sample_collected').length} />
-        <StatCard label={lang === 'fr' ? 'À valider' : 'Awaiting verification'} value={unverified.length} accent={unverified.length > 0 ? 'warning' : undefined} />
         <StatCard label={lang === 'fr' ? "Terminés aujourd'hui" : 'Completed today'} value={myWeekTrend[myWeekTrend.length - 1]?.value ?? 0} />
       </StatCardRow>
 
@@ -130,7 +101,6 @@ export default async function LaboratoryPage() {
       <LaboratoryQueueTabs
         lang={lang}
         pendingItems={items ?? []}
-        unverifiedItems={unverified}
         completedItems={completed}
         panels={panels ?? []}
         tests={tests ?? []}
