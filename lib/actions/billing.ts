@@ -280,3 +280,52 @@ export async function collectChargesDirectly(
     operationId,
   )
 }
+
+
+export async function resolveLegacyPaymentReconciliationAction(input: {
+  serviceChargeId: string
+  decision: 'confirmed_paid' | 'confirmed_unpaid' | 'unresolved'
+  reason: string
+  evidenceReference?: string
+  paymentMethod?: string
+  historicalReceivedAt?: string
+}) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator may resolve legacy payment holds.' }
+
+  if (!input.serviceChargeId || !['confirmed_paid', 'confirmed_unpaid', 'unresolved'].includes(input.decision)) {
+    return { error: 'Invalid reconciliation request.' }
+  }
+  if (input.reason.trim().length < 5) return { error: 'A detailed reason is required.' }
+  if (input.decision !== 'unresolved' && (input.evidenceReference ?? '').trim().length < 3) {
+    return { error: 'A receipt, statement, or cashbook evidence reference is required.' }
+  }
+  const methods = new Set(['cash', 'momo', 'orange_money'])
+  if (input.decision === 'confirmed_paid' && !methods.has(input.paymentMethod ?? '')) {
+    return { error: 'Select the actual payment method received.' }
+  }
+  let historicalReceivedAt: string | null = null
+  if (input.historicalReceivedAt) {
+    const parsed = new Date(input.historicalReceivedAt)
+    if (Number.isNaN(parsed.getTime()) || parsed.getTime() > Date.now()) {
+      return { error: 'Historical receipt date is invalid or in the future.' }
+    }
+    historicalReceivedAt = parsed.toISOString()
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('resolve_legacy_payment_reconciliation', {
+    p_service_charge_id: input.serviceChargeId,
+    p_decision: input.decision,
+    p_reason: input.reason.trim(),
+    p_evidence_reference: input.evidenceReference?.trim() || null,
+    p_payment_method: input.decision === 'confirmed_paid' ? input.paymentMethod : null,
+    p_historical_received_at: historicalReceivedAt,
+    p_operation_id: randomUUID(),
+  })
+  if (error) return friendlyError('resolve_legacy_payment_reconciliation', 'Unable to record this reconciliation decision.', error)
+
+  revalidatePath('/billing')
+  revalidatePath('/reception')
+  return { success: true, eventId: data as string }
+}
