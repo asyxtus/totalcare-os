@@ -87,6 +87,23 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
     return sum + Number(sc?.amount_xaf ?? 0)
   }, 0)
   const totalClaimed = (items ?? []).reduce((sum, item: any) => sum + Number(item.amount_xaf ?? 0), 0) || Number(claim.total_claimed_xaf)
+  const chargeRows = (items ?? []).map((item: any) => ({
+    item,
+    charge: Array.isArray(item.service_charges) ? item.service_charges[0] : item.service_charges,
+  })).filter((row: any) => row.charge)
+  const chargeIds = chargeRows.map((row: any) => row.charge.id)
+  const { data: insurerAllocations } = chargeIds.length
+    ? await supabase.from('payment_allocations')
+        .select('id, service_charge_id, amount_xaf, payer_type, payments(id, status, created_at, payment_splits(method, provider_transaction_ref))')
+        .eq('payer_type', 'insurer')
+        .in('service_charge_id', chargeIds)
+    : { data: [] }
+  const totalReceived = (insurerAllocations ?? []).reduce((sum: number, allocation: any) => {
+    const payment = Array.isArray(allocation.payments) ? allocation.payments[0] : allocation.payments
+    return sum + (payment?.status === 'completed' ? Number(allocation.amount_xaf ?? 0) : 0)
+  }, 0)
+  const targetAmount = claim.total_approved_xaf == null ? totalClaimed : Number(claim.total_approved_xaf)
+  const outstanding = Math.max(0, targetAmount - totalReceived)
 
   const L = {
     docTitle: lang === 'fr' ? "Réclamation d'assurance" : 'Insurance Claim',
@@ -101,6 +118,14 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
     visitRef: lang === 'fr' ? 'Réf. visite' : 'Visit reference',
     insurerPortionClaimed: lang === 'fr' ? 'Part assureur réclamée' : 'Insurer portion claimed',
     approvedAmount: lang === 'fr' ? 'Montant approuvé' : 'Approved amount',
+    receivedAmount: lang === 'fr' ? 'Effectivement reçu' : 'Actually received',
+    outstandingAmount: lang === 'fr' ? 'Solde à recevoir' : 'Outstanding',
+    paymentHistory: lang === 'fr' ? 'Historique des règlements de l’assureur' : 'Insurer payment history',
+    receivedDate: lang === 'fr' ? 'Date reçue' : 'Received date',
+    allocatedAmount: lang === 'fr' ? 'Montant affecté' : 'Allocated amount',
+    channel: lang === 'fr' ? 'Canal' : 'Channel',
+    transactionRef: lang === 'fr' ? 'Référence transaction' : 'Transaction reference',
+    paymentStatus: lang === 'fr' ? 'État' : 'Status',
     serviceDetail: lang === 'fr' ? 'Détail des prestations' : 'Service Detail',
     policy: lang === 'fr' ? 'Police' : 'Policy',
     date: lang === 'fr' ? 'Date' : 'Date',
@@ -184,12 +209,14 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '24px' }}>
         {[
           { label: L.serviceCount, value: String(totalItems) },
           { label: L.totalBilled, value: fmtMoney(totalBilled) },
           { label: L.insurerPortionClaimed, value: fmtMoney(totalClaimed) },
           { label: L.approvedAmount, value: claim.total_approved_xaf != null ? fmtMoney(Number(claim.total_approved_xaf)) : '—' },
+          { label: L.receivedAmount, value: fmtMoney(totalReceived) },
+          { label: L.outstandingAmount, value: fmtMoney(outstanding) },
         ].map((card, i) => (
           <div key={i} style={{ background: '#F4F7F5', padding: '10px 12px', borderRadius: '6px', textAlign: 'center' }}>
             <p style={{ fontSize: '10px', color: '#5C6B65', margin: '0 0 4px' }}>{card.label}</p>
@@ -294,6 +321,44 @@ export default async function PrintClaimPage({ params }: { params: Promise<{ id:
             )}
           </tbody>
         </table>
+      </div>
+
+      <div style={{ marginBottom: '24px' }}>
+        <p style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#2F6F62', borderBottom: '1.5px solid #2F6F62', paddingBottom: '4px', margin: '0 0 10px' }}>
+          {L.paymentHistory}
+        </p>
+        {(insurerAllocations ?? []).length === 0 ? (
+          <p style={{ fontSize: '11px', color: '#5C6B65', margin: 0 }}>
+            {lang === 'fr' ? 'Aucun règlement enregistré pour ces prestations.' : 'No insurer payments recorded against these services.'}
+          </p>
+        ) : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+            <thead><tr style={{ color: '#5C6B65', textAlign: 'left' }}>
+              <th style={{ padding: '5px 6px' }}>{L.receivedDate}</th>
+              <th style={{ padding: '5px 6px' }}>{L.patientId}</th>
+              <th style={{ padding: '5px 6px', textAlign: 'right' }}>{L.allocatedAmount}</th>
+              <th style={{ padding: '5px 6px' }}>{L.channel}</th>
+              <th style={{ padding: '5px 6px' }}>{L.transactionRef}</th>
+              <th style={{ padding: '5px 6px' }}>{L.paymentStatus}</th>
+            </tr></thead>
+            <tbody>{(insurerAllocations ?? []).map((allocation: any) => {
+              const payment = Array.isArray(allocation.payments) ? allocation.payments[0] : allocation.payments
+              const split = Array.isArray(payment?.payment_splits) ? payment.payment_splits[0] : payment?.payment_splits
+              const charge = chargeRows.find((row: any) => row.charge.id === allocation.service_charge_id)?.charge
+              const patient = Array.isArray(charge?.patients) ? charge.patients[0] : charge?.patients
+              return (
+                <tr key={allocation.id} style={{ borderTop: '1px solid #E8EDEB' }}>
+                  <td style={{ padding: '5px 6px', whiteSpace: 'nowrap' }}>{payment?.created_at ? fmtDate(payment.created_at) : '—'}</td>
+                  <td style={{ padding: '5px 6px' }}>{patient?.full_name ?? '—'} <span style={{ color: '#5C6B65', fontFamily: 'monospace' }}>{patient?.patient_code ?? ''}</span></td>
+                  <td style={{ padding: '5px 6px', textAlign: 'right', fontFamily: 'monospace' }}>{fmtMoney(Number(allocation.amount_xaf))}</td>
+                  <td style={{ padding: '5px 6px' }}>{split?.method ?? '—'}</td>
+                  <td style={{ padding: '5px 6px', fontFamily: 'monospace' }}>{split?.provider_transaction_ref ?? '—'}</td>
+                  <td style={{ padding: '5px 6px' }}>{payment?.status ?? '—'}</td>
+                </tr>
+              )
+            })}</tbody>
+          </table>
+        )}
       </div>
 
       {claim.notes && (
