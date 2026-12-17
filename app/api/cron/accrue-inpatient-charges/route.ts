@@ -15,29 +15,49 @@ export async function GET(request: Request) {
 
   try {
     const adminClient = createAdminClient()
-    const { data, error } = await adminClient.rpc('accrue_nightly_inpatient_charges')
-    if (error) {
-      console.error('accrue_nightly_inpatient_charges failed:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+    const allDetails: any[] = []
+    let latestRun: any = null
+    let lastError: string | null = null
+
+    // Retry partial/failed admissions twice. Successful admissions are
+    // protected by the admission/date unique key, so retries only pick up
+    // admissions whose earlier subtransaction rolled back.
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const { data, error } = await adminClient.rpc('accrue_nightly_inpatient_charges')
+      if (error) {
+        lastError = error.message
+        console.error(`Inpatient nightly billing attempt ${attempt} failed:`, error)
+      } else {
+        allDetails.push(...(data ?? []))
+        lastError = null
+      }
+
+      const { data: run, error: runError } = await (adminClient as any)
+        .from('inpatient_billing_runs')
+        .select('id, scheduled_for_date, started_at, completed_at, status, admissions_processed, admissions_failed, errors')
+        .order('started_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+
+      if (runError) {
+        console.error('Could not read inpatient billing run audit:', runError)
+        lastError = runError.message
+      } else {
+        latestRun = run
+      }
+
+      if (latestRun?.status === 'succeeded') break
+      if (attempt < 3) console.warn(`Inpatient billing run was ${latestRun?.status ?? 'unavailable'}; retrying.`)
     }
 
-    // The SQL function persists the detailed result, including per-admission
-    // errors, even when a run is partial. Read it back for scheduler visibility.
-    const { data: run, error: runError } = await (adminClient as any)
-      .from('inpatient_billing_runs')
-      .select('id, scheduled_for_date, started_at, completed_at, status, admissions_processed, admissions_failed, errors')
-      .order('started_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    if (runError) console.error('Could not read inpatient billing run audit:', runError)
-    const status = run?.status ?? 'unknown'
-    const successful = status === 'succeeded'
+    const successful = latestRun?.status === 'succeeded'
     return NextResponse.json({
       success: successful,
-      run,
-      admissions_charged: data?.length ?? 0,
-      details: data ?? [],
+      attempts: latestRun?.status === 'succeeded' ? undefined : 3,
+      run: latestRun,
+      error: successful ? undefined : (lastError ?? 'Nightly billing did not complete successfully after three attempts'),
+      admissions_charged: allDetails.length,
+      details: allDetails,
     }, { status: successful ? 200 : 500 })
   } catch (err: any) {
     console.error('Nightly inpatient billing route crashed:', err)
