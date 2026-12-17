@@ -53,7 +53,7 @@ export default async function LabItemPage({
 
   const { data: existingResults } = await supabase
     .from('lab_results')
-    .select('id, lab_test_catalog_id, numeric_value, qualitative_value, is_abnormal, is_critical, verified_at')
+    .select('id, lab_test_catalog_id, numeric_value, qualitative_value, is_abnormal, is_critical')
     .eq('lab_order_item_id', itemId)
 
   const existingResultsByTestId: Record<string, any> = {}
