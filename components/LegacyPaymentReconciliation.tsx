@@ -53,8 +53,8 @@ export default function LegacyPaymentReconciliation({ charges, lang }: { charges
       historicalReceivedAt: rawDate ? new Date(rawDate).toISOString() : '',
     })
     setBusyId(null)
-    if (result.error) {
-      setMessages(current => ({ ...current, [chargeId]: result.error! }))
+    if ('error' in result) {
+      setMessages(current => ({ ...current, [chargeId]: result.error }))
       return
     }
     setMessages(current => ({ ...current, [chargeId]: fr ? 'Décision enregistrée.' : 'Decision recorded.' }))
