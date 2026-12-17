@@ -1,7 +1,7 @@
 // lib/actions/billing.ts
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { createClient } from '@/lib/supabase/server'\nimport { createAdminClient } from '@/lib/supabase/admin'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { revalidatePath } from 'next/cache'
 import { randomUUID } from 'node:crypto'
@@ -313,7 +313,10 @@ export async function resolveLegacyPaymentReconciliationAction(input: {
     historicalReceivedAt = parsed.toISOString()
   }
 
-  const supabase = await createClient()
+  // This privileged RPC is intentionally executable only by service_role.
+  // Authorization is checked here and independently rechecked against the
+  // active admin staff record inside the database function.
+  const supabase = createAdminClient()
   const { data, error } = await supabase.rpc('resolve_legacy_payment_reconciliation', {
     p_service_charge_id: input.serviceChargeId,
     p_decision: input.decision,
@@ -322,6 +325,7 @@ export async function resolveLegacyPaymentReconciliationAction(input: {
     p_payment_method: input.decision === 'confirmed_paid' ? input.paymentMethod : null,
     p_historical_received_at: historicalReceivedAt,
     p_operation_id: randomUUID(),
+    p_actor_staff_id: staff.staffId,
   })
   if (error) return friendlyError('resolve_legacy_payment_reconciliation', 'Unable to record this reconciliation decision.', error)
 
