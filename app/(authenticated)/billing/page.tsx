@@ -285,9 +285,25 @@ export default async function BillingPage() {
 
   const claimIds = (claimsData ?? []).map((claim: any) => claim.id)
   const { data: claimItems } = claimIds.length
-    ? await supabase.from('insurance_claim_items').select('claim_id, service_charge_id').in('claim_id', claimIds)
+    ? await supabase.from('insurance_claim_items')
+        .select('claim_id, service_charge_id, service_charges(patients(full_name, patient_code))')
+        .in('claim_id', claimIds)
     : { data: [] }
   const claimIdByCharge = new Map((claimItems ?? []).map((item: any) => [item.service_charge_id, item.claim_id]))
+  const patientsByClaim = new Map<string, Map<string, { full_name: string; patient_code: string }>>()
+  for (const item of claimItems ?? []) {
+    const serviceCharge = Array.isArray((item as any).service_charges)
+      ? (item as any).service_charges[0]
+      : (item as any).service_charges
+    const patient = Array.isArray(serviceCharge?.patients) ? serviceCharge.patients[0] : serviceCharge?.patients
+    if (!patient) continue
+    const claimPatients = patientsByClaim.get((item as any).claim_id) ?? new Map()
+    claimPatients.set(patient.patient_code ?? patient.full_name, {
+      full_name: patient.full_name,
+      patient_code: patient.patient_code,
+    })
+    patientsByClaim.set((item as any).claim_id, claimPatients)
+  }
   const claimChargeIds = [...claimIdByCharge.keys()]
   const { data: claimAllocations } = claimChargeIds.length
     ? await supabase.from('payment_allocations')
@@ -318,6 +334,7 @@ export default async function BillingPage() {
         submitted_at: c.submitted_at,
         created_at: c.created_at,
         insurer_name: c.insurers?.name ?? '—',
+        patients: Array.from(patientsByClaim.get(c.id)?.values() ?? []),
       }))}
     />
   )
