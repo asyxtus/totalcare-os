@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { getPatientTimelinePage, type PatientTimelineCursor, type PatientTimelinePageEvent } from './actions'
 
@@ -21,7 +21,7 @@ export default function PatientTimelineList({
   const [cursor, setCursor] = useState(initialCursor)
   const [hasMore, setHasMore] = useState(initialHasMore)
   const [filter, setFilter] = useState('all')
-  const [isPending, startTransition] = useTransition()
+  const [isLoading, setIsLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const categories = useMemo(() => [...new Set(events.map((event) => event.category))], [events])
   const filtered = filter === 'all' ? events : events.filter((event) => event.category === filter)
@@ -45,10 +45,10 @@ export default function PatientTimelineList({
   })
 
   const loadNextPage = () => {
-    if (!cursor || isPending) return
+    if (!cursor || isLoading) return
     setLoadError(null)
-    startTransition(async () => {
-      try {
+    setIsLoading(true)
+    try {
         const page = await getPatientTimelinePage(patientId, cursor)
         setEvents((current) => {
           const seen = new Set(current.map((event) => event.id))
@@ -56,10 +56,11 @@ export default function PatientTimelineList({
         })
         setCursor(page.nextCursor)
         setHasMore(page.hasMore)
-      } catch {
-        setLoadError(lang === 'fr' ? 'Impossible de charger les événements plus anciens. Réessayez.' : 'Could not load older timeline events. Please try again.')
-      }
-    })
+    } catch {
+      setLoadError(lang === 'fr' ? 'Impossible de charger les événements plus anciens. Réessayez.' : 'Could not load older timeline events. Please try again.')
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return (
@@ -119,12 +120,12 @@ export default function PatientTimelineList({
       {loadError && <p role="alert" style={{ color: 'var(--color-critical-text)', fontSize: 12 }}>{loadError}</p>}
       {hasMore && (
         <div style={{ textAlign: 'center', marginTop: 12 }}>
-          <button type="button" disabled={isPending} onClick={loadNextPage} style={{
+          <button type="button" disabled={isLoading} onClick={loadNextPage} style={{
             border: '1px solid var(--color-border)', background: 'var(--color-surface)',
             color: 'var(--color-text-primary)', borderRadius: 'var(--radius-sm)',
-            padding: '8px 14px', fontSize: 12, cursor: isPending ? 'wait' : 'pointer',
+            padding: '8px 14px', fontSize: 12, cursor: isLoading ? 'wait' : 'pointer',
           }}>
-            {isPending ? (lang === 'fr' ? 'Chargement…' : 'Loading…') : (lang === 'fr' ? 'Charger 30 événements plus anciens' : 'Load 30 older events')}
+            {isLoading ? (lang === 'fr' ? 'Chargement…' : 'Loading…') : (lang === 'fr' ? 'Charger 30 événements plus anciens' : 'Load 30 older events')}
           </button>
         </div>
       )}
