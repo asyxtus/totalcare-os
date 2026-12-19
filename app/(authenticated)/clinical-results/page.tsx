@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
-import { assignResultAction, reviewResultAction, recordResultContactAction, closeResultAction } from './actions'
+import { assignResultAction, reviewResultAction, recordResultContactAction, closeResultAction, waiveResultCommunicationAction } from './actions'
 
 export default async function ClinicalResultsPage() {
   const staff = await getCurrentStaff()
@@ -87,7 +87,12 @@ export default async function ClinicalResultsPage() {
               <input name="notes" placeholder="Brief note (optional)" style={fieldStyle}/>
               <button style={buttonStyle}>Record attempt</button>
             </form>
-            {['admin','doctor'].includes(staff.role) && item.reviewed_at && <form action={closeResultAction} style={formStyle}>
+            {['admin','doctor'].includes(staff.role) && item.reviewed_at && item.communication_status==='pending' && <form action={waiveResultCommunicationAction} style={formStyle}>
+              <strong style={{fontSize:12}}>Communication not required</strong><input type="hidden" name="work_item_id" value={item.id}/>
+              <input name="reason" required placeholder="Clinical reason for not contacting patient" style={fieldStyle}/>
+              <button style={buttonStyle}>Document exception</button>
+            </form>}
+            {['admin','doctor'].includes(staff.role) && item.reviewed_at && ['communicated','not_required'].includes(item.communication_status) && <form action={closeResultAction} style={formStyle}>
               <strong style={{fontSize:12}}>Close after review and communication</strong><input type="hidden" name="work_item_id" value={item.id}/>
               <input name="reason" placeholder="Reason if communication is not required" style={fieldStyle}/>
               <button style={buttonStyle}>Close work item</button>
