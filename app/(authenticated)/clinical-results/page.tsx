@@ -16,7 +16,7 @@ export default async function ClinicalResultsPage() {
     .order('detected_at', { ascending: true })
     .limit(100)
 
-  const queueItems = [...queueItems].sort((a: any, b: any) => ({critical:0,urgent:1,routine:2}[a.priority] ?? 3) - ({critical:0,urgent:1,routine:2}[b.priority] ?? 3) || new Date(a.detected_at).getTime() - new Date(b.detected_at).getTime())\n  const patientIds = [...new Set(queueItems.map((x: any) => x.patient_id))]
+  const queueItems = [...(items ?? [])].sort((a: any, b: any) => ({critical:0,urgent:1,routine:2}[a.priority] ?? 3) - ({critical:0,urgent:1,routine:2}[b.priority] ?? 3) || new Date(a.detected_at).getTime() - new Date(b.detected_at).getTime())\n  const patientIds = [...new Set(queueItems.map((x: any) => x.patient_id))]
   const resultIds = [...new Set(queueItems.map((x: any) => x.lab_result_id))]
   const assigneeIds = [...new Set(queueItems.map((x: any) => x.assigned_to_staff_id).filter(Boolean))]
   const [{ data: patients }, { data: results }, { data: assignees }, { data: doctors }] = await Promise.all([
