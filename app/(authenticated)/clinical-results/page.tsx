@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from 'next/link'\nimport type { CSSProperties } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { assignResultAction, reviewResultAction, recordResultContactAction, closeResultAction } from './actions'
@@ -16,25 +16,25 @@ export default async function ClinicalResultsPage() {
     .order('detected_at', { ascending: true })
     .limit(100)
 
-  const patientIds = [...new Set((items ?? []).map((x: any) => x.patient_id))]
-  const resultIds = [...new Set((items ?? []).map((x: any) => x.lab_result_id))]
-  const assigneeIds = [...new Set((items ?? []).map((x: any) => x.assigned_to_staff_id).filter(Boolean))]
+  const queueItems = [...queueItems].sort((a: any, b: any) => ({critical:0,urgent:1,routine:2}[a.priority] ?? 3) - ({critical:0,urgent:1,routine:2}[b.priority] ?? 3) || new Date(a.detected_at).getTime() - new Date(b.detected_at).getTime())\n  const patientIds = [...new Set(queueItems.map((x: any) => x.patient_id))]
+  const resultIds = [...new Set(queueItems.map((x: any) => x.lab_result_id))]
+  const assigneeIds = [...new Set(queueItems.map((x: any) => x.assigned_to_staff_id).filter(Boolean))]
   const [{ data: patients }, { data: results }, { data: assignees }, { data: doctors }] = await Promise.all([
     patientIds.length ? supabase.from('patients').select('id,full_name,patient_code').in('id', patientIds) : Promise.resolve({ data: [] as any[] }),
     resultIds.length ? supabase.from('lab_results').select('id,numeric_value,qualitative_value,reference_range_low,reference_range_high,recorded_at,verified_at,lab_order_item_id').in('id', resultIds) : Promise.resolve({ data: [] as any[] }),
     assigneeIds.length ? supabase.from('staff').select('id,full_name').in('id', assigneeIds) : Promise.resolve({ data: [] as any[] }),
     supabase.from('staff').select('id,full_name').eq('clinic_id', staff.clinicId).eq('is_active', true).eq('role', 'doctor').order('full_name'),
   ])
-  const itemIds = (items ?? []).map((x: any) => x.id)
+  const itemIds = queueItems.map((x: any) => x.id)
   const { data: events } = itemIds.length
     ? await supabase.from('clinical_result_work_item_events').select('work_item_id,event_type,created_at,event_data').in('work_item_id', itemIds).order('created_at', { ascending: false })
     : { data: [] as any[] }
   const patientById = new Map((patients ?? []).map((p: any) => [p.id,p]))
   const resultById = new Map((results ?? []).map((r: any) => [r.id,r]))
   const assigneeById = new Map((assignees ?? []).map((a: any) => [a.id,a]))
-  const centralCount = (items ?? []).filter((x: any) => x.central_queue_visible).length
-  const criticalCount = (items ?? []).filter((x: any) => x.priority === 'critical').length
-  const pendingReview = (items ?? []).filter((x: any) => !x.reviewed_at).length
+  const centralCount = queueItems.filter((x: any) => x.central_queue_visible).length
+  const criticalCount = queueItems.filter((x: any) => x.priority === 'critical').length
+  const pendingReview = queueItems.filter((x: any) => !x.reviewed_at).length
 
   return <div style={{maxWidth:1100}}>
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'start',gap:16,flexWrap:'wrap'}}>
@@ -48,8 +48,8 @@ export default async function ClinicalResultsPage() {
       <Metric label="Awaiting clinical review" value={pendingReview}/>
       <Metric label="Visible in central queue" value={centralCount}/>
     </div>
-    {!(items ?? []).length ? <p style={{fontSize:14,color:'var(--color-text-secondary)'}}>No open abnormal-result work items.</p> :
-      <div style={{display:'grid',gap:12}}>{(items ?? []).map((item: any) => {
+    {!queueItems.length ? <p style={{fontSize:14,color:'var(--color-text-secondary)'}}>No open abnormal-result work items.</p> :
+      <div style={{display:'grid',gap:12}}>{queueItems.map((item: any) => {
         const patient: any = patientById.get(item.patient_id)
         const result: any = resultById.get(item.lab_result_id)
         const assignee: any = assigneeById.get(item.assigned_to_staff_id)
@@ -72,7 +72,7 @@ export default async function ClinicalResultsPage() {
               <select name="assignee_id" defaultValue={item.assigned_to_staff_id ?? ''} style={fieldStyle}><option value="">Central queue</option>{(doctors ?? []).map((d:any)=><option key={d.id} value={d.id}>{d.full_name}</option>)}</select>
               <button style={buttonStyle}>Save owner</button>
             </form>}
-            {['admin','doctor'].includes(staff.role) && !item.reviewed_at && <form action={reviewResultAction} style={formStyle}>
+            {['admin','doctor'].includes(staff.role) && !item.reviewed_at && result?.verified_at && <form action={reviewResultAction} style={formStyle}>
               <strong style={{fontSize:12}}>Clinical review</strong><input type="hidden" name="work_item_id" value={item.id}/>
               <textarea name="interpretation" required placeholder="Clinical interpretation" rows={2} style={fieldStyle}/>
               <textarea name="action_plan" required placeholder="Action plan" rows={2} style={fieldStyle}/>
@@ -98,6 +98,6 @@ export default async function ClinicalResultsPage() {
 }
 
 function Metric({label,value}:{label:string;value:number}) { return <div style={{padding:12,border:'1px solid var(--color-border)',borderRadius:8,background:'var(--color-surface)'}}><div style={{fontSize:12,color:'var(--color-text-secondary)'}}>{label}</div><div style={{fontSize:22,fontWeight:600,marginTop:3}}>{value}</div></div> }
-const formStyle: React.CSSProperties = {display:'flex',flexDirection:'column',gap:6,padding:10,border:'1px solid var(--color-border-subtle)',borderRadius:6}
+const formStyle: CSSProperties = {display:'flex',flexDirection:'column',gap:6,padding:10,border:'1px solid var(--color-border-subtle)',borderRadius:6}
 const fieldStyle: React.CSSProperties = {width:'100%',padding:8,border:'1px solid var(--color-border)',borderRadius:5,background:'var(--color-bg)',color:'var(--color-text-primary)',fontSize:12}
 const buttonStyle: React.CSSProperties = {padding:'8px 10px',border:0,borderRadius:5,background:'var(--color-accent)',color:'var(--color-accent-text-on)',fontSize:12,cursor:'pointer'}
