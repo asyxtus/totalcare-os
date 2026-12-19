@@ -51,8 +51,8 @@ begin
     where v.patient_id = p_patient_id and v.clinic_id = v_clinic_id
   ),
   events as (
-    select ('registration-' || p.id::text), p.created_at, 'registration'::text,
-      'Patient registered'::text, 'Patient record created'::text, null::text, null::text
+    select ('registration-' || p.id::text) as event_id, p.created_at as event_date, 'registration'::text as category,
+      'Patient registered'::text as title, 'Patient record created'::text as summary, null::text as href, null::text as emphasis
     from public.patients p where p.id = p_patient_id and p.clinic_id = v_clinic_id
     union all
     select 'visit-' || v.id::text, v.created_at, 'visit', 'Clinic visit',
