@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { getPatientTimelinePage } from './actions'\nimport type { PatientTimelineCursor, PatientTimelinePageEvent } from './data'
+import { getPatientTimelinePage } from './actions'
+import type { PatientTimelineCursor, PatientTimelinePageEvent } from './data'
 
 export default function PatientTimelineList({
   patientId,
