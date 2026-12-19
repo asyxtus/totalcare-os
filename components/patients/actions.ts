@@ -17,7 +17,7 @@ export type PatientTimelinePageEvent = {
 export async function getPatientTimelinePage(
   patientId: string,
   cursor?: PatientTimelineCursor,
-): Promise<{ events: PatientTimelinePageEvent[]; nextCursor: PatientTimelineCursor | null; hasMore: boolean }> {
+): Promise<{ events: PatientTimelinePageEvent[]; nextCursor: PatientTimelineCursor | null; hasMore: boolean; lang: string }> {
   const staff = await getCurrentStaff()
   if (!staff?.clinicId) throw new Error('Active clinic staff membership required')
 
@@ -57,6 +57,7 @@ export async function getPatientTimelinePage(
   return {
     events,
     hasMore,
+    lang: staff.preferredLanguage,
     nextCursor: hasMore && last ? { date: last.event_date, id: last.event_id } : null,
   }
 }
