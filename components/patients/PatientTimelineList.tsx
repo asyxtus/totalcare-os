@@ -44,7 +44,7 @@ export default function PatientTimelineList({
     borderRadius: 999, padding: '5px 10px', fontSize: 11, cursor: 'pointer',
   })
 
-  const loadNextPage = () => {
+  const loadNextPage = async () => {
     if (!cursor || isLoading) return
     setLoadError(null)
     setIsLoading(true)
