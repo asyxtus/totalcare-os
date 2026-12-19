@@ -79,7 +79,7 @@ export default async function ClinicalResultsPage() {
         const panel: any = panelById.get(orderItem?.lab_panel_id)
         const testName = catalog?.name_en || catalog?.name_fr || orderItem?.external_test_name || panel?.name_en || panel?.name_fr || 'Laboratory test name unavailable'
         const itemEvents = (events ?? []).filter((e: any) => e.work_item_id === item.id)
-        const canClose = ['admin','doctor'].includes(staff.role) && item.reviewed_at && ['communicated','not_required'].includes(item.communication_status)
+        const canClose = ['admin','doctor'].includes(staff.role) && item.reviewed_at && item.review_disposition && ['communicated','not_required'].includes(item.communication_status)
         return <section key={item.id} style={{border:'1px solid var(--color-border)',borderLeft:`4px solid ${item.priority==='critical'?'var(--color-critical-text)':'var(--color-warning-text)'}`,borderRadius:8,padding:14,background:'var(--color-surface)'}}>
           <div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}>
             <div style={{minWidth:240,flex:1}}>
