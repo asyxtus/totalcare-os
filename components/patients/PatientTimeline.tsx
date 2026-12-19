@@ -9,6 +9,7 @@ export default async function PatientTimeline({ patientId }: { patientId: string
       initialEvents={initial.events}
       initialCursor={initial.nextCursor}
       initialHasMore={initial.hasMore}
+      lang={initial.lang}
     />
   )
 }
