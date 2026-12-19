@@ -46,6 +46,9 @@ This note records the live staging changes made for Phase 1 abnormal-result acco
    - A work item cannot be closed after an unsuccessful contact attempt; contact attempts leave it open.
    - Closure now requires documented clinical review and either completed communication or an explicit prior waiver.
 
+8. `critical_result_queue_verification_timestamp`
+   - Corrected the critical-result queue to return the actual laboratory verification timestamp rather than the result-recording timestamp.
+
 ## Verified staging state
 
 At the time of verification:
