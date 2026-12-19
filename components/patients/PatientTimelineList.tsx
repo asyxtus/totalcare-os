@@ -9,11 +9,13 @@ export default function PatientTimelineList({
   initialEvents,
   initialCursor,
   initialHasMore,
+  lang,
 }: {
   patientId: string
   initialEvents: PatientTimelinePageEvent[]
   initialCursor: PatientTimelineCursor | null
   initialHasMore: boolean
+  lang: string
 }) {
   const [events, setEvents] = useState(initialEvents)
   const [cursor, setCursor] = useState(initialCursor)
@@ -24,7 +26,12 @@ export default function PatientTimelineList({
   const categories = useMemo(() => [...new Set(events.map((event) => event.category))], [events])
   const filtered = filter === 'all' ? events : events.filter((event) => event.category === filter)
 
-  const labels: Record<string, string> = {
+  const labels: Record<string, string> = lang === 'fr' ? {
+    registration: 'Inscription', visit: 'Visites', consultation: 'Consultations',
+    vitals: 'Constantes', triage: 'Triage', laboratory: 'Laboratoire', result: 'Résultats',
+    imaging: 'Imagerie', medication: 'Ordonnances', admission: 'Hospitalisations',
+    appointment: 'Rendez-vous', referral: 'Références',
+  } : {
     registration: 'Registration', visit: 'Visits', consultation: 'Consultations',
     vitals: 'Vitals', triage: 'Triage', laboratory: 'Laboratory', result: 'Results',
     imaging: 'Imaging', medication: 'Prescriptions', admission: 'Admissions',
@@ -50,7 +57,7 @@ export default function PatientTimelineList({
         setCursor(page.nextCursor)
         setHasMore(page.hasMore)
       } catch {
-        setLoadError('Could not load older timeline events. Please try again.')
+        setLoadError('{lang === 'fr' ? 'Impossible de charger les événements plus anciens. Réessayez.' : 'Could not load older timeline events. Please try again.'}')
       }
     })
   }
@@ -59,16 +66,16 @@ export default function PatientTimelineList({
     <section style={{ margin: '1.5rem 0', maxWidth: 900 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 10 }}>
         <div>
-          <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>Patient health timeline</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>{lang === 'fr' ? 'Chronologie médicale du patient' : 'Patient health timeline'}</h2>
           <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '3px 0 0' }}>
-            Chronological history loaded securely from the clinic record.
+            {lang === 'fr' ? 'Historique chronologique chargé depuis le dossier de la clinique.' : 'Chronological history loaded securely from the clinic record.'}
           </p>
         </div>
-        <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{events.length} events loaded</span>
+        <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{events.length} {lang === 'fr' ? 'événements chargés' : 'events loaded'}</span>
       </div>
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-        <button type="button" onClick={() => setFilter('all')} style={chip(filter === 'all')}>All</button>
+        <button type="button" onClick={() => setFilter('all')} style={chip(filter === 'all')}>{lang === 'fr' ? 'Tout' : 'All'}</button>
         {categories.map((category) => (
           <button type="button" key={category} onClick={() => setFilter(category)} style={chip(filter === category)}>
             {labels[category] ?? category}
@@ -77,7 +84,7 @@ export default function PatientTimelineList({
       </div>
 
       {!filtered.length ? (
-        <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>No timeline events in this category yet.</p>
+        <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Aucun événement dans cette catégorie.' : 'No timeline events in this category yet.'}</p>
       ) : (
         <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)' }}>
           {filtered.map((event, index) => (
@@ -87,7 +94,7 @@ export default function PatientTimelineList({
               borderBottom: index < filtered.length - 1 ? '1px solid var(--color-border-subtle)' : 'none',
             }}>
               <time dateTime={event.date} style={{ fontSize: 11, color: 'var(--color-text-secondary)', paddingTop: 2 }}>
-                {new Date(event.date).toLocaleString('en-GB', { timeZone: 'Africa/Douala', dateStyle: 'medium', timeStyle: 'short' })}
+                {new Date(event.date).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'Africa/Douala', dateStyle: 'medium', timeStyle: 'short' })}
               </time>
               <span aria-hidden="true" style={{
                 width: 9, height: 9, borderRadius: 9, marginTop: 4,
@@ -102,7 +109,7 @@ export default function PatientTimelineList({
                   </strong>}
                 </div>
                 {event.summary && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 12, color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>{event.summary}</p>}
-                {event.href && <Link href={event.href} style={{ display: 'inline-block', fontSize: 11, color: 'var(--color-accent)', marginTop: 5 }}>Open record →</Link>}
+                {event.href && <Link href={event.href} style={{ display: 'inline-block', fontSize: 11, color: 'var(--color-accent)', marginTop: 5 }}>{lang === 'fr' ? 'Ouvrir le dossier →' : 'Open record →'}</Link>}
               </div>
             </article>
           ))}
@@ -117,7 +124,7 @@ export default function PatientTimelineList({
             color: 'var(--color-text-primary)', borderRadius: 'var(--radius-sm)',
             padding: '8px 14px', fontSize: 12, cursor: isPending ? 'wait' : 'pointer',
           }}>
-            {isPending ? 'Loading…' : 'Load 30 older events'}
+            {isPending ? (lang === 'fr' ? 'Chargement…' : 'Loading…') : (lang === 'fr' ? 'Charger 30 événements plus anciens' : 'Load 30 older events')}
           </button>
         </div>
       )}
