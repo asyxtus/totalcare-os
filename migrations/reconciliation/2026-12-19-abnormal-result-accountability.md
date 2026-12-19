@@ -41,6 +41,11 @@ This note records the live staging changes made for Phase 1 abnormal-result acco
 6. `abnormal_result_rpc_execute_grants`
    - Revoked anonymous/public execution on the critical-result queue, verification and acknowledgement RPCs; granted execution only to authenticated users.
 
+7. `abnormal_result_communication_closure_safeguard`
+   - Added a separate, doctor/admin-only communication-waiver action requiring a documented clinical reason.
+   - A work item cannot be closed after an unsuccessful contact attempt; contact attempts leave it open.
+   - Closure now requires documented clinical review and either completed communication or an explicit prior waiver.
+
 ## Verified staging state
 
 At the time of verification:
