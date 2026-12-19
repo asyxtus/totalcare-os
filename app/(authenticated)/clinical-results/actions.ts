@@ -24,10 +24,11 @@ export async function assignResultAction(formData: FormData) {
 
 export async function reviewResultAction(formData: FormData) {
   const { supabase } = await requireClinicalRole()
-  const { error } = await supabase.rpc('review_abnormal_result_work_item', {
+  const { error } = await supabase.rpc('review_abnormal_result_work_item_v2', {
     p_work_item_id: String(formData.get('work_item_id') || ''),
     p_interpretation: String(formData.get('interpretation') || ''),
     p_action_plan: String(formData.get('action_plan') || ''),
+    p_action_required: String(formData.get('action_required') || 'true') === 'true',
   })
   if (error) throw new Error(error.message)
   revalidatePath('/clinical-results')
@@ -48,9 +49,16 @@ export async function recordResultContactAction(formData: FormData) {
 
 export async function closeResultAction(formData: FormData) {
   const { supabase } = await requireClinicalRole()
-  const { error } = await supabase.rpc('close_abnormal_result_work_item', {
+  const declined = String(formData.get('closure_type') || '') === 'patient_declined_care'
+    || formData.has('refusal_details')
+  const { error } = await supabase.rpc('close_abnormal_result_work_item_v2', {
     p_work_item_id: String(formData.get('work_item_id') || ''),
-    p_not_required_reason: String(formData.get('reason') || ''),
+    p_closure_type: declined ? 'patient_declined_care' : 'completed',
+    p_action_completion_notes: String(formData.get('action_completion_notes') || ''),
+    p_refusal_details: String(formData.get('refusal_details') || ''),
+    p_clinical_outcome: String(formData.get('clinical_outcome') || ''),
+    p_risks_explained: String(formData.get('risks_explained') || ''),
+    p_safety_netting: String(formData.get('safety_netting') || ''),
   })
   if (error) throw new Error(error.message)
   revalidatePath('/clinical-results')
