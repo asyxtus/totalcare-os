@@ -57,7 +57,7 @@ export default function PatientTimelineList({
         setCursor(page.nextCursor)
         setHasMore(page.hasMore)
       } catch {
-        setLoadError('{lang === 'fr' ? 'Impossible de charger les événements plus anciens. Réessayez.' : 'Could not load older timeline events. Please try again.'}')
+        setLoadError(lang === 'fr' ? 'Impossible de charger les événements plus anciens. Réessayez.' : 'Could not load older timeline events. Please try again.')
       }
     })
   }
