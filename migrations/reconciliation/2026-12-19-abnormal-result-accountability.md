@@ -38,6 +38,9 @@ This note records the live staging changes made for Phase 1 abnormal-result acco
 5. `abnormal_result_acknowledgement_actor_binding`
    - Kept the legacy acknowledgement RPC signature for compatibility while ignoring the caller-supplied staff ID and deriving the actor from the authenticated session.
 
+6. `abnormal_result_rpc_execute_grants`
+   - Revoked anonymous/public execution on the critical-result queue, verification and acknowledgement RPCs; granted execution only to authenticated users.
+
 ## Verified staging state
 
 At the time of verification:
