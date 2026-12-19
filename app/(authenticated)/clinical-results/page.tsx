@@ -103,7 +103,7 @@ export default async function ClinicalResultsPage() {
               <select name="assignee_id" defaultValue={item.assigned_to_staff_id ?? ''} style={fieldStyle}><option value="">Central queue</option>{(doctors ?? []).map((d:any)=><option key={d.id} value={d.id}>{d.full_name}</option>)}</select>
               <button style={buttonStyle}>Save owner</button>
             </form>}
-            {['admin','doctor'].includes(staff.role) && !item.reviewed_at && result?.verified_at && <form action={reviewResultAction} style={formStyle}>
+            {['admin','doctor'].includes(staff.role) && (!item.reviewed_at || !item.review_disposition) && result?.verified_at && <form action={reviewResultAction} style={formStyle}>
               <strong style={{fontSize:12}}>Clinical review</strong><input type="hidden" name="work_item_id" value={item.id}/>
               <textarea name="interpretation" required placeholder="Clinical interpretation" rows={2} style={fieldStyle}/>
               <textarea name="action_plan" required placeholder="Action plan, or why no further action is needed" rows={2} style={fieldStyle}/>
