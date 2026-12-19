@@ -56,6 +56,6 @@ export async function loadPatientTimelinePage(
     events,
     hasMore,
     lang: staff.preferredLanguage,
-    nextCursor: hasMore && last ? { date: last.date, id: last.id } : null,
+    nextCursor: hasMore && last ? { date: last.event_date, id: last.event_id } : null,
   }
 }
