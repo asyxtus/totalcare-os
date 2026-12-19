@@ -1,8 +1,8 @@
 import PatientTimelineList from './PatientTimelineList'
-import { getPatientTimelinePage } from './actions'
+import { loadPatientTimelinePage } from './data'
 
 export default async function PatientTimeline({ patientId }: { patientId: string }) {
-  const initial = await getPatientTimelinePage(patientId)
+  const initial = await loadPatientTimelinePage(patientId)
   return (
     <PatientTimelineList
       patientId={patientId}
