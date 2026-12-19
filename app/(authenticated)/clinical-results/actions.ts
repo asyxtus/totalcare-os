@@ -55,3 +55,13 @@ export async function closeResultAction(formData: FormData) {
   if (error) throw new Error(error.message)
   revalidatePath('/clinical-results')
 }
+
+export async function waiveResultCommunicationAction(formData: FormData) {
+  const { supabase } = await requireClinicalRole()
+  const { error } = await supabase.rpc('mark_abnormal_result_communication_not_required', {
+    p_work_item_id: String(formData.get('work_item_id') || ''),
+    p_reason: String(formData.get('reason') || ''),
+  })
+  if (error) throw new Error(error.message)
+  revalidatePath('/clinical-results')
+}
