@@ -15,9 +15,9 @@ import AuditLogViewer from './AuditLogViewer'
 import type { AuditLogEntry } from '@/lib/actions/auditLog'
 
 type Tab = 'users' | 'services' | 'lab' | 'imaging' | 'inpatient' | 'followup' | 'audit'
-interface ServicePrice { id: string; service_name: string; category: string; price_xaf: number; is_active: boolean }
-interface ClinicTest { id: string; price_xaf: number; is_active: boolean; lab_test_catalog: any }
-interface ClinicPanel { id: string; price_xaf: number; is_active: boolean; lab_panels: any }
+interface ServicePrice { id: string; service_name: string; category: string; price_xaf: number; direct_cost_xaf: number | null; is_active: boolean }
+interface ClinicTest { id: string; price_xaf: number; direct_cost_xaf: number | null; is_active: boolean; lab_test_catalog: any }
+interface ClinicPanel { id: string; price_xaf: number; direct_cost_xaf: number | null; is_active: boolean; lab_panels: any }
 interface CatalogTest { id: string; name_fr: string; name_en: string; category: string }
 interface Ward { id: string; name: string; code: string | null; daily_rate_xaf: number | null; is_active: boolean }
 
