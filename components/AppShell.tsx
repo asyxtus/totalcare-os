@@ -5,7 +5,7 @@
 import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
-import { LayoutDashboard, Siren, ConciergeBell, HeartPulse, Stethoscope, Users, Pill, Microscope, ScanLine, Receipt, BedDouble, ShieldCheck, BookOpen, RefreshCw, ClipboardCheck, type LucideIcon } from 'lucide-react'
+import { LayoutDashboard, Siren, ConciergeBell, HeartPulse, Stethoscope, Users, Pill, Microscope, ScanLine, Receipt, BedDouble, ShieldCheck, BookOpen, RefreshCw, ClipboardCheck, CalendarDays, type LucideIcon } from 'lucide-react'
 import { useNetworkStatus, usePendingSyncCount, useBlockedSyncCount } from '@/lib/hooks/useNetworkStatus'
 import PreferenceToggles from '@/components/PreferenceToggles'
 import RoleSwitcher from '@/components/RoleSwitcher'
@@ -22,6 +22,7 @@ const NAV_ITEMS: { href:string; labelFr:string; labelEn:string; icon:LucideIcon;
   { href:'/dashboard', labelFr:'Tableau de bord', labelEn:'Dashboard', icon:LayoutDashboard, roles:['admin','doctor','nurse','pharmacist','lab_technician','receptionist','billing_clerk','auditor'] },
   { href:'/clinical-alerts', labelFr:'Alertes cliniques', labelEn:'Clinical Alerts', icon:Siren, roles:['admin','doctor','nurse'] },
   { href:'/clinical-results', labelFr:'Résultats à suivre', labelEn:'Clinical Results', icon:ClipboardCheck, roles:['admin','doctor','nurse'] },
+  { href:'/clinical-followups', labelFr:'Suivis cliniques', labelEn:'Clinical Follow-ups', icon:CalendarDays, roles:['admin','doctor','nurse'] },
   { href:'/reception', labelFr:'Réception', labelEn:'Reception', icon:ConciergeBell, roles:['admin','receptionist','doctor','nurse'] },
   { href:'/nursing', labelFr:'Soins infirmiers', labelEn:'Nursing', icon:HeartPulse, roles:['admin','nurse'] },
   { href:'/doctor', labelFr:'Médecin', labelEn:'Doctor', icon:Stethoscope, roles:['admin','doctor'] },
