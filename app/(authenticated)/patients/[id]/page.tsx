@@ -8,6 +8,7 @@ import CheckInPanel from '@/components/CheckInPanel'
 import WhatsAppSummaryButton from '@/components/WhatsAppSummaryButton'
 import PatientTimeline from '@/components/patients/PatientTimeline'
 import PatientFollowUps from '@/components/patients/PatientFollowUps'
+import PatientCareMetrics from '@/components/patients/PatientCareMetrics'
 
 export default async function PatientDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment_id?: string }> }) {
   const { id } = await params
@@ -89,8 +90,21 @@ export default async function PatientDetailPage({ params, searchParams }: { para
     const { data: doctorList } = await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).eq('role', 'doctor').eq('is_active', true).order('full_name'); doctors = doctorList ?? []
   }
 
-  const { data: patientVisitIds } = await supabase.from('visits').select('id').eq('patient_id', id)
-  const visitIdList = (patientVisitIds ?? []).map(v => v.id)
+  const { data: patientVisits } = await supabase.from('visits').select('id, created_at, status').eq('patient_id', id).eq('clinic_id', staff.clinicId).order('created_at', { ascending: false }).limit(100)
+  const visitIdList = (patientVisits ?? []).map(v => v.id)
+  const { data: chronicConditions } = await supabase.from('patient_chronic_conditions')
+    .select('id, condition_type, diagnosis_code, diagnosed_at, status, target_systolic, target_diastolic, target_hba1c')
+    .eq('patient_id', id).eq('clinic_id', staff.clinicId).order('created_at', { ascending: false })
+  const chronicConditionIds = (chronicConditions ?? []).map(c => c.id)
+  const { data: chronicAssessments } = chronicConditionIds.length
+    ? await supabase.from('chronic_care_assessments')
+        .select('id, patient_chronic_condition_id, assessed_at, systolic_bp, diastolic_bp, hba1c_pct, notes')
+        .eq('clinic_id', staff.clinicId).in('patient_chronic_condition_id', chronicConditionIds)
+        .order('assessed_at', { ascending: false }).limit(100)
+    : { data: [] as any[] }
+  const { data: feedbackRows } = ['admin', 'doctor'].includes(staff.role)
+    ? await supabase.from('patient_experience_feedback').select('visit_id').eq('patient_id', id).eq('clinic_id', staff.clinicId)
+    : { data: [] as any[] }
   const { data: prescriptionHistory } = visitIdList.length ? await supabase.from('prescriptions').select('id, created_at, visits(visit_reason)').in('visit_id', visitIdList).order('created_at', { ascending: false }) : { data: [] }
   // Include signed_at so the patient chart can route signed and unsigned notes through the same clinical-note screen.
   const { data: consultationHistory } = visitIdList.length ? await supabase.from('consultations').select('id, started_at, completed_at, diagnosis, treatment_plan, visit_id, signed_at').in('visit_id', visitIdList).order('started_at', { ascending: false }) : { data: [] }
@@ -109,6 +123,15 @@ export default async function PatientDetailPage({ params, searchParams }: { para
     <CheckInPanel patientId={id} activeVisit={activeVisit ?? null} pendingCharge={pendingCharge} chargeLookupError={chargeLookupError} pendingInvoiceId={pendingInvoiceId} consultationTypes={consultationTypes} doctors={doctors} statusLabel={activeVisit ? (VISIT_STATUS_LABELS_FR[activeVisit.status] ?? activeVisit.status) : ''} appointment={appointmentForCheckIn} />
     <PatientTimeline patientId={id} />
     <PatientFollowUps patientId={id} />
+    <PatientCareMetrics
+      patientId={id}
+      role={staff.role}
+      lang={lang}
+      visits={(patientVisits ?? []) as any[]}
+      conditions={(chronicConditions ?? []) as any[]}
+      assessments={(chronicAssessments ?? []) as any[]}
+      feedbackVisitIds={(feedbackRows ?? []).map(row => row.visit_id)}
+    />
     <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '0.5rem 1rem' }}>{row('Sexe', patient.sex)}{row('Âge', ageDisplay)}{row('Date de naissance', patient.date_of_birth)}{row('CNI', patient.national_id_number)}{row(lang==='fr'?'Téléphone':'Phone', patient.phone)}{row('Quartier', patient.quartier)}{row('Ville', patient.city)}{row(lang==='fr'?'Personne à contacter':'Emergency contact', patient.next_of_kin_name)}{row(lang==='fr'?'Téléphone contact':'Contact phone', patient.next_of_kin_phone)}{row('Allergies', patient.allergies)}{row('Maladies chroniques', patient.chronic_conditions)}{row(lang==='fr'?'Catégorie de paiement':'Payment category', ({ cash: 'Comptant / Cash', employer_scheme: 'Régime employeur / Employer scheme', private_insurance: 'Assurance privée / Private insurance' } as Record<string,string>)[patient.payment_category as string] ?? patient.payment_category)}{patient.status !== 'active' && row('Statut', patient.status === 'deceased' ? (lang==='fr'?'Décédé(e)':'Deceased') : (lang==='fr'?'Inactif':'Inactive'))}</div>
     <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '1.25rem 0 8px' }}>Consultations</p>
     {(!consultationHistory || !consultationHistory.length) && <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Aucune consultation terminée.':'No completed consultations.'}</p>}
