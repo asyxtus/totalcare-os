@@ -72,7 +72,7 @@ interface ExecutiveDashboardProps {
     retention?: { eligible_appointments: number; arrived_appointments: number; kept_rate_pct: number | null }
     laboratory?: { completed_items_with_results: number; average_turnaround_minutes: number | null }
     service_revenue?: { service: string; revenue_xaf: number; known_cost_revenue_xaf: number; known_cost_xaf: number; contribution_xaf: number | null; cost_coverage_pct: number | null; margin_pct: number | null }[]
-    outstanding_balances?: { patient_outstanding_xaf: number; insurer_outstanding_xaf: number }
+    outstanding_balances?: { patient_outstanding_xaf: number; insurer_outstanding_xaf: number; unclassified_outstanding_xaf: number; unclassified_charge_count: number }
     clinician_productivity?: { clinician: string; consultations: number }[]
   } | null
 }
@@ -281,8 +281,9 @@ export default function ExecutiveDashboard({
               <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.laboratory?.completed_items_with_results ?? 0} {lang === 'fr' ? 'examens terminés avec horodatage de résultat' : 'completed tests with a result timestamp'}</p>
             </Card>
             <Card title={lang === 'fr' ? 'Soldes patients / assureurs' : 'Patient / insurer balances'}>
-              <p style={{ fontSize: 18, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{Number(executiveKpis.outstanding_balances?.patient_outstanding_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
-              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{lang === 'fr' ? 'À recevoir des patients' : 'Due from patients'} · {Number(executiveKpis.outstanding_balances?.insurer_outstanding_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA {lang === 'fr' ? 'assureurs' : 'due from insurers'}</p>
+              <p style={{ fontSize: 17, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{Number(executiveKpis.outstanding_balances?.patient_outstanding_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
+              <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: 0 }}>{lang === 'fr' ? 'Patients' : 'Patients'} · {Number(executiveKpis.outstanding_balances?.insurer_outstanding_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA {lang === 'fr' ? 'assureurs' : 'insurers'}</p>
+              <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '3px 0 0' }}>{Number(executiveKpis.outstanding_balances?.unclassified_outstanding_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA {lang === 'fr' ? 'à classifier' : 'unclassified'} · {executiveKpis.outstanding_balances?.unclassified_charge_count ?? 0} {lang === 'fr' ? 'frais' : 'charges'}</p>
             </Card>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12, marginTop: 12 }}>
