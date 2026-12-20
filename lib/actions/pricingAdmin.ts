@@ -35,17 +35,19 @@ export async function createServicePriceAction(formData: FormData) {
   const serviceName = (formData.get('service_name') as string)?.trim()
   const category = (formData.get('category') as string)?.trim()
   const price = toNum(formData.get('price_xaf'))
+  const directCost = toNum(formData.get('direct_cost_xaf'))
   const serviceCode = (formData.get('service_code') as string)?.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_')
 
   if (!serviceName) return { error: 'Le nom du service est requis.' }
   if (!category) return { error: 'La catégorie est requise.' }
   if (price === null || price < 0) return { error: 'Un prix valide est requis.' }
+  if (directCost !== null && directCost < 0) return { error: 'Un coût direct valide est requis.' }
   if (!serviceCode) return { error: 'Le code du service est requis.' }
 
   const adminClient = createAdminClient()
   const { data: created, error } = await adminClient.from('service_prices').insert({
     clinic_id: admin.clinicId, service_name: serviceName, category, price_xaf: price,
-    service_code: serviceCode, is_active: true,
+    direct_cost_xaf: directCost, service_code: serviceCode, is_active: true,
   }).select('id').maybeSingle()
   if (error) {
     if (error.code === '23505') {
@@ -57,7 +59,7 @@ export async function createServicePriceAction(formData: FormData) {
   await adminClient.from('audit_log').insert({
     clinic_id: admin.clinicId, staff_id: admin.staffId, action: 'pricing.service_created',
     entity_type: 'service_price', entity_id: created?.id ?? null,
-    details: { service_name: serviceName, service_code: serviceCode, category, price_xaf: price },
+    details: { service_name: serviceName, service_code: serviceCode, category, price_xaf: price, direct_cost_xaf: directCost },
   })
 
   revalidatePath('/admin')
@@ -69,18 +71,20 @@ export async function updateServicePriceAction(id: string, formData: FormData) {
   try { admin = await requireAdmin() } catch { return { error: 'Réservé aux administrateurs.' } }
 
   const price = toNum(formData.get('price_xaf'))
+  const directCost = toNum(formData.get('direct_cost_xaf'))
   if (price === null || price < 0) return { error: 'Un prix valide est requis.' }
+  if (directCost !== null && directCost < 0) return { error: 'Un coût direct valide est requis.' }
 
   const adminClient = createAdminClient()
-  const { data: existing } = await adminClient.from('service_prices').select('service_name, price_xaf').eq('id', id).maybeSingle()
+  const { data: existing } = await adminClient.from('service_prices').select('service_name, price_xaf, direct_cost_xaf').eq('id', id).eq('clinic_id', (await requireAdmin()).clinicId).maybeSingle()
 
-  const { error } = await adminClient.from('service_prices').update({ price_xaf: price }).eq('id', id)
+  const { error } = await adminClient.from('service_prices').update({ price_xaf: price, direct_cost_xaf: directCost }).eq('id', id).eq('clinic_id', (await requireAdmin()).clinicId)
   if (error) return friendlyError('updateServicePrice', 'Impossible de mettre à jour ce tarif.', error)
 
   await adminClient.from('audit_log').insert({
     clinic_id: admin.clinicId, staff_id: admin.staffId, action: 'pricing.service_price_updated',
     entity_type: 'service_price', entity_id: id,
-    details: { service_name: existing?.service_name ?? null, old_price_xaf: existing?.price_xaf ?? null, new_price_xaf: price },
+    details: { service_name: existing?.service_name ?? null, old_price_xaf: existing?.price_xaf ?? null, new_price_xaf: price, old_direct_cost_xaf: existing?.direct_cost_xaf ?? null, new_direct_cost_xaf: directCost },
   })
 
   revalidatePath('/admin')
