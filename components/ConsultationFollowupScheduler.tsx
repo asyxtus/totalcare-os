@@ -18,7 +18,6 @@ export default function ConsultationFollowupScheduler() {
   const [time, setTime] = useState('')
   const [reason, setReason] = useState('')
   const [recommendedAction, setRecommendedAction] = useState('')
-  const [touched, setTouched] = useState(false)
 
   const isConsultationPage = /^\/visits\/[^/]+\/consultation\/?$/.test(pathname ?? '')
   const today = useMemo(() => localDateString(), [])
@@ -64,7 +63,6 @@ export default function ConsultationFollowupScheduler() {
           checked={enabled}
           onChange={e => {
             setEnabled(e.target.checked)
-            setTouched(false)
           }}
         />
         Créer une obligation de suivi clinique et programmer le rendez-vous
@@ -87,7 +85,6 @@ export default function ConsultationFollowupScheduler() {
                 min={today}
                 onChange={e => {
                   setDate(e.target.value)
-                  setTouched(true)
                 }}
                 required={enabled}
                 style={{ width: '100%', padding: '8px 10px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 12 }}
@@ -102,7 +99,6 @@ export default function ConsultationFollowupScheduler() {
                 value={time}
                 onChange={e => {
                   setTime(e.target.value)
-                  setTouched(true)
                 }}
                 required={enabled}
                 style={{ width: '100%', padding: '8px 10px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 12 }}
@@ -134,7 +130,7 @@ export default function ConsultationFollowupScheduler() {
               style={{ width: '100%', padding: '8px 10px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 12, resize: 'vertical' }}
             />
           </div>
-          {incomplete && touched && (
+          {incomplete && (
             <p style={{ margin: '8px 0 0', fontSize: 11, color: 'var(--color-danger, #b42318)' }}>
               La date, l’heure, le motif et l’action clinique sont obligatoires.
             </p>
