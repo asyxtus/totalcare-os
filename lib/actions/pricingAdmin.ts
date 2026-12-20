@@ -78,7 +78,7 @@ export async function updateServicePriceAction(id: string, formData: FormData) {
   const adminClient = createAdminClient()
   const { data: existing } = await adminClient.from('service_prices').select('service_name, price_xaf, direct_cost_xaf').eq('id', id).eq('clinic_id', admin.clinicId).maybeSingle()
 
-  const { error } = await adminClient.from('service_prices').update({ price_xaf: price, direct_cost_xaf: directCost }).eq('id', id).eq('clinic_id', (await requireAdmin()).clinicId)
+  const { error } = await adminClient.from('service_prices').update({ price_xaf: price, direct_cost_xaf: directCost }).eq('id', id).eq('clinic_id', admin.clinicId)
   if (error) return friendlyError('updateServicePrice', 'Impossible de mettre à jour ce tarif.', error)
 
   await adminClient.from('audit_log').insert({
@@ -129,11 +129,13 @@ export async function createLabTestAction(formData: FormData) {
   const unit = (formData.get('unit') as string)?.trim() || null
   const resultType = formData.get('result_type') as string
   const price = toNum(formData.get('price_xaf'))
+  const directCost = toNum(formData.get('direct_cost_xaf'))
 
   if (!nameFr) return { error: 'Le nom du test est requis.' }
   if (!category) return { error: 'La catégorie est requise.' }
   if (resultType !== 'numeric' && resultType !== 'qualitative') return { error: 'Type de résultat invalide.' }
   if (price === null || price < 0) return { error: 'Un prix valide est requis.' }
+  if (directCost !== null && directCost < 0) return { error: 'Un coût direct valide est requis.' }
 
   const catalogRow: Record<string, unknown> = {
     clinic_id: admin.clinicId,
@@ -162,7 +164,7 @@ export async function createLabTestAction(formData: FormData) {
   }
 
   const { error: clinicError } = await adminClient.from('clinic_lab_tests').insert({
-    clinic_id: admin.clinicId, lab_test_catalog_id: catalogInserted.id, price_xaf: price, is_active: true,
+    clinic_id: admin.clinicId, lab_test_catalog_id: catalogInserted.id, price_xaf: price, direct_cost_xaf: directCost, is_active: true,
   })
 
   if (clinicError) {
@@ -173,7 +175,7 @@ export async function createLabTestAction(formData: FormData) {
   await adminClient.from('audit_log').insert({
     clinic_id: admin.clinicId, staff_id: admin.staffId, action: 'pricing.lab_test_created',
     entity_type: 'lab_test_catalog', entity_id: catalogInserted.id,
-    details: { name_fr: nameFr, category, result_type: resultType, price_xaf: price },
+    details: { name_fr: nameFr, category, result_type: resultType, price_xaf: price, direct_cost_xaf: directCost },
   })
 
   revalidatePath('/admin')
@@ -185,19 +187,21 @@ export async function updateClinicLabTestAction(id: string, formData: FormData) 
   try { admin = await requireAdmin() } catch { return { error: 'Réservé aux administrateurs.' } }
 
   const price = toNum(formData.get('price_xaf'))
+  const directCost = toNum(formData.get('direct_cost_xaf'))
   if (price === null || price < 0) return { error: 'Un prix valide est requis.' }
+  if (directCost !== null && directCost < 0) return { error: 'Un coût direct valide est requis.' }
 
   const adminClient = createAdminClient()
   const { data: existing } = await adminClient
-    .from('clinic_lab_tests').select('price_xaf, lab_test_catalog(name_fr)').eq('id', id).maybeSingle()
+    .from('clinic_lab_tests').select('price_xaf, direct_cost_xaf, lab_test_catalog(name_fr)').eq('id', id).eq('clinic_id', admin.clinicId).maybeSingle()
 
-  const { error } = await adminClient.from('clinic_lab_tests').update({ price_xaf: price }).eq('id', id)
+  const { error } = await adminClient.from('clinic_lab_tests').update({ price_xaf: price, direct_cost_xaf: directCost }).eq('id', id).eq('clinic_id', admin.clinicId)
   if (error) return friendlyError('updateClinicLabTest', 'Impossible de mettre à jour ce tarif.', error)
 
   await adminClient.from('audit_log').insert({
     clinic_id: admin.clinicId, staff_id: admin.staffId, action: 'pricing.lab_test_price_updated',
     entity_type: 'clinic_lab_test', entity_id: id,
-    details: { test_name: (existing as any)?.lab_test_catalog?.name_fr ?? null, old_price_xaf: existing?.price_xaf ?? null, new_price_xaf: price },
+    details: { test_name: (existing as any)?.lab_test_catalog?.name_fr ?? null, old_price_xaf: existing?.price_xaf ?? null, new_price_xaf: price, old_direct_cost_xaf: existing?.direct_cost_xaf ?? null, new_direct_cost_xaf: directCost },
   })
 
   revalidatePath('/admin')
@@ -235,11 +239,13 @@ export async function createLabPanelAction(formData: FormData) {
   const nameEn = ((formData.get('name_en') as string)?.trim()) || nameFr
   const category = (formData.get('category') as string)?.trim()
   const price = toNum(formData.get('price_xaf'))
+  const directCost = toNum(formData.get('direct_cost_xaf'))
   const testIds = formData.getAll('test_ids') as string[]
 
   if (!nameFr) return { error: 'Le nom du bilan est requis.' }
   if (!category) return { error: 'La catégorie est requise.' }
   if (price === null || price < 0) return { error: 'Un prix valide est requis.' }
+  if (directCost !== null && directCost < 0) return { error: 'Un coût direct valide est requis.' }
   if (testIds.length === 0) return { error: 'Sélectionnez au moins un test pour ce bilan.' }
 
   const adminClient = createAdminClient()
@@ -260,7 +266,7 @@ export async function createLabPanelAction(formData: FormData) {
   }
 
   const { error: clinicError } = await adminClient.from('clinic_lab_panels').insert({
-    clinic_id: admin.clinicId, lab_panel_id: panelInserted.id, price_xaf: price, is_active: true,
+    clinic_id: admin.clinicId, lab_panel_id: panelInserted.id, price_xaf: price, direct_cost_xaf: directCost, is_active: true,
   })
 
   if (clinicError) {
@@ -271,7 +277,7 @@ export async function createLabPanelAction(formData: FormData) {
   await adminClient.from('audit_log').insert({
     clinic_id: admin.clinicId, staff_id: admin.staffId, action: 'pricing.lab_panel_created',
     entity_type: 'lab_panel', entity_id: panelInserted.id,
-    details: { name_fr: nameFr, category, price_xaf: price, test_count: testIds.length },
+    details: { name_fr: nameFr, category, price_xaf: price, direct_cost_xaf: directCost, test_count: testIds.length },
   })
 
   revalidatePath('/admin')
@@ -283,19 +289,21 @@ export async function updateClinicLabPanelAction(id: string, formData: FormData)
   try { admin = await requireAdmin() } catch { return { error: 'Réservé aux administrateurs.' } }
 
   const price = toNum(formData.get('price_xaf'))
+  const directCost = toNum(formData.get('direct_cost_xaf'))
   if (price === null || price < 0) return { error: 'Un prix valide est requis.' }
+  if (directCost !== null && directCost < 0) return { error: 'Un coût direct valide est requis.' }
 
   const adminClient = createAdminClient()
   const { data: existing } = await adminClient
-    .from('clinic_lab_panels').select('price_xaf, lab_panels(name_fr)').eq('id', id).maybeSingle()
+    .from('clinic_lab_panels').select('price_xaf, direct_cost_xaf, lab_panels(name_fr)').eq('id', id).eq('clinic_id', admin.clinicId).maybeSingle()
 
-  const { error } = await adminClient.from('clinic_lab_panels').update({ price_xaf: price }).eq('id', id)
+  const { error } = await adminClient.from('clinic_lab_panels').update({ price_xaf: price, direct_cost_xaf: directCost }).eq('id', id).eq('clinic_id', admin.clinicId)
   if (error) return friendlyError('updateClinicLabPanel', 'Impossible de mettre à jour ce tarif.', error)
 
   await adminClient.from('audit_log').insert({
     clinic_id: admin.clinicId, staff_id: admin.staffId, action: 'pricing.lab_panel_price_updated',
     entity_type: 'clinic_lab_panel', entity_id: id,
-    details: { panel_name: (existing as any)?.lab_panels?.name_fr ?? null, old_price_xaf: existing?.price_xaf ?? null, new_price_xaf: price },
+    details: { panel_name: (existing as any)?.lab_panels?.name_fr ?? null, old_price_xaf: existing?.price_xaf ?? null, new_price_xaf: price, old_direct_cost_xaf: existing?.direct_cost_xaf ?? null, new_direct_cost_xaf: directCost },
   })
 
   revalidatePath('/admin')
