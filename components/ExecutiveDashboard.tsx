@@ -296,7 +296,7 @@ export default function ExecutiveDashboard({
                     <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Couverture des coûts' : 'Cost coverage'}: {row.cost_coverage_pct == null ? '—' : row.cost_coverage_pct + '%'}</p>
                   </div>
                   <div style={{ textAlign: 'right' }}>
-                    <p style={{ fontSize: 12, margin: 0, fontFamily: 'var(--font-mono)' }}>{Number(row.revenue_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
+                    <p style={{ fontSize: 12, margin: 0, fontFamily: 'var(--font-mono)' }}>{lang === 'fr' ? 'Facturé' : 'Billed'}: {Number(row.revenue_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
                     <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Encaissé sur la période' : 'Cash collected in period'}: {Number(row.cash_collected_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
                     <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Marge sur coûts connus' : 'Margin on cost-covered revenue'}: {row.margin_pct == null ? '—' : row.margin_pct + '%'}{row.contribution_xaf == null ? '' : ' · ' + Number(row.contribution_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US') + ' FCFA'}</p>
                   </div>
