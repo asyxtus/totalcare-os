@@ -71,7 +71,7 @@ It returns:
 - Diabetes control using the latest HbA1c in 180 days and patient-specific targets.
 - Kept appointment rate for past scheduled/arrived appointments; cancellations excluded.
 - Mean laboratory turnaround from order time to the last result timestamp for completed in-house items with results.
-- Service revenue and contribution margin by category, including known-cost coverage.
+- Billed revenue by service date, cash collected by payment date, and contribution margin by category, including known-cost coverage.
 - Current patient and insurer outstanding balances separately, with unclassified insurer receivables shown separately instead of being mislabelled as patient debt.
 - Completed consultations by clinician over the selected period.
 
