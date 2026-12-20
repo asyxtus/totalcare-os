@@ -102,7 +102,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
         .eq('clinic_id', staff.clinicId).in('patient_chronic_condition_id', chronicConditionIds)
         .order('assessed_at', { ascending: false }).limit(100)
     : { data: [] as any[] }
-  const { data: feedbackRows } = await supabase.rpc('patient_feedback_visit_ids', { p_patient_id: id })
+  const { data: feedbackRows } = await supabase.from('patient_experience_feedback').select('visit_id').eq('patient_id', id).eq('clinic_id', staff.clinicId)
   const { data: outpatientBpRows } = visitIdList.length
     ? await supabase.from('vitals').select('systolic_bp, diastolic_bp, recorded_at')
         .eq('clinic_id', staff.clinicId).in('visit_id', visitIdList).not('systolic_bp', 'is', null)
