@@ -71,7 +71,7 @@ interface ExecutiveDashboardProps {
     diabetes?: { active_patients: number; assessed_180d: number; controlled: number; control_pct: number | null; assessment_coverage_pct: number | null }
     retention?: { eligible_appointments: number; arrived_appointments: number; kept_rate_pct: number | null }
     laboratory?: { completed_items_with_results: number; average_turnaround_minutes: number | null }
-    service_revenue?: { service: string; revenue_xaf: number; known_cost_revenue_xaf: number; known_cost_xaf: number; contribution_xaf: number | null; cost_coverage_pct: number | null; margin_pct: number | null }[]
+    service_revenue?: { service: string; revenue_xaf: number; cash_collected_xaf: number; known_cost_revenue_xaf: number; known_cost_xaf: number; contribution_xaf: number | null; cost_coverage_pct: number | null; margin_pct: number | null }[]
     outstanding_balances?: { patient_outstanding_xaf: number; insurer_outstanding_xaf: number; unclassified_outstanding_xaf: number; unclassified_charge_count: number }
     clinician_productivity?: { clinician: string; consultations: number }[]
   } | null
@@ -287,7 +287,7 @@ export default function ExecutiveDashboard({
             </Card>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12, marginTop: 12 }}>
-            <Card title={lang === 'fr' ? 'Revenus et marge contributive par service' : 'Revenue & contribution margin by service'}>
+            <Card title={lang === 'fr' ? 'Chiffre d’affaires facturé, encaissé et marge par service' : 'Billed revenue, cash collected & margin by service'}>
               {(executiveKpis.service_revenue ?? []).length === 0 && <p style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Aucune recette sur cette période.' : 'No service revenue in this period.'}</p>}
               {(executiveKpis.service_revenue ?? []).map((row) => (
                 <div key={row.service} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, padding: '7px 0', borderBottom: '1px solid var(--color-border-subtle)' }}>
@@ -297,11 +297,12 @@ export default function ExecutiveDashboard({
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <p style={{ fontSize: 12, margin: 0, fontFamily: 'var(--font-mono)' }}>{Number(row.revenue_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
+                    <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Encaissé sur la période' : 'Cash collected in period'}: {Number(row.cash_collected_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
                     <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Marge sur coûts connus' : 'Margin on cost-covered revenue'}: {row.margin_pct == null ? '—' : row.margin_pct + '%'}{row.contribution_xaf == null ? '' : ' · ' + Number(row.contribution_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US') + ' FCFA'}</p>
                   </div>
                 </div>
               ))}
-              <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>{lang === 'fr' ? 'La marge n’est affichée que sur la part du chiffre d’affaires dont le coût direct est renseigné. Les lignes sans coût ne sont pas supposées rentables.' : 'Margin is calculated only on revenue with a recorded direct cost. Missing costs are not assumed to be zero.'}</p>
+              <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>{lang === 'fr' ? 'La marge n’est affichée que sur la part du chiffre d’affaires dont le coût direct est renseigné. Les lignes sans coût ne sont pas supposées rentables.' : 'Cash collected is grouped by payment date and may relate to charges from an earlier period. Margin is calculated only on billed revenue with a recorded direct cost; missing costs are not assumed to be zero.'}</p>
             </Card>
             <Card title={lang === 'fr' ? 'Consultations par clinicien — 30 jours' : 'Consultations by clinician — 30 days'}>
               {(executiveKpis.clinician_productivity ?? []).length === 0 && <p style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Aucune consultation terminée.' : 'No completed consultations.'}</p>}
