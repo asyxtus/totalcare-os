@@ -71,7 +71,7 @@ It returns:
 - Kept appointment rate for past scheduled/arrived appointments; cancellations excluded.
 - Mean laboratory turnaround from order time to the last result timestamp for completed in-house items with results.
 - Service revenue and contribution margin by category, including known-cost coverage.
-- Current patient and insurer outstanding balances separately.
+- Current patient and insurer outstanding balances separately, with unclassified insurer receivables shown separately instead of being mislabelled as patient debt.
 - Completed consultations by clinician over the selected period.
 
 A null percentage means no eligible denominator/data. Missing BP/HbA1c measurements remain in the active chronic-care denominator and are not counted as controlled. Contribution margin is shown only for the portion of revenue with known direct cost; cost coverage is displayed alongside it.
