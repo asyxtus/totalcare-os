@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createImagingCatalogAction, updateImagingPriceAction, toggleImagingActiveAction } from '@/lib/actions/imagingPricing'
 
 export interface ImagingCatalogItem {
-  id: string; code: string; name_en: string; name_fr: string; modality: string; price_xaf: number
+  id: string; code: string; name_en: string; name_fr: string; modality: string; price_xaf: number; direct_cost_xaf: number | null
   turnaround_minutes: number | null; preparation_instructions: string | null; clinical_notes: string | null; is_active: boolean
 }
 
@@ -20,10 +20,12 @@ export default function ImagingSection({ items, lang }: { items: ImagingCatalogI
     return !q ? items : items.filter(i => [i.code, i.name_en, i.name_fr, i.modality].some(v => v?.toLowerCase().includes(q)))
   }, [items, search])
 
-  async function savePrice(id: string, value: string) {
+  async function savePrice(id: string, value: string, costValue: string) {
     const n = Number(value)
-    if (!Number.isFinite(n) || n < 0) return
-    const result = await updateImagingPriceAction(id, n)
+    const rawCost = String(costValue).trim()
+    const directCost = rawCost === '' ? null : Number(rawCost)
+    if (!Number.isFinite(n) || n < 0 || (directCost !== null && (!Number.isFinite(directCost) || directCost < 0))) return
+    const result = await updateImagingPriceAction(id, n, directCost)
     if ('error' in result && result.error) alert(result.error)
     else router.refresh()
   }
@@ -44,7 +46,7 @@ export default function ImagingSection({ items, lang }: { items: ImagingCatalogI
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
         <input name="code" placeholder="Code (XRAY_CHEST)" required style={input} /><input name="modality" placeholder="Modality (X-Ray, Ultrasound…)" required style={input} />
         <input name="name_en" placeholder="English name" required style={input} /><input name="name_fr" placeholder="Nom français" required style={input} />
-        <input name="price_xaf" type="number" min="0" step="1" placeholder="Price XAF" required style={input} /><input name="turnaround_minutes" type="number" min="1" placeholder="Turnaround minutes" style={input} />
+        <input name="price_xaf" type="number" min="0" step="1" placeholder="Price XAF" required style={input} /><input name="direct_cost_xaf" type="number" min="0" step="1" placeholder="Direct cost XAF (optional)" style={input} /><input name="turnaround_minutes" type="number" min="1" placeholder="Turnaround minutes" style={input} />
         <textarea name="preparation_instructions" placeholder="Preparation instructions" style={{ ...input, minHeight: 55, gridColumn: '1 / -1' }} /><textarea name="clinical_notes" placeholder="Clinical notes" style={{ ...input, minHeight: 55, gridColumn: '1 / -1' }} />
       </div>
       <button type="submit" style={{ marginTop: 8, border: 'none', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', borderRadius: 'var(--radius-sm)', padding: '7px 12px', fontSize: 11, cursor: 'pointer' }}>{lang === 'fr' ? 'Créer' : 'Create'}</button>
@@ -56,11 +58,15 @@ export default function ImagingSection({ items, lang }: { items: ImagingCatalogI
   </div>
 }
 
-function ImagingRow({ item, lang, onSave, onToggle }: { item: ImagingCatalogItem; lang: 'fr'|'en'; onSave: (id:string,v:string)=>void; onToggle:(i:ImagingCatalogItem)=>void }) {
+function ImagingRow({ item, lang, onSave, onToggle }: { item: ImagingCatalogItem; lang: 'fr'|'en'; onSave: (id:string,price:string,cost:string)=>void; onToggle:(i:ImagingCatalogItem)=>void }) {
   const [price, setPrice] = useState(String(item.price_xaf))
+  const [cost, setCost] = useState(item.direct_cost_xaf == null ? '' : String(item.direct_cost_xaf))
   return <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: 10, alignItems: 'center', padding: '10px 12px', marginBottom: 6, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', opacity: item.is_active ? 1 : .55 }}>
-    <div><div style={{ display:'flex', gap:7, alignItems:'center', flexWrap:'wrap' }}><strong style={{ fontSize:12 }}>{lang === 'fr' ? item.name_fr : item.name_en}</strong><code style={{ fontSize:10 }}>{item.code}</code><span style={{ fontSize:10, color:'var(--color-text-secondary)' }}>{item.modality}</span></div><div style={{ fontSize:10, color:'var(--color-text-secondary)', marginTop:3 }}>{item.turnaround_minutes ? `${item.turnaround_minutes} min` : ''}{item.preparation_instructions ? ` · ${item.preparation_instructions}` : ''}</div></div>
-    <div style={{ display:'flex', gap:5, alignItems:'center' }}><input value={price} onChange={e=>setPrice(e.target.value)} onBlur={()=>onSave(item.id,price)} type="number" min="0" style={{ ...input, width: 105, fontFamily:'var(--font-mono)' }} /><span style={{ fontSize:10 }}>FCFA</span></div>
+    <div><div style={{ display:'flex', gap:7, alignItems:'center', flexWrap:'wrap' }}><strong style={{ fontSize:12 }}>{lang === 'fr' ? item.name_fr : item.name_en}</strong><code style={{ fontSize:10 }}>{item.code}</code><span style={{ fontSize:10, color:'var(--color-text-secondary)' }}>{item.modality}</span></div><div style={{ fontSize:10, color:'var(--color-text-secondary)', marginTop:3 }}>{item.turnaround_minutes ? item.turnaround_minutes + ' min' : ''}{item.preparation_instructions ? ' · ' + item.preparation_instructions : ''}</div></div>
+    <div style={{ display:'grid', gridTemplateColumns:'auto auto', gap:5, alignItems:'center' }}>
+      <label style={{ fontSize:9, color:'var(--color-text-secondary)' }}>{lang==='fr'?'Prix':'Price'}<input value={price} onChange={e=>setPrice(e.target.value)} onBlur={()=>onSave(item.id,price,cost)} type="number" min="0" style={{ ...input, width: 92, fontFamily:'var(--font-mono)' }} /></label>
+      <label style={{ fontSize:9, color:'var(--color-text-secondary)' }}>{lang==='fr'?'Coût':'Cost'}<input value={cost} onChange={e=>setCost(e.target.value)} onBlur={()=>onSave(item.id,price,cost)} type="number" min="0" style={{ ...input, width: 92, fontFamily:'var(--font-mono)' }} /></label>
+    </div>
     <button onClick={()=>onToggle(item)} style={{ border:'1px solid var(--color-border)', background:'transparent', borderRadius:'var(--radius-sm)', padding:'6px 9px', fontSize:10, cursor:'pointer', color:item.is_active?'var(--color-critical-text)':'var(--color-success-text)' }}>{item.is_active ? (lang==='fr'?'Désactiver':'Deactivate') : (lang==='fr'?'Réactiver':'Reactivate')}</button>
   </div>
 }
