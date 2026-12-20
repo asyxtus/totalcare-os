@@ -111,41 +111,43 @@ In **Administration** → **Staff**, on the relevant person's entry, click **+ M
     roles: ['receptionist', 'admin', 'nurse', 'doctor'],
     tags: ['checkin', 'check-in', 'visite', 'visit', 'enregistrer', 'register', 'comptant', 'cash', 'paiement', 'payment'],
     content: `
-**Flux complet pour un patient en comptant**
+**Rôle de la réception**
+La réception identifie le patient, crée ou retrouve son dossier, démarre la visite et prépare le parcours administratif. La réception ne doit pas retarder le triage ou la consultation pour encaisser un paiement de routine.
 
-1. Ouvrez **Patients** dans le menu et recherchez le patient par nom, code ou téléphone.
-2. Si le patient est nouveau, cliquez **Nouveau patient** et remplissez la fiche (nom, sexe, âge, CNI si disponible).
-3. Sur la fiche du patient, choisissez le **type de consultation** et le médecin dans le panneau en haut à droite, puis cliquez **Démarrer la visite**.
-4. La visite passe immédiatement en statut **En attente de paiement**. Le formulaire de paiement apparaît : sélectionnez le mode (Comptant / MTN MoMo / Orange Money), entrez la référence de transaction si besoin, puis cliquez **Encaisser**.
-5. Une fois encaissé, le patient apparaît dans la **file d'attente médecin** et reçoit un numéro de file.
+**Enregistrer un patient et démarrer une visite**
+1. Ouvrez **Patients** et recherchez par nom, code patient ou téléphone.
+2. Créez le dossier si nécessaire. Vérifiez l'identité et la catégorie de paiement.
+3. Sur la fiche patient, sélectionnez le type de consultation et le médecin, puis cliquez **Démarrer la visite**.
+4. Préparez les informations de facturation disponibles. Le patient peut ensuite poursuivre vers le triage et la consultation selon le flux opérationnel de la clinique.
 
-**Urgence sans paiement préalable**
-Si le patient est en état d'urgence, cliquez **Signaler comme urgence** dans le formulaire de paiement. Entrez le motif d'urgence (obligatoire pour la traçabilité). Le patient est envoyé directement en consultation sans paiement — la régularisation se fait après.
+**Encaissement**
+L'encaissement effectif est réalisé dans **Facturation / Billing** par le personnel autorisé. Ne marquez jamais un paiement comme reçu simplement parce qu'une facture a été préparée, qu'un patient a déclaré avoir payé ou qu'une référence Mobile Money a été saisie. Le paiement doit apparaître comme enregistré dans le système.
 
-**Que faire si l'encaissement échoue mais que le patient a déjà payé ?**
-Il peut arriver que le paiement soit enregistré côté serveur mais que l'écran ne se soit pas mis à jour. Si le statut reste bloqué sur "En attente de paiement" alors que le patient a payé, un bouton **Continuer** apparaît automatiquement. Cliquez-le sans re-payer.
+**Urgence et paiement différé**
+Ne retardez jamais la prise en charge urgente pour un paiement préalable. Le motif d'urgence et les frais non réglés restent traçables pour régularisation ultérieure.
 
-**Qui peut encaisser un paiement ?**
-L'encaissement est réservé aux rôles Administrateur, Réceptionniste et Agent de facturation. Un médecin ou une infirmière qui a besoin d'encaisser occasionnellement doit se voir accorder un rôle secondaire par un administrateur (voir *Travailler avec plusieurs rôles* dans Premiers pas), puis basculer sur ce rôle avant d'encaisser.
-    `,
+**Si le paiement ou la transition semble bloqué**
+Actualisez la page et vérifiez le compte patient / la file de facturation avant toute nouvelle tentative. Ne créez pas une deuxième visite ou un deuxième paiement pour corriger un écran qui n'a pas été actualisé.
+`,
     contentEn: `
-**Full flow for a cash patient**
+**Reception's role**
+Reception identifies the patient, creates or finds the patient record, starts the visit and prepares the administrative pathway. Routine payment collection must not delay triage or consultation.
 
-1. Open **Patients** from the menu and search for the patient by name, code, or phone.
-2. If the patient is new, click **New patient** and fill in their record (name, sex, age, national ID if available).
-3. On the patient's record, choose the **consultation type** and doctor in the top-right panel, then click **Start visit**.
-4. The visit immediately enters **Awaiting payment** status. The payment form appears: select the method (Cash / MTN MoMo / Orange Money), enter the transaction reference if needed, then click **Collect**.
-5. Once collected, the patient appears in the **doctor queue** and receives a queue number.
+**Register a patient and start a visit**
+1. Open **Patients** and search by name, patient code or phone.
+2. Create the record if needed. Verify identity and payment category.
+3. On the patient record, select the consultation type and doctor, then click **Start visit**.
+4. Prepare the available billing information. The patient can then proceed to triage and consultation under the clinic's operational workflow.
 
-**Emergency without upfront payment**
-If the patient is in an emergency state, click **Flag as emergency** in the payment form. Enter the emergency reason (required for traceability). The patient is sent directly to consultation without payment — regularisation happens afterward.
+**Collecting payment**
+Actual collection takes place in **Billing** by authorised staff. Never mark a payment as received merely because an invoice was prepared, a patient says they paid, or a Mobile Money reference was entered. The payment must be recorded in the system.
 
-**What if payment collection fails but the patient already paid?**
-It can happen that payment registers server-side but the screen doesn't update. If the status stays stuck on "Awaiting payment" when the patient has already paid, a **Continue** button appears automatically. Click it without paying again.
+**Emergency and deferred payment**
+Never delay urgent care for upfront payment. The emergency reason and unpaid charges remain traceable for later reconciliation.
 
-**Who can collect a payment?**
-Payment collection is limited to the Admin, Receptionist, and Billing Clerk roles. A doctor or nurse who occasionally needs to collect a payment must be granted a secondary role by an administrator (see *Working with multiple roles* under Getting Started), then switch to that role before collecting.
-    `,
+**If payment or the visit transition appears stuck**
+Refresh the page and check the patient account / billing queue before retrying. Do not create a second visit or payment to correct a screen that has not refreshed.
+`,
   },
 
   {
@@ -156,35 +158,35 @@ Payment collection is limited to the Admin, Receptionist, and Billing Clerk role
     roles: ['receptionist', 'admin', 'doctor', 'nurse'],
     tags: ['rendez-vous', 'appointment', 'agenda', 'calendrier', 'calendar', 'annuler', 'cancel', 'absent', 'no-show'],
     content: `
-Les rendez-vous et la file d'attente se trouvent dans le même écran **Réception**, dans deux onglets séparés.
+Les rendez-vous se gèrent dans **Réception → Rendez-vous**.
 
 **Créer un rendez-vous**
-Dans l'onglet Rendez-vous, cliquez **+ Nouveau rendez-vous**. Commencez à taper le nom du patient — la liste filtre en temps réel. Si le patient n'existe pas encore, créez-le d'abord dans **Patients**. Renseignez date, heure, durée, médecin (optionnel) et type de consultation (optionnel). Le type de consultation préselectionné sera automatiquement reporté lors du check-in.
+Cliquez **+ Nouveau rendez-vous**, recherchez le patient, puis renseignez date, heure, durée, médecin et type de consultation si disponibles. Le rendez-vous reste lié au dossier patient.
 
-**Quand le patient arrive**
-Cliquez **Enregistrer l'arrivée** sur le rendez-vous concerné. Vous serez redirigé vers la fiche du patient avec le type de consultation et le médecin déjà pré-remplis — vérifiez et confirmez simplement.
+**À l'arrivée**
+Cliquez **Enregistrer l'arrivée**. Le rendez-vous passe au statut **arrived** et le check-in peut reprendre les informations déjà sélectionnées.
 
-**Marquer un patient absent**
-Si le patient ne se présente pas, cliquez **Absent** sur le rendez-vous. Cela archive le rendez-vous sans le supprimer, pour garder une trace des taux de présence.
+**Annulation et absence**
+Une annulation est enregistrée avec son motif et ne doit pas être supprimée. Pour les obligations de suivi clinique, le système détecte un rendez-vous manqué lorsque le rendez-vous reste au statut programmé plus de deux heures après l'heure prévue. Cette détection marque l'obligation comme manquée, mais ne la clôture pas. Contactez le patient et documentez la suite.
 
-**Naviguer entre les jours**
-Utilisez les boutons ← Précédent / Suivant → pour changer de jour. L'application mémorise la date consultée dans l'URL — vous pouvez donc créer des marque-pages ou partager des liens vers un jour précis.
-    `,
+**Important**
+Un rendez-vous réservé ne signifie pas que le suivi clinique est terminé. Seule une consultation de retour complétée permet de clôturer une obligation comme réalisée.
+`,
     contentEn: `
-Appointments and the walk-in queue live on the same **Reception** screen, in two separate tabs.
+Appointments are managed in **Reception → Appointments**.
 
-**Creating an appointment**
-In the Appointments tab, click **+ New appointment**. Start typing the patient's name — the list filters in real time. If the patient doesn't exist yet, create them first in **Patients**. Fill in date, time, duration, doctor (optional), and consultation type (optional). The preselected consultation type will carry over automatically at check-in.
+**Create an appointment**
+Click **+ New appointment**, find the patient, then enter date, time, duration, doctor and consultation type where available. The appointment remains linked to the patient record.
 
 **When the patient arrives**
-Click **Check in arrival** on the relevant appointment. You'll be redirected to the patient's record with the consultation type and doctor already pre-filled — just verify and confirm.
+Click **Check in arrival**. The appointment moves to **arrived**, and check-in can reuse the information already selected.
 
-**Marking a no-show**
-If the patient doesn't show up, click **No-show** on the appointment. This archives the appointment without deleting it, to keep a record of attendance rates.
+**Cancellation and missed appointments**
+A cancellation is retained with its reason; do not delete it. For clinical follow-up obligations, the system detects a missed appointment when it remains scheduled more than two hours after its planned time. Detection marks the obligation as missed but does not close it. Contact the patient and document the next step.
 
-**Navigating between days**
-Use the ← Previous / Next → buttons to change days. The app stores the date in the URL — you can bookmark or share links to a specific day.
-    `,
+**Important**
+Booking an appointment does not mean clinical follow-up is complete. Only a completed return consultation can close an obligation as completed.
+`,
   },
 
   // ─── PATIENTS ─────────────────────────────────────────────────────────────
@@ -430,51 +432,37 @@ If a batch is defective or contaminated, go to **Recalls** and initiate a recall
     roles: ['lab_technician', 'admin', 'doctor'],
     tags: ['labo', 'lab', 'résultats', 'results', 'valider', 'verify', 'anormal', 'abnormal', 'critique', 'critical', 'bilan', 'panel', 'photo', 'pièce jointe', 'attachment', 'terminés', 'completed'],
     content: `
-**Deux onglets : File active et Terminés**
-L'écran **Laboratoire** est organisé en deux onglets. **File active** regroupe tout ce qui demande une action de votre part maintenant : examens en attente de prélèvement, en cours, et résultats saisis en attente de validation. **Terminés** est un historique de consultation — tous les examens déjà validés ou complétés, pour retrouver un résultat passé sans encombrer la file active.
+**File active et examens terminés**
+La file active affiche les examens qui nécessitent encore une action. Les examens terminés restent consultables dans l'historique. Les examens d'un même patient sont regroupés par demande.
 
-Dans les deux onglets, les examens prescrits ensemble pour un même patient sont regroupés sous une seule carte avec son nom et le nombre d'examens, plutôt que répétés ligne par ligne. La date **et l'heure** de la prescription sont affichées sur chaque groupe.
+**Prélèvement et résultats**
+Marquez le prélèvement lorsque l'échantillon est collecté. Saisissez les résultats numériques ou qualitatifs, ou joignez le compte-rendu de l'analyseur lorsque cette méthode est adaptée. Les valeurs sont comparées aux plages de référence configurées et peuvent être signalées comme anormales ou critiques.
 
-**Marquer comme prélevé**
-Cliquez **Marquer comme prélevé** dès que l'échantillon est collecté. Cela indique au médecin que l'examen est en cours.
+**Terminer un examen**
+Enregistrez les résultats puis utilisez l'action de fin d'examen. Le flux courant ne demande pas une étape de validation manuelle supplémentaire pour chaque résultat de routine. Vérifiez toujours l'exactitude des valeurs avant de terminer l'examen.
 
-**Saisir les résultats — deux méthodes**
-Pour les tests individuels, entrez la valeur numérique ou qualitative directement — le système compare automatiquement aux plages de référence et signale les valeurs anormales ou critiques.
+**Résultats anormaux et critiques**
+Les résultats anormaux/critique alimentent le module **Résultats cliniques**. Le médecin prescripteur en est le responsable initial; le service central constitue le recours si aucun responsable valide n'est disponible. Les résultats critiques exigent une escalade immédiate et une communication clinique documentée. Le système conserve le suivi de la revue, des tentatives de contact et de la clôture.
 
-Pour un bilan complet (NFS, bandelette urinaire…), une **photo du résultat imprimé par l'analyseur** peut remplacer la saisie ligne par ligne. Deux options : **📷 Prendre une photo**, qui ouvre directement l'appareil photo du téléphone, ou **🖼 Choisir un fichier**, pour une photo déjà prise ou un PDF. Une fois la photo attachée, cliquez **✓ Terminer avec cette pièce jointe** pour clôturer l'examen — sans ce clic, l'examen reste en attente même si le fichier est bien enregistré. Le nom du fichier attaché est cliquable et ouvre la photo dans un nouvel onglet.
-
-**Valeurs critiques**
-Une valeur critique (hors des limites de sécurité configurées) est mise en évidence en rouge. Elle doit être communiquée immédiatement au médecin prescripteur — le système vous y invite mais ne peut pas remplacer l'appel téléphonique.
-
-**Valider les résultats**
-Après vérification, cliquez **Valider**. Les résultats validés deviennent visibles dans la fiche du patient et dans la consultation du médecin, et basculent dans l'onglet **Terminés**. Les résultats non validés restent marqués "(non validé)" sur les impressions. Un examen complété par photo n'a rien à valider individuellement — la pièce jointe elle-même fait foi.
-
-**Tests externes**
-Les examens prescrits comme "externes" (IRM, biopsie, etc.) n'apparaissent pas dans votre file — ils ont été envoyés à un laboratoire externe. Leurs résultats peuvent être attachés à la fiche du patient sous forme de document.
-    `,
+**Examens externes**
+Les examens externes ne sont pas traités dans la file des analyses internes. Joignez le compte-rendu externe au dossier patient lorsque disponible.
+`,
     contentEn: `
-**Two tabs: Active Queue and Completed**
-The **Laboratory** screen is organized into two tabs. **Active Queue** groups everything that needs your action right now: tests awaiting sample collection, in progress, and results entered awaiting verification. **Completed** is a lookup history — every test already verified or completed, so you can find a past result without cluttering the active queue.
+**Active queue and completed tests**
+The active queue shows tests that still need action. Completed tests remain available in history. Tests for the same patient are grouped by order.
 
-In both tabs, tests ordered together for the same patient are grouped under one card with their name and test count, rather than repeated row by row. The date **and time** of the order are shown on each group.
+**Specimens and results**
+Mark a specimen as collected when it is taken. Enter numeric or qualitative results, or attach the analyser report where appropriate. Values are compared with configured reference ranges and may be flagged abnormal or critical.
 
-**Marking as collected**
-Click **Mark as collected** as soon as the sample is taken. This tells the doctor the test is underway.
+**Completing a test**
+Save the results and use the completion action. The current routine workflow does not require an additional manual verification step for every routine result. Always check the values carefully before completing the test.
 
-**Entering results — two methods**
-For individual tests, enter the numeric or qualitative value directly — the system automatically compares against reference ranges and flags abnormal or critical values.
-
-For a complete panel (CBC, urinalysis strip…), a **photo of the analyzer's printed result** can replace entering each value by hand. Two options: **📷 Take photo**, which opens the phone's camera directly, or **🖼 Choose file**, for an already-taken photo or a PDF. Once the photo is attached, click **✓ Complete with this attachment** to close out the test — without that click, the test stays pending even though the file is saved correctly. The attached filename is clickable and opens the photo in a new tab.
-
-**Critical values**
-A critical value (outside the configured safety limits) is highlighted in red. It must be communicated immediately to the requesting doctor — the system prompts you to do so but cannot replace the phone call.
-
-**Verifying results**
-After checking, click **Verify**. Verified results become visible in the patient's record and in the doctor's consultation, and move into the **Completed** tab. Unverified results remain marked "(not verified)" on printouts. A test completed via photo has nothing to individually verify — the attachment itself is the record.
+**Abnormal and critical results**
+Abnormal/critical results feed the **Clinical Results** module. The ordering doctor is the initial owner; the central team is the fallback when no eligible owner is available. Critical results require immediate escalation and documented clinical communication. The system tracks review, contact attempts and closure.
 
 **External tests**
-Tests ordered as "external" (MRI, biopsy, etc.) do not appear in your queue — they were sent to an external laboratory. Their results can be attached to the patient's record as a document.
-    `,
+External investigations are not processed in the in-house laboratory queue. Attach the external report to the patient record when available.
+`,
   },
 
   // ─── INPATIENT ────────────────────────────────────────────────────────────
@@ -487,53 +475,35 @@ Tests ordered as "external" (MRI, biopsy, etc.) do not appear in your queue — 
     roles: ['nurse', 'doctor', 'admin'],
     tags: ['admission', 'hospitalisation', 'inpatient', 'lit', 'bed', 'sortie', 'discharge', 'service', 'ward', 'transfert', 'transfer'],
     content: `
-**Admettre un patient**
-Quand un médecin recommande une admission lors d'une consultation, une demande apparaît dans **Admissions**. Ouvrez-la, sélectionnez le service et le lit disponible, puis confirmez l'admission. Le patient est désormais "hospitalisé" et son profil est accessible depuis la liste des admissions actives.
+**Admission et lit**
+Une demande d'admission créée par le médecin apparaît dans **Admissions**. Le personnel autorisé confirme l'admission, le service et le lit. Les transferts doivent être enregistrés au moment où le patient change réellement de service ou de lit.
 
-**Soins quotidiens (onglets du dossier d'hospitalisation)**
-Chaque patient admis a un dossier avec cinq onglets :
-- **MAR** (Feuille d'administration des médicaments) — consigner chaque prise de médicament
-- **Signes vitaux** — enregistrer les constantes à chaque passage
-- **Notes de visite** — saisir les observations de ronde (médecin, infirmier, spécialiste)
-- **Laboratoire** — prescrire et consulter les résultats d'examens
-- **Soins** — prescrire des médicaments supplémentaires et consigner les tâches de soins
+**Soins hospitaliers**
+Le dossier d'hospitalisation regroupe les médicaments (MAR), les signes vitaux, les notes de visite, les examens de laboratoire et les tâches de soins. Les prescriptions destinées à la pharmacie doivent être suivies jusqu'à leur délivrance; la délivrance est distincte de l'administration au patient.
 
-**Laboratoire depuis le dossier d'hospitalisation**
-Chaque examen en cours affiche un lien **Ouvrir →** qui mène directement à sa page de saisie de résultat ou de pièce jointe — pas besoin de repasser par l'écran Laboratoire général pour retrouver un examen prescrit depuis l'admission.
+**Facturation des nuits**
+L'hébergement est facturé par nuit calendaire à minuit, selon le service occupé à cet instant, dans le fuseau **Africa/Douala**. Le traitement automatique est planifié à 00 h 05, avec rattrapage des nuits éligibles en cas de retard. Un transfert avant minuit applique le tarif du nouveau service; un transfert après minuit applique celui du service occupé à minuit.
 
-**Facturation journalière automatique**
-Les frais d'hébergement (tarif du service + soins infirmiers) sont calculés automatiquement chaque nuit à 1h00. Vous n'avez rien à saisir — le total apparaît dans la facture du patient.
+Les tarifs de chambre et de soins infirmiers sont figés pour chaque période d'occupation. Un changement de tarif s'applique aux nouvelles admissions ou aux nouveaux transferts, pas rétroactivement à une période déjà commencée.
 
-**Transférer un patient entre services**
-Dans le dossier du patient, un bouton **Transférer** permet de changer de service et de lit. Renseignez le motif du transfert.
-
-**Sortie du patient**
-Cliquez **Sortie** dans le dossier d'hospitalisation. Sélectionnez le type de sortie (Routine, Transfert vers un autre établissement, Contre avis médical, Décès). Le résumé de sortie et les notes de suivi sont imprimables pour le patient.
-    `,
+**Sortie**
+La sortie réconcilie les nuits éligibles jusqu'à la date de sortie, clôt l'occupation du lit et libère le lit. Vérifiez le compte courant et les soldes avant de finaliser les documents de sortie.
+`,
     contentEn: `
-**Admitting a patient**
-When a doctor recommends admission during a consultation, a request appears in **Admissions**. Open it, select the available ward and bed, then confirm the admission. The patient is now "admitted" and their record is accessible from the active admissions list.
+**Admission and bed assignment**
+A doctor-created admission request appears in **Admissions**. Authorised staff confirm the admission, ward and bed. Transfers must be recorded when the patient actually changes ward or bed.
 
-**Daily care (inpatient record tabs)**
-Each admitted patient has a record with five tabs:
-- **MAR** (Medication Administration Record) — log each medication administration
-- **Vital signs** — record vitals at each pass
-- **Round notes** — enter observations from rounds (doctor, nurse, specialist)
-- **Laboratory** — order and view test results
-- **Care** — prescribe additional medications and log care tasks
+**Inpatient care**
+The inpatient record brings together medications (MAR), vital signs, round notes, laboratory tests and care tasks. Prescriptions sent to pharmacy must be tracked through dispensing; dispensing is separate from administration to the patient.
 
-**Laboratory from the inpatient record**
-Every test in progress shows an **Open →** link that goes straight to its result-entry or attachment-upload page — no need to go back to the general Laboratory screen to find a test that was ordered from the admission.
+**Nightly accommodation billing**
+Accommodation is billed per calendar night at midnight, based on the ward occupied at that instant, in the **Africa/Douala** timezone. The automated job is scheduled for 00:05 and catches up eligible nights if delayed. A transfer before midnight uses the new ward tariff; a transfer after midnight uses the ward occupied at midnight.
 
-**Automatic daily billing**
-Accommodation charges (ward rate + nursing care) are calculated automatically every night at 1:00 AM. You don't need to enter anything — the total appears in the patient's invoice.
+Room and nursing tariffs are snapshotted for each occupancy interval. A tariff change applies to new admissions or transfers, not retroactively to an interval already in progress.
 
-**Transferring a patient between wards**
-In the patient's record, a **Transfer** button allows you to change wards and beds. Fill in the reason for transfer.
-
-**Patient discharge**
-Click **Discharge** in the inpatient record. Select the discharge type (Routine, Transfer to another facility, Against medical advice, Deceased). The discharge summary and follow-up notes are printable for the patient.
-    `,
+**Discharge**
+Discharge reconciles eligible nights through the discharge date, closes the bed-occupancy interval and frees the bed. Review the running account and balances before finalising discharge documents.
+`,
   },
 
   // ─── BILLING ──────────────────────────────────────────────────────────────
@@ -546,43 +516,49 @@ Click **Discharge** in the inpatient record. Select the discharge type (Routine,
     roles: ['billing_clerk', 'receptionist', 'admin'],
     tags: ['facturation', 'billing', 'paiement', 'payment', 'acompte', 'deposit', 'caisse', 'cashier', 'shift', 'service', 'assurance', 'insurance', 'remise', 'discount'],
     content: `
-**File d'attente caisse**
-L'onglet **File d'attente caisse** affiche les patients dont la facture est en attente de paiement. Cliquez sur un patient pour encaisser.
+**Rôle de la facturation**
+Le module **Facturation** est responsable de l'encaissement réel, de l'affectation des paiements, des soldes patients et assureurs, des réclamations d'assurance et de la réconciliation de caisse.
 
-**Acomptes**
-Un patient peut payer un acompte en avance (par exemple pour un forfait hospitalisation). Dans l'onglet **Compte patient**, recherchez le patient et utilisez le formulaire d'acompte. L'acompte est déduit automatiquement lors de la clôture de la facture.
+**Encaisser un paiement**
+1. Ouvrez la file de facturation et identifiez le patient et les frais concernés.
+2. Vérifiez le montant restant dû et la part patient. Pour une prise en charge, vérifiez séparément la part assureur.
+3. Sélectionnez le mode de paiement et saisissez la référence de transaction lorsqu'elle est disponible.
+4. Confirmez l'encaissement. Vérifiez ensuite le paiement et ses affectations dans le compte patient.
 
-**Remises**
-Les remises supérieures au seuil configuré (par défaut 5 000 FCFA) nécessitent une approbation administrative. Elles apparaissent dans l'onglet **Approbations** pour validation par un administrateur.
+**Frais non facturés**
+Un frais non facturé reste une obligation financière traçable, mais n'est pas une preuve de paiement. N'ajoutez pas un deuxième frais ou une facture en double pour le rendre visible. Utilisez le parcours de facturation ou de réconciliation prévu.
 
-**Assurance / prise en charge**
-Pour les patients couverts, le système calcule automatiquement la part assurance et la part patient selon le pourcentage de couverture configuré. La part assurance génère une réclamation dans le module Assurance — à transmettre à l'assureur séparément.
+**Paiements partiels et soldes**
+Le paiement est affecté aux frais concernés. Le solde restant demeure visible. Un paiement partiel ne doit jamais marquer automatiquement le frais comme entièrement payé.
 
-**Clôturer le service de caisse**
-En fin de poste, ouvrez **Réconciliation** et créez un service de caisse si ce n'est pas déjà fait. Entrez le montant compté en caisse. Le système calcule l'écart avec le montant attendu. Un écart significatif doit être noté et soumis à revue.
+**Assurance**
+Les parts patient et assureur sont suivies séparément. Les paiements reçus de l'assureur doivent être enregistrés dans le parcours de réclamation/encaissement assureur, puis affectés à la créance correspondante. Une réclamation soumise n'est pas un paiement reçu.
 
-**Imprimer un reçu**
-Depuis n'importe quel paiement finalisé, un lien **Imprimer le reçu** est disponible. Le reçu est bilingue (Français / English).
-    `,
+**Réconciliation de caisse**
+À la fin du poste, comparez les montants attendus aux montants réellement comptés, documentez les écarts et soumettez-les à revue. Ne modifiez pas directement les soldes pour faire disparaître un écart.
+`,
     contentEn: `
-**Cashier queue**
-The **Cashier queue** tab shows patients whose invoice is awaiting payment. Click a patient to collect.
+**Billing's role**
+The **Billing** module owns actual payment collection, payment allocation, patient and insurer balances, insurance claims and cashier reconciliation.
 
-**Deposits**
-A patient can pay a deposit in advance (e.g. for an inpatient package). In the **Patient account** tab, search for the patient and use the deposit form. The deposit is automatically deducted when the invoice is closed.
+**Collect a payment**
+1. Open the billing queue and identify the patient and charges.
+2. Verify the outstanding amount and patient portion. For insured patients, check the insurer portion separately.
+3. Select the payment method and enter a transaction reference when available.
+4. Confirm collection. Then verify the payment and its allocations in the patient account.
 
-**Discounts**
-Discounts above the configured threshold (default 5,000 FCFA) require administrative approval. They appear in the **Approvals** tab for validation by an administrator.
+**Uninvoiced charges**
+An uninvoiced charge remains a traceable financial obligation; it is not evidence of payment. Do not create a duplicate charge or invoice merely to make it visible. Use the designated billing or reconciliation workflow.
 
-**Insurance / coverage**
-For covered patients, the system automatically calculates the insurance share and the patient share based on the configured coverage percentage. The insurance share generates a claim in the Insurance module — to be transmitted to the insurer separately.
+**Partial payments and balances**
+Payments are allocated to the relevant charges. The remaining balance stays visible. A partial payment must never automatically mark the full charge as paid.
 
-**Closing a cashier shift**
-At the end of a shift, open **Reconciliation** and create a cashier shift if not already done. Enter the counted cash amount. The system calculates the variance against the expected amount. A significant variance must be noted and submitted for review.
+**Insurance**
+Patient and insurer portions are tracked separately. Money received from an insurer must be recorded through the insurer claim/payment workflow and allocated to the relevant receivable. A submitted claim is not a received payment.
 
-**Printing a receipt**
-From any finalised payment, a **Print receipt** link is available. The receipt is bilingual (French / English).
-    `,
+**Cashier reconciliation**
+At the end of a shift, compare expected totals with the amount actually counted, document variances and submit them for review. Do not directly edit balances to make a variance disappear.
+`,
   },
 
   // ─── ADMINISTRATION ───────────────────────────────────────────────────────
