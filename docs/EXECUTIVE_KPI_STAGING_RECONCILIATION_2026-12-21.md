@@ -18,6 +18,7 @@ The following migrations were applied directly through the connected Supabase mi
 - `20261220232914 patient_feedback_status_lookup` (temporary lookup function; superseded and removed by the column-scoped read migration)
 - `20261220234032 patient_feedback_column_scoped_read`
 - `20261220234226 executive_kpi_billed_revenue_and_cash_collected`
+- `20261220234303 executive_kpi_pos_partial_cost_coverage_fix`
 - `20261220233140 executive_kpi_response_coverage_and_lab_tat`
 - `20261220233238 service_cost_capture_for_lab_and_imaging`
 - `20261220233347 executive_kpi_service_cost_joining`
