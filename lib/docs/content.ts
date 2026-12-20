@@ -862,7 +862,7 @@ Le tableau de bord administrateur regroupe les indicateurs de volume, de finance
 - Revenus par service : sommes des frais par catégorie. La marge contributive n'est calculée que sur la part du chiffre d'affaires pour laquelle un coût direct est renseigné.
 
 **Interpréter la couverture**
-Un tiret signifie qu'aucun dénominateur ou aucune donnée exploitable n'est disponible; ce n'est pas un zéro. Les mesures HTA/diabète affichent leur couverture. Les coûts non renseignés ne sont jamais considérés comme nuls. La satisfaction doit être interprétée avec le nombre de réponses.
+Un tiret signifie qu'aucun dénominateur ou aucune donnée exploitable n'est disponible; ce n'est pas un zéro. Les mesures HTA/diabète affichent leur couverture. Les coûts non renseignés ne sont jamais considérés comme nuls. Les créances d'assurance dont la part patient/assureur n'est pas classée apparaissent séparément comme soldes à classifier. La satisfaction doit être interprétée avec le nombre de réponses.
 
 **Configurer les coûts**
 Dans **Administration → Tarifs → Services**, renseignez les coûts des consultations et autres services tarifés. Dans les onglets **Laboratoire** et **Imagerie**, renseignez les coûts directs des tests, bilans et examens. Pour les produits pharmaceutiques, le coût provient du coût d'achat enregistré sur le produit. Le tableau de bord n'invente pas les coûts manquants.
@@ -881,7 +881,7 @@ The administrator dashboard brings together volume, financial, quality and conti
 - Service revenue: charge totals by category. Contribution margin is calculated only on the portion of revenue for which a direct cost has been recorded.
 
 **Interpreting coverage**
-A dash means there is no denominator or usable data; it does not mean zero. Hypertension/diabetes measures show assessment coverage. Missing costs are never treated as zero. Satisfaction must be interpreted alongside the number of responses.
+A dash means there is no denominator or usable data; it does not mean zero. Hypertension/diabetes measures show assessment coverage. Missing costs are never treated as zero. Insurance receivables without a reliable patient/insurer split are shown separately as unclassified balances. Satisfaction must be interpreted alongside the number of responses.
 
 **Entering costs**
 In **Administration → Pricing → Services**, enter direct costs for consultations and other priced services. In the **Laboratory** and **Imaging** tabs, enter direct costs for tests, panels and imaging examinations. For pharmacy products, cost comes from the product's recorded purchase cost. The dashboard does not invent missing costs.
