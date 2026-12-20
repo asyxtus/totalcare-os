@@ -858,7 +858,7 @@ Le tableau de bord administrateur regroupe les indicateurs de volume, de finance
 - Contrôle HTA : patients actifs du registre avec dernière PA dans les 90 jours et sous leurs cibles.
 - Contrôle diabète : patients actifs du registre avec dernière HbA1c dans les 180 jours et sous leur cible.
 - Rendez-vous honorés : rendez-vous passés au statut arrivé, divisés par les rendez-vous passés programmés ou arrivés; annulations exclues.
-- Délai laboratoire : moyenne entre l'heure de prescription et le premier résultat enregistré pour les examens internes terminés disposant d'un horodatage.
+- Délai laboratoire : moyenne entre l'heure de prescription et le dernier résultat enregistré de l'examen pour les examens internes terminés disposant d'un horodatage.
 - Revenus par service : sommes des frais par catégorie. La marge contributive n'est calculée que sur la part du chiffre d'affaires pour laquelle un coût direct est renseigné.
 
 **Interpréter la couverture**
@@ -877,7 +877,7 @@ The administrator dashboard brings together volume, financial, quality and conti
 - Hypertension control: active registry patients with a latest BP within 90 days and below their individual targets.
 - Diabetes control: active registry patients with a latest HbA1c within 180 days and below their individual target.
 - Kept appointments: past appointments marked arrived divided by past appointments still scheduled or arrived; cancellations are excluded.
-- Laboratory turnaround: average time from order to first recorded result for completed in-house tests with a result timestamp.
+- Laboratory turnaround: average time from order to the last recorded result for the test item for completed in-house tests with a result timestamp.
 - Service revenue: charge totals by category. Contribution margin is calculated only on the portion of revenue for which a direct cost has been recorded.
 
 **Interpreting coverage**
