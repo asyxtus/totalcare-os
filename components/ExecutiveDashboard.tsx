@@ -63,13 +63,25 @@ interface ExecutiveDashboardProps {
   }
   waitByStage?: { stage: string; avgMinutes: number; medianMinutes: number; maxMinutes: number; visitCount: number }[]
   waitByDoctor?: { doctorName: string; avgWaitToDoctorMin: number; avgConsultMin: number; patientsSeen: number }[]
+  executiveKpis?: {
+    patient_experience?: { responses: number; average_rating: number | null; positive_rate_pct: number | null }
+    documentation?: { completed_consultations: number; complete_consultations: number; completeness_pct: number | null }
+    follow_up?: { eligible: number; completed: number; completion_pct: number | null }
+    hypertension?: { active_patients: number; assessed_90d: number; controlled: number; control_pct: number | null; assessment_coverage_pct: number | null }
+    diabetes?: { active_patients: number; assessed_180d: number; controlled: number; control_pct: number | null; assessment_coverage_pct: number | null }
+    retention?: { eligible_appointments: number; arrived_appointments: number; kept_rate_pct: number | null }
+    laboratory?: { completed_items_with_results: number; average_turnaround_minutes: number | null }
+    service_revenue?: { service: string; revenue_xaf: number; known_cost_revenue_xaf: number; known_cost_xaf: number; contribution_xaf: number | null; cost_coverage_pct: number | null; margin_pct: number | null }[]
+    outstanding_balances?: { patient_outstanding_xaf: number; insurer_outstanding_xaf: number }
+    clinician_productivity?: { clinician: string; consultations: number }[]
+  } | null
 }
 
 
 export default function ExecutiveDashboard({
   revenueTrend, revenueDeltaPct, todayRevenueByMethod, visitTrend, visitDeltaPct,
   doctorProductivityToday, labProductivityToday, outstanding, compliance, inventory, hasActiveAlerts, margin,
-  waitByStage = [], waitByDoctor = [],
+  waitByStage = [], waitByDoctor = [], executiveKpis = null,
 }: ExecutiveDashboardProps) {
   const lang = useLang()
   const METHOD_LABELS: Record<string, string> = {
@@ -222,8 +234,85 @@ export default function ExecutiveDashboard({
           )}
         </Card>
 
+
         {!hasActiveAlerts && alertCards}
       </div>
+
+      {executiveKpis && (
+        <section style={{ marginTop: '22px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            <div>
+              <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{lang === 'fr' ? 'Qualité, continuité et performance — 30 jours' : 'Quality, continuity & performance — 30 days'}</p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '3px 0 0' }}>{lang === 'fr' ? 'Les indicateurs affichent aussi la couverture des données lorsque cela est pertinent.' : 'Data coverage is shown alongside rates wherever relevant.'}</p>
+            </div>
+            <a href="/clinical-followups" style={{ fontSize: 11, color: 'var(--color-accent)', textDecoration: 'none' }}>{lang === 'fr' ? 'File des suivis →' : 'Follow-up queue →'}</a>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
+            <Card title={lang === 'fr' ? 'Satisfaction des patients' : 'Patient satisfaction'}>
+              <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>
+                {executiveKpis.patient_experience?.average_rating == null ? '—' : Number(executiveKpis.patient_experience.average_rating).toFixed(1) + '/5'}
+              </p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>
+                {executiveKpis.patient_experience?.responses ?? 0} {lang === 'fr' ? 'réponses' : 'responses'} · {executiveKpis.patient_experience?.positive_rate_pct == null ? (lang === 'fr' ? 'Taux positif : —' : 'Positive rate: —') : executiveKpis.patient_experience.positive_rate_pct + '% ' + (lang === 'fr' ? 'notes 4–5/5' : 'rated 4–5/5')}
+              </p>
+            </Card>
+            <Card title={lang === 'fr' ? 'Complétude des dossiers' : 'Documentation completeness'}>
+              <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{executiveKpis.documentation?.completeness_pct == null ? '—' : executiveKpis.documentation.completeness_pct + '%'}</p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.documentation?.complete_consultations ?? 0}/{executiveKpis.documentation?.completed_consultations ?? 0} {lang === 'fr' ? 'consultations complètes et signées' : 'complete, signed consultations'}</p>
+            </Card>
+            <Card title={lang === 'fr' ? 'Suivis cliniques réalisés' : 'Follow-up completion'}>
+              <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{executiveKpis.follow_up?.completion_pct == null ? '—' : executiveKpis.follow_up.completion_pct + '%'}</p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.follow_up?.completed ?? 0}/{executiveKpis.follow_up?.eligible ?? 0} {lang === 'fr' ? 'suivis arrivés à échéance' : 'matured follow-up obligations'}</p>
+            </Card>
+            <Card title={lang === 'fr' ? 'Contrôle de l’HTA' : 'Hypertension control'}>
+              <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{executiveKpis.hypertension?.control_pct == null ? '—' : executiveKpis.hypertension.control_pct + '%'}</p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.hypertension?.controlled ?? 0}/{executiveKpis.hypertension?.active_patients ?? 0} {lang === 'fr' ? 'patients contrôlés' : 'patients controlled'} · {executiveKpis.hypertension?.assessment_coverage_pct == null ? '—' : executiveKpis.hypertension.assessment_coverage_pct + '%'} {lang === 'fr' ? 'évalués en 90 j' : 'assessed in 90 days'}</p>
+            </Card>
+            <Card title={lang === 'fr' ? 'Contrôle du diabète' : 'Diabetes control'}>
+              <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{executiveKpis.diabetes?.control_pct == null ? '—' : executiveKpis.diabetes.control_pct + '%'}</p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.diabetes?.controlled ?? 0}/{executiveKpis.diabetes?.active_patients ?? 0} {lang === 'fr' ? 'patients contrôlés' : 'patients controlled'} · {executiveKpis.diabetes?.assessment_coverage_pct == null ? '—' : executiveKpis.diabetes.assessment_coverage_pct + '%'} {lang === 'fr' ? 'HbA1c en 180 j' : 'HbA1c in 180 days'}</p>
+            </Card>
+            <Card title={lang === 'fr' ? 'Rendez-vous honorés' : 'Patient retention / kept visits'}>
+              <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{executiveKpis.retention?.kept_rate_pct == null ? '—' : executiveKpis.retention.kept_rate_pct + '%'}</p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.retention?.arrived_appointments ?? 0}/{executiveKpis.retention?.eligible_appointments ?? 0} {lang === 'fr' ? 'rendez-vous passés (annulations exclues)' : 'past appointments (cancellations excluded)'}</p>
+            </Card>
+            <Card title={lang === 'fr' ? 'Délai de rendu du laboratoire' : 'Laboratory turnaround time'}>
+              <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{executiveKpis.laboratory?.average_turnaround_minutes == null ? '—' : formatMinutes(executiveKpis.laboratory.average_turnaround_minutes, lang)}</p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.laboratory?.completed_items_with_results ?? 0} {lang === 'fr' ? 'examens terminés avec horodatage de résultat' : 'completed tests with a result timestamp'}</p>
+            </Card>
+            <Card title={lang === 'fr' ? 'Soldes patients / assureurs' : 'Patient / insurer balances'}>
+              <p style={{ fontSize: 18, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{Number(executiveKpis.outstanding_balances?.patient_outstanding_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
+              <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{lang === 'fr' ? 'À recevoir des patients' : 'Due from patients'} · {Number(executiveKpis.outstanding_balances?.insurer_outstanding_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA {lang === 'fr' ? 'assureurs' : 'due from insurers'}</p>
+            </Card>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 12, marginTop: 12 }}>
+            <Card title={lang === 'fr' ? 'Revenus et marge contributive par service' : 'Revenue & contribution margin by service'}>
+              {(executiveKpis.service_revenue ?? []).length === 0 && <p style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Aucune recette sur cette période.' : 'No service revenue in this period.'}</p>}
+              {(executiveKpis.service_revenue ?? []).map((row) => (
+                <div key={row.service} style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8, padding: '7px 0', borderBottom: '1px solid var(--color-border-subtle)' }}>
+                  <div>
+                    <p style={{ fontSize: 12, margin: 0, fontWeight: 500 }}>{row.service.replaceAll('_', ' ')}</p>
+                    <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Couverture des coûts' : 'Cost coverage'}: {row.cost_coverage_pct == null ? '—' : row.cost_coverage_pct + '%'}</p>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <p style={{ fontSize: 12, margin: 0, fontFamily: 'var(--font-mono)' }}>{Number(row.revenue_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
+                    <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Marge sur coûts connus' : 'Margin on cost-covered revenue'}: {row.margin_pct == null ? '—' : row.margin_pct + '%'}</p>
+                  </div>
+                </div>
+              ))}
+              <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>{lang === 'fr' ? 'La marge n’est affichée que sur la part du chiffre d’affaires dont le coût direct est renseigné. Les lignes sans coût ne sont pas supposées rentables.' : 'Margin is calculated only on revenue with a recorded direct cost. Missing costs are not assumed to be zero.'}</p>
+            </Card>
+            <Card title={lang === 'fr' ? 'Consultations par clinicien — 30 jours' : 'Consultations by clinician — 30 days'}>
+              {(executiveKpis.clinician_productivity ?? []).length === 0 && <p style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Aucune consultation terminée.' : 'No completed consultations.'}</p>}
+              {(executiveKpis.clinician_productivity ?? []).map((row) => (
+                <div key={row.clinician} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderBottom: '1px solid var(--color-border-subtle)', fontSize: 12 }}>
+                  <span>{row.clinician}</span><strong style={{ fontFamily: 'var(--font-mono)' }}>{row.consultations}</strong>
+                </div>
+              ))}
+            </Card>
+          </div>
+        </section>
+      )}
 
       {/* Wait-time analytics — the number patients complain about */}
       {(waitByStage.length > 0 || waitByDoctor.length > 0) && (
