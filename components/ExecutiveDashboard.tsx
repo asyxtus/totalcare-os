@@ -64,7 +64,7 @@ interface ExecutiveDashboardProps {
   waitByStage?: { stage: string; avgMinutes: number; medianMinutes: number; maxMinutes: number; visitCount: number }[]
   waitByDoctor?: { doctorName: string; avgWaitToDoctorMin: number; avgConsultMin: number; patientsSeen: number }[]
   executiveKpis?: {
-    patient_experience?: { responses: number; average_rating: number | null; positive_rate_pct: number | null }
+    patient_experience?: { responses: number; average_rating: number | null; positive_rate_pct: number | null; eligible_completed_visits: number; response_coverage_pct: number | null }
     documentation?: { completed_consultations: number; complete_consultations: number; completeness_pct: number | null }
     follow_up?: { eligible: number; completed: number; completion_pct: number | null }
     hypertension?: { active_patients: number; assessed_90d: number; controlled: number; control_pct: number | null; assessment_coverage_pct: number | null }
@@ -253,7 +253,7 @@ export default function ExecutiveDashboard({
                 {executiveKpis.patient_experience?.average_rating == null ? '—' : Number(executiveKpis.patient_experience.average_rating).toFixed(1) + '/5'}
               </p>
               <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>
-                {executiveKpis.patient_experience?.responses ?? 0} {lang === 'fr' ? 'réponses' : 'responses'} · {executiveKpis.patient_experience?.positive_rate_pct == null ? (lang === 'fr' ? 'Taux positif : —' : 'Positive rate: —') : executiveKpis.patient_experience.positive_rate_pct + '% ' + (lang === 'fr' ? 'notes 4–5/5' : 'rated 4–5/5')}
+                {executiveKpis.patient_experience?.responses ?? 0} {lang === 'fr' ? 'réponses' : 'responses'} · {executiveKpis.patient_experience?.positive_rate_pct == null ? (lang === 'fr' ? 'Taux positif : —' : 'Positive rate: —') : executiveKpis.patient_experience.positive_rate_pct + '% ' + (lang === 'fr' ? 'notes 4–5/5' : 'rated 4–5/5')} · {executiveKpis.patient_experience?.response_coverage_pct == null ? (lang === 'fr' ? 'Couverture : —' : 'Coverage: —') : (lang === 'fr' ? 'Couverture : ' : 'Coverage: ') + executiveKpis.patient_experience.response_coverage_pct + '%'}
               </p>
             </Card>
             <Card title={lang === 'fr' ? 'Complétude des dossiers' : 'Documentation completeness'}>
@@ -272,7 +272,7 @@ export default function ExecutiveDashboard({
               <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{executiveKpis.diabetes?.control_pct == null ? '—' : executiveKpis.diabetes.control_pct + '%'}</p>
               <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.diabetes?.controlled ?? 0}/{executiveKpis.diabetes?.active_patients ?? 0} {lang === 'fr' ? 'patients contrôlés' : 'patients controlled'} · {executiveKpis.diabetes?.assessment_coverage_pct == null ? '—' : executiveKpis.diabetes.assessment_coverage_pct + '%'} {lang === 'fr' ? 'HbA1c en 180 j' : 'HbA1c in 180 days'}</p>
             </Card>
-            <Card title={lang === 'fr' ? 'Rendez-vous honorés' : 'Patient retention / kept visits'}>
+            <Card title={lang === 'fr' ? 'Rendez-vous honorés' : 'Kept appointment rate'}>
               <p style={{ fontSize: 22, fontWeight: 600, margin: '0 0 3px', fontFamily: 'var(--font-mono)' }}>{executiveKpis.retention?.kept_rate_pct == null ? '—' : executiveKpis.retention.kept_rate_pct + '%'}</p>
               <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: 0 }}>{executiveKpis.retention?.arrived_appointments ?? 0}/{executiveKpis.retention?.eligible_appointments ?? 0} {lang === 'fr' ? 'rendez-vous passés (annulations exclues)' : 'past appointments (cancellations excluded)'}</p>
             </Card>
@@ -296,7 +296,7 @@ export default function ExecutiveDashboard({
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <p style={{ fontSize: 12, margin: 0, fontFamily: 'var(--font-mono)' }}>{Number(row.revenue_xaf ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</p>
-                    <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Marge sur coûts connus' : 'Margin on cost-covered revenue'}: {row.margin_pct == null ? '—' : row.margin_pct + '%'}</p>
+                    <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{lang === 'fr' ? 'Marge sur coûts connus' : 'Margin on cost-covered revenue'}: {row.margin_pct == null ? '—' : row.margin_pct + '%'}{row.contribution_xaf == null ? '' : ' · ' + Number(row.contribution_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US') + ' FCFA'}</p>
                   </div>
                 </div>
               ))}
