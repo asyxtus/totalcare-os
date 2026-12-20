@@ -103,6 +103,41 @@ export default async function PatientDetailPage({ params, searchParams }: { para
         .order('assessed_at', { ascending: false }).limit(100)
     : { data: [] as any[] }
   const { data: feedbackRows } = await supabase.rpc('patient_feedback_visit_ids', { p_patient_id: id })
+  const { data: outpatientBpRows } = visitIdList.length
+    ? await supabase.from('vitals').select('systolic_bp, diastolic_bp, recorded_at')
+        .eq('clinic_id', staff.clinicId).in('visit_id', visitIdList).not('systolic_bp', 'is', null)
+        .order('recorded_at', { ascending: false }).limit(10)
+    : { data: [] as any[] }
+  const { data: patientAdmissions } = await supabase.from('admissions').select('id')
+    .eq('clinic_id', staff.clinicId).eq('patient_id', id)
+  const admissionIds = (patientAdmissions ?? []).map(a => a.id)
+  const { data: inpatientBpRows } = admissionIds.length
+    ? await supabase.from('vital_signs').select('blood_pressure_systolic, blood_pressure_diastolic, recorded_at')
+        .eq('clinic_id', staff.clinicId).in('admission_id', admissionIds)
+        .not('blood_pressure_systolic', 'is', null).order('recorded_at', { ascending: false }).limit(10)
+    : { data: [] as any[] }
+  const latestBp = [
+    ...(outpatientBpRows ?? []).map(v => ({ systolic_bp: v.systolic_bp, diastolic_bp: v.diastolic_bp, recorded_at: v.recorded_at })),
+    ...(inpatientBpRows ?? []).map(v => ({ systolic_bp: v.blood_pressure_systolic, diastolic_bp: v.blood_pressure_diastolic, recorded_at: v.recorded_at })),
+  ].sort((a, b) => new Date(b.recorded_at).getTime() - new Date(a.recorded_at).getTime())[0] ?? null
+  const { data: hba1cCatalogRows } = await supabase.from('lab_test_catalog').select('id')
+    .eq('clinic_id', staff.clinicId).ilike('name_en', '%HbA1c%')
+  const hba1cCatalogIds = (hba1cCatalogRows ?? []).map(t => t.id)
+  const { data: patientLabOrders } = visitIdList.length
+    ? await supabase.from('lab_orders').select('id').eq('clinic_id', staff.clinicId).in('visit_id', visitIdList)
+    : { data: [] as any[] }
+  const patientLabOrderIds = (patientLabOrders ?? []).map(o => o.id)
+  const { data: hba1cItems } = patientLabOrderIds.length && hba1cCatalogIds.length
+    ? await supabase.from('lab_order_items').select('id').eq('clinic_id', staff.clinicId)
+        .in('lab_order_id', patientLabOrderIds).in('lab_test_catalog_id', hba1cCatalogIds)
+    : { data: [] as any[] }
+  const hba1cItemIds = (hba1cItems ?? []).map(i => i.id)
+  const { data: hba1cResultRows } = hba1cItemIds.length
+    ? await supabase.from('lab_results').select('numeric_value, recorded_at').eq('clinic_id', staff.clinicId)
+        .in('lab_order_item_id', hba1cItemIds).not('numeric_value', 'is', null)
+        .order('recorded_at', { ascending: false }).limit(1)
+    : { data: [] as any[] }
+  const latestHba1c = hba1cResultRows?.[0] ?? null
   const { data: prescriptionHistory } = visitIdList.length ? await supabase.from('prescriptions').select('id, created_at, visits(visit_reason)').in('visit_id', visitIdList).order('created_at', { ascending: false }) : { data: [] }
   // Include signed_at so the patient chart can route signed and unsigned notes through the same clinical-note screen.
   const { data: consultationHistory } = visitIdList.length ? await supabase.from('consultations').select('id, started_at, completed_at, diagnosis, treatment_plan, visit_id, signed_at').in('visit_id', visitIdList).order('started_at', { ascending: false }) : { data: [] }
@@ -129,6 +164,8 @@ export default async function PatientDetailPage({ params, searchParams }: { para
       conditions={(chronicConditions ?? []) as any[]}
       assessments={(chronicAssessments ?? []) as any[]}
       feedbackVisitIds={(feedbackRows ?? []).map(row => row.visit_id)}
+      latestBp={latestBp}
+      latestHba1c={latestHba1c}
     />
     <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '0.5rem 1rem' }}>{row('Sexe', patient.sex)}{row('Âge', ageDisplay)}{row('Date de naissance', patient.date_of_birth)}{row('CNI', patient.national_id_number)}{row(lang==='fr'?'Téléphone':'Phone', patient.phone)}{row('Quartier', patient.quartier)}{row('Ville', patient.city)}{row(lang==='fr'?'Personne à contacter':'Emergency contact', patient.next_of_kin_name)}{row(lang==='fr'?'Téléphone contact':'Contact phone', patient.next_of_kin_phone)}{row('Allergies', patient.allergies)}{row('Maladies chroniques', patient.chronic_conditions)}{row(lang==='fr'?'Catégorie de paiement':'Payment category', ({ cash: 'Comptant / Cash', employer_scheme: 'Régime employeur / Employer scheme', private_insurance: 'Assurance privée / Private insurance' } as Record<string,string>)[patient.payment_category as string] ?? patient.payment_category)}{patient.status !== 'active' && row('Statut', patient.status === 'deceased' ? (lang==='fr'?'Décédé(e)':'Deceased') : (lang==='fr'?'Inactif':'Inactive'))}</div>
     <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '1.25rem 0 8px' }}>Consultations</p>
