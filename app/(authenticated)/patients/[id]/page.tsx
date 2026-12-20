@@ -102,9 +102,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
         .eq('clinic_id', staff.clinicId).in('patient_chronic_condition_id', chronicConditionIds)
         .order('assessed_at', { ascending: false }).limit(100)
     : { data: [] as any[] }
-  const { data: feedbackRows } = ['admin', 'doctor'].includes(staff.role)
-    ? await supabase.from('patient_experience_feedback').select('visit_id').eq('patient_id', id).eq('clinic_id', staff.clinicId)
-    : { data: [] as any[] }
+  const { data: feedbackRows } = await supabase.rpc('patient_feedback_visit_ids', { p_patient_id: id })
   const { data: prescriptionHistory } = visitIdList.length ? await supabase.from('prescriptions').select('id, created_at, visits(visit_reason)').in('visit_id', visitIdList).order('created_at', { ascending: false }) : { data: [] }
   // Include signed_at so the patient chart can route signed and unsigned notes through the same clinical-note screen.
   const { data: consultationHistory } = visitIdList.length ? await supabase.from('consultations').select('id, started_at, completed_at, diagnosis, treatment_plan, visit_id, signed_at').in('visit_id', visitIdList).order('started_at', { ascending: false }) : { data: [] }
