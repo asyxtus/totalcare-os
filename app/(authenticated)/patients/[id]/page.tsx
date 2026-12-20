@@ -163,7 +163,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
       visits={(patientVisits ?? []) as any[]}
       conditions={(chronicConditions ?? []) as any[]}
       assessments={(chronicAssessments ?? []) as any[]}
-      feedbackVisitIds={(feedbackRows ?? []).map(row => row.visit_id)}
+      feedbackVisitIds={(feedbackRows ?? []).map((row: { visit_id: string }) => row.visit_id)}
       latestBp={latestBp}
       latestHba1c={latestHba1c}
     />
