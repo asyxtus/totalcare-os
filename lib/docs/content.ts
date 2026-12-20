@@ -819,7 +819,7 @@ Default targets are 140/90 mmHg for BP and 7% for HbA1c. Clinicians should indiv
   {
     id: 'patient-experience-feedback',
     section: 'Expérience patient', sectionEn: 'Patient experience',
-    title: 'Recueillir le retour d'expérience du patient',
+    title: 'Recueillir le retour d\'expérience du patient',
     titleEn: 'Record patient experience feedback',
     roles: ['admin', 'receptionist', 'nurse', 'billing_clerk'],
     tags: ['satisfaction', 'feedback', 'expérience', 'experience', 'enquête', 'survey'],
