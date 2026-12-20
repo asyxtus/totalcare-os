@@ -21,6 +21,7 @@ The following migrations were applied directly through the connected Supabase mi
 - `20261220233347 executive_kpi_service_cost_joining`
 - `20261220233444 patient_feedback_explicit_consent`
 - `20261220233618 executive_kpi_use_existing_vitals_and_hba1c_results`
+- `20261220233702 executive_kpi_write_audit_triggers`
 
 The original migration SQL was executed directly in the connected staging project and is not represented here as if it were recovered verbatim. This document is a forward-only reconciliation record of the resulting schema and behavior; it does not fabricate migration history.
 
@@ -36,7 +37,7 @@ The original migration SQL was executed directly in the connected staging projec
 - Explicit consent confirmation and timestamp.
 - Clinic, patient, visit and recording staff attribution.
 
-Only authorised reception, nursing, billing and admin staff can insert feedback. Admin/doctor read access is clinic-scoped. Anonymous access is revoked. A restricted authenticated function returns only the visit IDs with existing feedback so the patient chart can avoid duplicate submissions without exposing comments to reception.
+Only authorised reception, nursing, billing and admin staff can insert feedback. Admin/doctor read access is clinic-scoped. Anonymous access is revoked. A database trigger writes a non-comment audit event with the staff actor, visit and rating dimensions. A restricted authenticated function returns only the visit IDs with existing feedback so the patient chart can avoid duplicate submissions without exposing comments to reception.
 
 ### Chronic disease registry
 
@@ -44,7 +45,7 @@ Only authorised reception, nursing, billing and admin staff can insert feedback.
 
 `chronic_care_assessments` supports externally obtained HbA1c values and source notes. Routine BP is reused from existing outpatient `vitals` and inpatient `vital_signs`; the KPI does not require staff to enter BP a second time. HbA1c is read from existing laboratory results, with a manually documented external result as fallback.
 
-Clinic-scoped RLS is enabled. Doctors/admins can manage the registry; doctors, admins and nurses can add measurements. Anonymous access is revoked.
+Clinic-scoped RLS is enabled. Doctors/admins can manage the registry; doctors, admins and nurses can add measurements. Anonymous access is revoked. Insertions and registry updates are written to the audit log by a pinned-search-path trigger that derives the actor from the authenticated session; the trigger function is not directly executable by clients.
 
 ## Direct-cost capture
 
