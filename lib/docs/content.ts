@@ -859,7 +859,7 @@ Le tableau de bord administrateur regroupe les indicateurs de volume, de finance
 - Contrôle diabète : patients actifs du registre avec dernière HbA1c dans les 180 jours et sous leur cible.
 - Rendez-vous honorés : rendez-vous passés au statut arrivé, divisés par les rendez-vous passés programmés ou arrivés; annulations exclues.
 - Délai laboratoire : moyenne entre l'heure de prescription et le dernier résultat enregistré de l'examen pour les examens internes terminés disposant d'un horodatage.
-- Revenus par service : sommes des frais par catégorie. La marge contributive n'est calculée que sur la part du chiffre d'affaires pour laquelle un coût direct est renseigné.
+- Chiffre d'affaires facturé : sommes des frais par catégorie, selon la date du service. Encaissements : montants alloués aux frais selon la date du paiement (ils peuvent concerner des frais d'une période antérieure). La marge contributive n'est calculée que sur la part du chiffre d'affaires facturé pour laquelle un coût direct est renseigné.
 
 **Interpréter la couverture**
 Un tiret signifie qu'aucun dénominateur ou aucune donnée exploitable n'est disponible; ce n'est pas un zéro. Les mesures HTA/diabète affichent leur couverture. Les coûts non renseignés ne sont jamais considérés comme nuls. Les créances d'assurance dont la part patient/assureur n'est pas classée apparaissent séparément comme soldes à classifier. La satisfaction doit être interprétée avec le nombre de réponses.
@@ -878,7 +878,7 @@ The administrator dashboard brings together volume, financial, quality and conti
 - Diabetes control: active registry patients with a latest HbA1c within 180 days and below their individual target.
 - Kept appointments: past appointments marked arrived divided by past appointments still scheduled or arrived; cancellations are excluded.
 - Laboratory turnaround: average time from order to the last recorded result for the test item for completed in-house tests with a result timestamp.
-- Service revenue: charge totals by category. Contribution margin is calculated only on the portion of revenue for which a direct cost has been recorded.
+- Billed revenue: charge totals by category, based on service date. Cash collected: payment allocations by payment date (these may relate to charges from an earlier period). Contribution margin is calculated only on billed revenue for which a direct cost has been recorded.
 
 **Interpreting coverage**
 A dash means there is no denominator or usable data; it does not mean zero. Hypertension/diabetes measures show assessment coverage. Missing costs are never treated as zero. Insurance receivables without a reliable patient/insurer split are shown separately as unclassified balances. Satisfaction must be interpreted alongside the number of responses.
