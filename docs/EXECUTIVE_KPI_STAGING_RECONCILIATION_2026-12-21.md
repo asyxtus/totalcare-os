@@ -25,6 +25,7 @@ The following migrations were applied directly through the connected Supabase mi
 - `20261220233444 patient_feedback_explicit_consent`
 - `20261220233618 executive_kpi_use_existing_vitals_and_hba1c_results`
 - `20261220233837 executive_kpi_write_audit_triggers`
+- `20261220233933 executive_kpi_unclassified_insurance_balances`
 
 The original migration SQL was executed directly in the connected staging project and is not represented here as if it were recovered verbatim. This document is a forward-only reconciliation record of the resulting schema and behavior; it does not fabricate migration history.
 
