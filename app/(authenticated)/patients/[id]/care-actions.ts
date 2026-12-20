@@ -114,7 +114,9 @@ export async function recordChronicCareAssessment(formData: FormData) {
   if (diastolic !== null && (diastolic < 20 || diastolic > 200)) throw new Error('Invalid diastolic blood pressure.')
   if ((systolic === null) !== (diastolic === null)) throw new Error('Enter both systolic and diastolic blood pressure.')
   if (hba1c !== null && (hba1c < 3 || hba1c > 25)) throw new Error('Invalid HbA1c value.')
-  if (systolic === null && hba1c === null) throw new Error('Enter a blood pressure or HbA1c measurement.')
+  if (systolic === null && hba1c === null) throw new Error('Enter an HbA1c measurement.')
+  const notes = String(formData.get('notes') ?? '').trim()
+  if (hba1c !== null && notes.length < 3) throw new Error('Document the source of this external HbA1c result.')
 
   const { error } = await supabase.from('chronic_care_assessments').insert({
     clinic_id: staff.clinicId,
@@ -123,7 +125,7 @@ export async function recordChronicCareAssessment(formData: FormData) {
     systolic_bp: systolic,
     diastolic_bp: diastolic,
     hba1c_pct: hba1c,
-    notes: String(formData.get('notes') ?? '').trim() || null,
+    notes: notes || null,
     recorded_by: staff.staffId,
   })
   if (error) throw new Error(error.message)
