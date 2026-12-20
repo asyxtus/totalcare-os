@@ -791,7 +791,7 @@ The timeline presents recorded data. It does not replace the signed clinical not
 Dans sa fiche, utilisez le **Registre des maladies chroniques** pour inscrire explicitement une hypertension ou un diabète confirmé. Le système ne déduit pas automatiquement un diagnostic à partir d'un texte libre. Un médecin ou un administrateur peut inscrire la maladie et définir les cibles individuelles.
 
 **Enregistrer les mesures**
-Pour l'HTA, utilisez la mesure systolique/diastolique déjà saisie dans les constantes de triage ou les signes vitaux hospitaliers : ne la saisissez pas une deuxième fois. Pour le diabète, le tableau de bord récupère automatiquement les résultats HbA1c du laboratoire. Si un résultat externe n'est pas présent dans le laboratoire, un clinicien ou un infirmier autorisé peut le saisir comme mesure externe avec sa source en note.
+Pour l'HTA, utilisez la mesure systolique/diastolique déjà saisie dans les constantes de triage ou les signes vitaux hospitaliers : ne la saisissez pas une deuxième fois. Pour le diabète, le tableau de bord récupère automatiquement les résultats HbA1c du laboratoire. Si un résultat externe n'est pas présent dans le laboratoire, un clinicien ou un infirmier autorisé peut le saisir comme mesure externe avec sa source en note obligatoire.
 
 **Comment les taux sont calculés**
 - HTA : dernière mesure tensionnelle disponible dans les 90 derniers jours; comparaison aux cibles enregistrées pour le patient.
@@ -805,7 +805,7 @@ Les cibles par défaut sont 140/90 mmHg pour la pression artérielle et 7 % pour
 On the patient record, use the **Chronic disease registry** to explicitly register confirmed hypertension or diabetes. The system does not infer a diagnosis from free text. A doctor or administrator can register the condition and set individual targets.
 
 **Record measurements**
-For hypertension, use the systolic/diastolic reading already entered in routine triage vitals or inpatient vital signs; do not enter it a second time. For diabetes, the dashboard automatically reads HbA1c results from the laboratory. If an external result is not in the laboratory, an authorised clinician or nurse can record it as an external measurement and document its source in the note.
+For hypertension, use the systolic/diastolic reading already entered in routine triage vitals or inpatient vital signs; do not enter it a second time. For diabetes, the dashboard automatically reads HbA1c results from the laboratory. If an external result is not in the laboratory, an authorised clinician or nurse can record it as an external measurement and document its source in a required note.
 
 **How rates are calculated**
 - Hypertension: latest available BP reading within the last 90 days, compared with the patient's recorded targets.
@@ -827,7 +827,7 @@ Default targets are 140/90 mmHg for BP and 7% for HbA1c. Clinicians should indiv
 Après une visite terminée, la réception, les infirmiers, la facturation ou un administrateur peuvent recueillir un retour volontaire depuis la fiche du patient.
 
 **Saisie**
-Sélectionnez la visite concernée et demandez une note globale de 1 à 5. Les notes sur le temps d'attente, la communication et la propreté sont facultatives. Le commentaire est facultatif; évitez d'y inscrire des détails médicaux.
+Sélectionnez la visite concernée et demandez une note globale de 1 à 5. Cochez la confirmation de consentement uniquement après accord explicite du patient. Les notes sur le temps d'attente, la communication et la propreté sont facultatives. Le commentaire est facultatif; évitez d'y inscrire des détails médicaux.
 
 Une seule réponse est autorisée par visite. Le tableau de bord affiche la moyenne, le pourcentage de notes positives (4 ou 5 sur 5) et le nombre de réponses. Le nombre de réponses doit toujours être lu avec le volume de visites : les retours volontaires peuvent ne pas représenter tous les patients.
     `,
@@ -835,7 +835,7 @@ Une seule réponse est autorisée par visite. Le tableau de bord affiche la moye
 After a completed visit, reception, nursing, billing or an administrator can record voluntary feedback from the patient record.
 
 **Entry**
-Select the visit and ask for an overall rating from 1 to 5. Ratings for waiting time, communication and cleanliness are optional. Comments are optional; avoid entering medical details.
+Select the visit and ask for an overall rating from 1 to 5. Tick the consent confirmation only after the patient explicitly agrees. Ratings for waiting time, communication and cleanliness are optional. Comments are optional; avoid entering medical details.
 
 Only one response is allowed per visit. The dashboard shows the average rating, the percentage of positive ratings (4 or 5 out of 5) and the response count. Always read the response count alongside visit volume: voluntary feedback may not represent every patient.
     `,
