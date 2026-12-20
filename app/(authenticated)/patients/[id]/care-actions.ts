@@ -24,6 +24,7 @@ export async function submitPatientExperience(formData: FormData) {
   const supabase = await createClient()
   const patientId = requiredText(formData.get('patient_id'), 'Patient')
   const visitId = requiredText(formData.get('visit_id'), 'Visit')
+  if (formData.get('consent') !== 'on') throw new Error('Patient consent is required before recording feedback.')
   const overall = optionalNumber(formData.get('overall_rating'))
   if (overall === null || overall < 1 || overall > 5) throw new Error('Overall rating must be between 1 and 5.')
 
@@ -45,6 +46,8 @@ export async function submitPatientExperience(formData: FormData) {
     patient_id: patientId,
     visit_id: visitId,
     overall_rating: overall,
+    consent_confirmed: true,
+    consent_recorded_at: new Date().toISOString(),
     waiting_rating: rating('waiting_rating'),
     communication_rating: rating('communication_rating'),
     cleanliness_rating: rating('cleanliness_rating'),
