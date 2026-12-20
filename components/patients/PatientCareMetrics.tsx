@@ -101,6 +101,10 @@ export default function PatientCareMetrics({
                 {[5,4,3,2,1].map(n => <option key={n} value={n}>{n} / 5</option>)}
               </select>
             </label>
+            <label style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', alignItems: 'start', gap: 7, fontSize: 11, color: 'var(--color-text-secondary)', gridColumn: '1 / -1' }}>
+              <input type="checkbox" name="consent" required />
+              <span>{fr ? 'Le patient accepte volontairement de donner ce retour.' : 'The patient voluntarily agrees to provide this feedback.'}</span>
+            </label>
             <label style={{ display: 'grid', gap: 4, fontSize: 11, color: 'var(--color-text-secondary)', gridColumn: '1 / -1' }}>
               {fr ? 'Commentaire facultatif' : 'Optional comment'}
               <textarea name="comments" maxLength={2000} rows={2} style={{ padding: 8, border: '1px solid var(--color-border)', borderRadius: 6, background: 'var(--color-bg)', color: 'var(--color-text-primary)', resize: 'vertical' }} />
