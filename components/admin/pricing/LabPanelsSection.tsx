@@ -8,7 +8,7 @@ import { createLabPanelAction, updateClinicLabPanelAction, toggleClinicLabPanelA
 
 interface CatalogTest { id: string; name_fr: string; name_en: string; category: string }
 interface ClinicPanel {
-  id: string; price_xaf: number; is_active: boolean
+  id: string; price_xaf: number; direct_cost_xaf: number | null; is_active: boolean
   lab_panels: {
     id: string; name_fr: string; name_en: string; category: string
     lab_panel_items: { lab_test_catalog_id: string; lab_test_catalog: { name_fr: string } }[]
@@ -60,7 +60,9 @@ function PanelRow({ panel, lang }: { panel: ClinicPanel; lang: 'fr' | 'en' }) {
         {editing ? (
           <form action={handleSave} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
             <input name="price_xaf" type="number" min="0" step="1" defaultValue={panel.price_xaf} required
-                   style={{ ...inputStyle, width: '110px' }} autoFocus />
+                   style={{ ...inputStyle, width: '100px' }} autoFocus />
+            <input name="direct_cost_xaf" type="number" min="0" step="1" defaultValue={panel.direct_cost_xaf ?? ''} placeholder={lang === 'fr' ? 'Coût' : 'Cost'}
+                   style={{ ...inputStyle, width: '90px' }} />
             <button type="submit" disabled={pending} style={{
               fontSize: '11px', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: 'none',
               background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer',
@@ -74,7 +76,7 @@ function PanelRow({ panel, lang }: { panel: ClinicPanel; lang: 'fr' | 'en' }) {
           <button onClick={() => setEditing(true)} style={{
             fontSize: '13px', fontFamily: 'var(--font-mono)', padding: '6px 10px', borderRadius: 'var(--radius-sm)',
             border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer',
-          }}>{fmt(panel.price_xaf, lang)}</button>
+          }}><span style={{ display: 'block' }}>{fmt(panel.price_xaf, lang)}</span><span style={{ display: 'block', fontSize: 10, color: 'var(--color-text-secondary)' }}>{panel.direct_cost_xaf == null ? (lang === 'fr' ? 'Coût non renseigné' : 'Cost not entered') : (lang === 'fr' ? 'Coût' : 'Cost') + ': ' + fmt(panel.direct_cost_xaf, lang)}</span></button>
         )}
 
         <button onClick={handleToggle} disabled={pending} style={{
@@ -152,6 +154,10 @@ function NewPanelForm({ fullCatalog, lang, onDone }: { fullCatalog: CatalogTest[
         <div>
           <label style={labelStyle}>{lang === 'fr' ? 'Prix (FCFA) *' : 'Price (FCFA) *'}</label>
           <input name="price_xaf" type="number" min="0" step="1" required style={inputStyle} />
+        </div>
+        <div>
+          <label style={labelStyle}>{lang === 'fr' ? 'Coût direct (FCFA)' : 'Direct cost (FCFA)'}</label>
+          <input name="direct_cost_xaf" type="number" min="0" step="1" style={inputStyle} />
         </div>
       </div>
 
