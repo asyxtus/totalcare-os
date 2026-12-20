@@ -99,7 +99,7 @@ export default async function ClinicalFollowUpsPage() {
               {appointment && <span>{fr ? 'Rendez-vous' : 'Appointment'}: {fmt(appointment.scheduled_at)} · {appointment.status}</span>}
             </div>
             {o.status === 'missed' && <p style={{ color: 'var(--color-critical-text)', fontSize: 11, margin: '7px 0 0' }}>{fr ? 'Obligation toujours ouverte — contacter le patient et documenter la suite.' : 'Obligation remains open — contact the patient and document the next step.'}</p>}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 8, marginTop: 10 }}>
+            {['admin', 'doctor'].includes(staff.role) && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 8, marginTop: 10 }}>
               <form action={completeClinicalFollowUp} style={{ display: 'grid', gap: 6, padding: 9, border: '1px solid var(--color-border-subtle)', borderRadius: 'var(--radius-sm)' }}>
                 <input type="hidden" name="obligation_id" value={o.id} />
                 <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{fr ? 'Clôturer après une consultation de retour terminée' : 'Complete after a finished return consultation'}</label>
@@ -121,7 +121,7 @@ export default async function ClinicalFollowUpsPage() {
                 <textarea name="closure_reason" required minLength={3} rows={2} placeholder={fr ? 'Motif documenté et contexte' : 'Documented reason and context'} style={{ padding: 7, border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 11, resize: 'vertical' }} />
                 <button type="submit" style={{ justifySelf: 'start', padding: '6px 10px', border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-surface)', color: 'var(--color-text-primary)', fontSize: 11, cursor: 'pointer' }}>{fr ? 'Enregistrer l’issue' : 'Save outcome'}</button>
               </form>
-            </div>
+            </div>}
           </div>
         })}
       </div>}
