@@ -76,7 +76,7 @@ export async function updateServicePriceAction(id: string, formData: FormData) {
   if (directCost !== null && directCost < 0) return { error: 'Un coût direct valide est requis.' }
 
   const adminClient = createAdminClient()
-  const { data: existing } = await adminClient.from('service_prices').select('service_name, price_xaf, direct_cost_xaf').eq('id', id).eq('clinic_id', (await requireAdmin()).clinicId).maybeSingle()
+  const { data: existing } = await adminClient.from('service_prices').select('service_name, price_xaf, direct_cost_xaf').eq('id', id).eq('clinic_id', admin.clinicId).maybeSingle()
 
   const { error } = await adminClient.from('service_prices').update({ price_xaf: price, direct_cost_xaf: directCost }).eq('id', id).eq('clinic_id', (await requireAdmin()).clinicId)
   if (error) return friendlyError('updateServicePrice', 'Impossible de mettre à jour ce tarif.', error)
