@@ -7,6 +7,7 @@ import { formatAgeDisplay } from '@/lib/utils/age'
 import CheckInPanel from '@/components/CheckInPanel'
 import WhatsAppSummaryButton from '@/components/WhatsAppSummaryButton'
 import PatientTimeline from '@/components/patients/PatientTimeline'
+import PatientFollowUps from '@/components/patients/PatientFollowUps'
 
 export default async function PatientDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment_id?: string }> }) {
   const { id } = await params
@@ -107,6 +108,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
     {patient.allergies && <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', fontSize: '13px', fontWeight: 500 }}>⚠ Allergies : {patient.allergies}</div>}
     <CheckInPanel patientId={id} activeVisit={activeVisit ?? null} pendingCharge={pendingCharge} chargeLookupError={chargeLookupError} pendingInvoiceId={pendingInvoiceId} consultationTypes={consultationTypes} doctors={doctors} statusLabel={activeVisit ? (VISIT_STATUS_LABELS_FR[activeVisit.status] ?? activeVisit.status) : ''} appointment={appointmentForCheckIn} />
     <PatientTimeline patientId={id} />
+    <PatientFollowUps patientId={id} />
     <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '0.5rem 1rem' }}>{row('Sexe', patient.sex)}{row('Âge', ageDisplay)}{row('Date de naissance', patient.date_of_birth)}{row('CNI', patient.national_id_number)}{row(lang==='fr'?'Téléphone':'Phone', patient.phone)}{row('Quartier', patient.quartier)}{row('Ville', patient.city)}{row(lang==='fr'?'Personne à contacter':'Emergency contact', patient.next_of_kin_name)}{row(lang==='fr'?'Téléphone contact':'Contact phone', patient.next_of_kin_phone)}{row('Allergies', patient.allergies)}{row('Maladies chroniques', patient.chronic_conditions)}{row(lang==='fr'?'Catégorie de paiement':'Payment category', ({ cash: 'Comptant / Cash', employer_scheme: 'Régime employeur / Employer scheme', private_insurance: 'Assurance privée / Private insurance' } as Record<string,string>)[patient.payment_category as string] ?? patient.payment_category)}{patient.status !== 'active' && row('Statut', patient.status === 'deceased' ? (lang==='fr'?'Décédé(e)':'Deceased') : (lang==='fr'?'Inactif':'Inactive'))}</div>
     <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '1.25rem 0 8px' }}>Consultations</p>
     {(!consultationHistory || !consultationHistory.length) && <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Aucune consultation terminée.':'No completed consultations.'}</p>}
