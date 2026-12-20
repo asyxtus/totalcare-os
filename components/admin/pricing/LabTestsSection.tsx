@@ -12,6 +12,7 @@ import { createLabTestAction, updateClinicLabTestAction, toggleClinicLabTestActi
 interface ClinicTest {
   id: string
   price_xaf: number
+  direct_cost_xaf: number | null
   is_active: boolean
   lab_test_catalog: {
     id: string
@@ -120,7 +121,9 @@ function TestRow({ test, lang }: { test: ClinicTest; lang: 'fr' | 'en' }) {
           {editing ? (
             <form action={handleSave} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
               <input name="price_xaf" type="number" min="0" step="1" defaultValue={test.price_xaf} required
-                     style={{ ...inputStyle, width: '110px' }} autoFocus />
+                     style={{ ...inputStyle, width: '100px' }} autoFocus />
+              <input name="direct_cost_xaf" type="number" min="0" step="1" defaultValue={test.direct_cost_xaf ?? ''} placeholder={lang === 'fr' ? 'Coût' : 'Cost'}
+                     style={{ ...inputStyle, width: '90px' }} />
               <button type="submit" disabled={pending} style={{ fontSize: '11px', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: 'none', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>
                 {lang === 'fr' ? 'Enreg.' : 'Save'}
               </button>
@@ -130,7 +133,8 @@ function TestRow({ test, lang }: { test: ClinicTest; lang: 'fr' | 'en' }) {
             </form>
           ) : (
             <button onClick={() => setEditing(true)} style={{ fontSize: '13px', fontFamily: 'var(--font-mono)', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-              {fmt(test.price_xaf, lang)}
+              <span style={{ display: 'block' }}>{fmt(test.price_xaf, lang)}</span>
+              <span style={{ display: 'block', fontSize: 10, color: 'var(--color-text-secondary)' }}>{test.direct_cost_xaf == null ? (lang === 'fr' ? 'Coût non renseigné' : 'Cost not entered') : (lang === 'fr' ? 'Coût' : 'Cost') + ': ' + fmt(test.direct_cost_xaf, lang)}</span>
             </button>
           )}
           <button onClick={handleToggle} disabled={pending} style={{ fontSize: '11px', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)', background: 'transparent', cursor: 'pointer', whiteSpace: 'nowrap', color: test.is_active ? 'var(--color-critical-text)' : 'var(--color-success-text)' }}>
@@ -170,6 +174,7 @@ function NewTestForm({ categories, lang, onDone }: { categories: string[]; lang:
         <div><label style={labelStyle}>{lang === 'fr' ? 'Type de spécimen' : 'Specimen type'}</label><input name="specimen_type" style={inputStyle} placeholder={lang === 'fr' ? 'Sang, Urine…' : 'Blood, Urine…'} /></div>
         <div><label style={labelStyle}>{lang === 'fr' ? 'Type de résultat *' : 'Result type *'}</label><select name="result_type" value={resultType} onChange={(e) => setResultType(e.target.value as 'numeric' | 'qualitative')} style={inputStyle}><option value="numeric">{lang === 'fr' ? 'Numérique' : 'Numeric'}</option><option value="qualitative">{lang === 'fr' ? 'Qualitatif' : 'Qualitative'}</option></select></div>
         <div><label style={labelStyle}>{lang === 'fr' ? 'Prix (FCFA) *' : 'Price (FCFA) *'}</label><input name="price_xaf" type="number" min="0" step="1" required style={inputStyle} /></div>
+        <div><label style={labelStyle}>{lang === 'fr' ? 'Coût direct (FCFA)' : 'Direct cost (FCFA)'}</label><input name="direct_cost_xaf" type="number" min="0" step="1" style={inputStyle} /></div>
 
         {resultType === 'numeric' ? <>
           <div><label style={labelStyle}>{lang === 'fr' ? 'Unité' : 'Unit'}</label><input name="unit" style={inputStyle} placeholder="g/dL, mg/L…" /></div><div />
