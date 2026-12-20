@@ -302,6 +302,9 @@ Cochez **Admettre le patient** pour déclencher le processus d'admission hospita
 
 **Finaliser**
 Cliquez **Terminer la consultation**. L'ordonnance est transmise à la pharmacie, les examens au laboratoire. Le patient passe en statut suivant.
+
+**Suivi clinique explicite**
+Si un retour est médicalement nécessaire, activez **Créer une obligation de suivi clinique et programmer le rendez-vous**. La date, l'heure, le motif et l'action attendue sont obligatoires. Le rendez-vous est lié à l'obligation et suit la politique tarifaire de suivi de la clinique. Une obligation non honorée reste ouverte dans la file centrale jusqu'à une issue documentée.
     `,
     contentEn: `
 The consultation uses the SOAP format: Subjective, Objective, Assessment, Plan.
@@ -325,6 +328,9 @@ Check **Admit patient** to trigger the hospital admission process. Fill in the r
 
 **Completing the consultation**
 Click **Complete consultation**. The prescription goes to pharmacy, the tests go to the laboratory. The patient moves to the next status.
+
+**Explicit clinical follow-up**
+When a return is medically required, enable **Create a clinical follow-up obligation and schedule the appointment**. Date, time, reason and expected action are required. The appointment is linked to the obligation and follows the clinic's follow-up fee policy. An unattended obligation remains open in the central queue until a documented outcome is recorded.
     `,
   },
 
