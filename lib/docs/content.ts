@@ -649,6 +649,278 @@ Consultations themselves (SOAP notes) are not in the audit log — they are in t
     `,
   },
 
+
+  // ─── LONGITUDINAL CARE AND EXECUTIVE PERFORMANCE ──────────────────────────
+
+  {
+    id: 'clinical-followups',
+    section: 'Continuité des soins', sectionEn: 'Continuity of care',
+    title: 'Créer et suivre une obligation de suivi clinique',
+    titleEn: 'Create and track a clinical follow-up obligation',
+    roles: ['doctor', 'admin', 'nurse', 'receptionist'],
+    tags: ['suivi', 'follow-up', 'rendez-vous', 'appointment', 'retour', 'missed', 'manqué', 'continuité'],
+    content: `
+**Créer un suivi depuis la consultation**
+Dans l'écran de consultation, activez **Créer une obligation de suivi clinique**. Renseignez la date, l'heure, le motif clinique et l'action attendue. Ces informations sont obligatoires : le système ne transforme pas automatiquement une phrase libre du plan de traitement en obligation.
+
+**Rendez-vous et frais**
+Le rendez-vous est créé à partir du flux existant de rendez-vous de suivi. La politique tarifaire de suivi de la clinique est appliquée. Le rendez-vous et l'obligation sont liés au patient et à la consultation source.
+
+**Rendez-vous manqué**
+Un rendez-vous lié à une obligation est considéré manqué s'il reste au statut programmé plus de deux heures après l'heure prévue. Les rendez-vous annulés ou marqués comme arrivés ne sont pas considérés manqués. La détection ne clôture jamais l'obligation.
+
+**Clôturer le suivi**
+- **Terminé** : sélectionnez une visite de retour ultérieure avec une consultation terminée et documentez le résultat.
+- **Patient a refusé** : documentez le refus et son motif.
+- **Annulé** : documentez la raison de l'annulation.
+
+Un rendez-vous réservé ou un appel téléphonique ne suffit pas à marquer un suivi clinique comme terminé.
+
+**File centrale**
+La file **Suivis cliniques** présente les suivis à venir, en retard et manqués, avec le patient, le responsable, la date et l'action attendue. Les obligations restent ouvertes jusqu'à une issue documentée.
+    `,
+    contentEn: `
+**Create a follow-up from the consultation**
+On the consultation screen, enable **Create a clinical follow-up obligation**. Enter the date, time, clinical reason and expected action. These fields are required; the system does not automatically convert free-text treatment plans into obligations.
+
+**Appointment and fee**
+The appointment is created through the existing follow-up appointment workflow. The clinic's follow-up fee policy is applied. The appointment and obligation are linked to the patient and source consultation.
+
+**Missed appointment**
+An appointment linked to an obligation is considered missed if it remains scheduled more than two hours after its planned time. Cancelled or arrived appointments are not considered missed. Detection never closes the obligation.
+
+**Close the follow-up**
+- **Completed**: select a later return visit with a completed consultation and document the outcome.
+- **Patient declined**: document the refusal and reason.
+- **Cancelled**: document why the follow-up was cancelled.
+
+A booked appointment or phone call alone is not enough to mark clinical follow-up as completed.
+
+**Central queue**
+The **Clinical follow-up** queue shows upcoming, overdue and missed obligations with patient, owner, due date and expected action. Obligations remain open until a documented outcome is recorded.
+    `,
+  },
+
+  {
+    id: 'clinical-results-accountability',
+    section: 'Continuité des soins', sectionEn: 'Continuity of care',
+    title: 'Gérer les résultats anormaux et critiques',
+    titleEn: 'Manage abnormal and critical results',
+    roles: ['doctor', 'admin', 'nurse', 'lab_technician'],
+    tags: ['résultat', 'result', 'anormal', 'abnormal', 'critique', 'critical', 'alerte', 'review', 'communication'],
+    content: `
+**File Résultats cliniques**
+Les résultats anormaux et critiques créent un élément de suivi. Le médecin prescripteur est le responsable initial. Si aucun responsable éligible n'est disponible, l'élément est affecté au circuit central. Les résultats critiques restent visibles dans la file centrale même lorsqu'un médecin leur est affecté.
+
+**Revue clinique**
+Le médecin documente l'interprétation, le plan d'action et indique explicitement si une action supplémentaire est nécessaire. Un résultat anormal de routine doit être vérifié par le laboratoire avant la revue clinique. Un résultat critique peut être escaladé avant cette étape.
+
+**Communication au patient**
+Enregistrez chaque tentative de contact, son canal, son résultat et les notes utiles. Pour un résultat critique, n'attendez pas une tentative ultérieure si une communication immédiate est nécessaire.
+
+**Clôture**
+Une clôture normale exige la revue clinique et la communication requise ou une dérogation documentée. Si le patient refuse une action recommandée, utilisez l'issue **Patient a refusé** et consignez le refus, le résultat clinique, les risques expliqués et les consignes de sécurité.
+
+La visualisation d'un résultat ne signifie pas qu'il a été cliniquement revu, communiqué au patient ou résolu.
+    `,
+    contentEn: `
+**Clinical Results queue**
+Abnormal and critical results create an accountability work item. The ordering doctor is the initial owner. If no eligible owner is available, the item is assigned to the central pathway. Critical results remain visible in the central queue even when assigned to a doctor.
+
+**Clinical review**
+The doctor documents interpretation and action plan, and explicitly indicates whether further action is required. A routine abnormal result must be verified by the laboratory before clinical review. A critical result can be escalated before that step.
+
+**Patient communication**
+Record every contact attempt, its channel, outcome and relevant notes. For a critical result, do not wait for a later attempt if immediate communication is required.
+
+**Closure**
+Normal closure requires clinical review and the required communication, or a documented waiver. If the patient declines recommended care, use **Patient declined** and document the refusal, clinical outcome, risks explained and safety-netting.
+
+Viewing a result does not mean it has been clinically reviewed, communicated to the patient or resolved.
+    `,
+  },
+
+  {
+    id: 'patient-timeline',
+    section: 'Dossiers patients', sectionEn: 'Patient records',
+    title: 'Consulter la chronologie du patient',
+    titleEn: 'Use the patient health timeline',
+    roles: ['admin', 'doctor', 'nurse', 'receptionist', 'billing_clerk', 'lab_technician', 'pharmacist'],
+    tags: ['chronologie', 'timeline', 'historique', 'history', 'dossier', 'patient record'],
+    content: `
+La **Chronologie du patient** rassemble les événements cliniques et opérationnels déjà enregistrés dans le dossier. Elle réutilise les données sources : elle ne crée pas une deuxième copie des consultations ou des résultats.
+
+**Événements affichés**
+Inscription, visites, consultations et diagnostics, constantes, triage, demandes et résultats de laboratoire, examens d'imagerie et rapports, ordonnances, admissions et sorties, rendez-vous et références externes.
+
+**Naviguer**
+Les événements sont triés du plus récent au plus ancien. Utilisez les filtres par catégorie pour isoler les consultations, examens, traitements ou hospitalisations. La pagination charge les événements suivants sans dupliquer les entrées déjà affichées.
+
+**Limites**
+La chronologie présente les données enregistrées. Elle ne remplace pas la note clinique signée, le rapport original ni la revue des résultats anormaux. Si une donnée attendue manque, vérifiez le module source.
+    `,
+    contentEn: `
+The **Patient Timeline** brings together clinical and operational events already recorded in the patient's chart. It reuses source records; it does not create a second copy of consultations or results.
+
+**Events shown**
+Registration, visits, consultations and diagnoses, vital signs, triage, laboratory orders and results, imaging orders and reports, prescriptions, admissions and discharges, appointments and external referrals.
+
+**Navigation**
+Events are sorted newest first. Use category filters to isolate consultations, investigations, treatments or admissions. Pagination loads the next events without duplicating entries already shown.
+
+**Limitations**
+The timeline presents recorded data. It does not replace the signed clinical note, original report or review of abnormal results. If an expected item is missing, check the source module.
+    `,
+  },
+
+  {
+    id: 'chronic-care-registry',
+    section: 'Continuité des soins', sectionEn: 'Continuity of care',
+    title: 'Tenir le registre HTA et diabète',
+    titleEn: 'Maintain the hypertension and diabetes registry',
+    roles: ['doctor', 'admin', 'nurse'],
+    tags: ['HTA', 'hypertension', 'diabète', 'diabetes', 'HbA1c', 'tension', 'BP', 'chronic care'],
+    content: `
+**Inscrire un patient**
+Dans sa fiche, utilisez le **Registre des maladies chroniques** pour inscrire explicitement une hypertension ou un diabète confirmé. Le système ne déduit pas automatiquement un diagnostic à partir d'un texte libre. Un médecin ou un administrateur peut inscrire la maladie et définir les cibles individuelles.
+
+**Enregistrer les mesures**
+Pour l'HTA, enregistrez la pression artérielle systolique et diastolique. Pour le diabète, enregistrez l'HbA1c lorsqu'elle est disponible. Les mesures sont horodatées et attribuées au membre du personnel connecté.
+
+**Comment les taux sont calculés**
+- HTA : dernière mesure tensionnelle disponible dans les 90 derniers jours; comparaison aux cibles enregistrées pour le patient.
+- Diabète : dernière HbA1c disponible dans les 180 derniers jours; comparaison à la cible HbA1c du patient.
+- Les patients sans mesure récente restent dans le dénominateur et ne sont pas comptés comme contrôlés. Le tableau de bord affiche aussi la couverture des mesures.
+
+Les cibles par défaut sont 140/90 mmHg pour la pression artérielle et 7 % pour l'HbA1c. Elles doivent être individualisées par le clinicien selon le contexte du patient. Ces indicateurs soutiennent le suivi de population et ne remplacent pas le jugement clinique.
+    `,
+    contentEn: `
+**Register a patient**
+On the patient record, use the **Chronic disease registry** to explicitly register confirmed hypertension or diabetes. The system does not infer a diagnosis from free text. A doctor or administrator can register the condition and set individual targets.
+
+**Record measurements**
+For hypertension, record systolic and diastolic blood pressure. For diabetes, record HbA1c when available. Measurements are timestamped and attributed to the signed-in staff member.
+
+**How rates are calculated**
+- Hypertension: latest available BP reading within the last 90 days, compared with the patient's recorded targets.
+- Diabetes: latest available HbA1c within the last 180 days, compared with the patient's HbA1c target.
+- Patients without a recent measurement remain in the denominator and are not counted as controlled. The dashboard also displays measurement coverage.
+
+Default targets are 140/90 mmHg for BP and 7% for HbA1c. Clinicians should individualise these targets to the patient's context. These indicators support population follow-up and do not replace clinical judgement.
+    `,
+  },
+
+  {
+    id: 'patient-experience-feedback',
+    section: 'Expérience patient', sectionEn: 'Patient experience',
+    title: 'Recueillir le retour d'expérience du patient',
+    titleEn: 'Record patient experience feedback',
+    roles: ['admin', 'receptionist', 'nurse', 'billing_clerk'],
+    tags: ['satisfaction', 'feedback', 'expérience', 'experience', 'enquête', 'survey'],
+    content: `
+Après une visite terminée, la réception, les infirmiers, la facturation ou un administrateur peuvent recueillir un retour volontaire depuis la fiche du patient.
+
+**Saisie**
+Sélectionnez la visite concernée et demandez une note globale de 1 à 5. Les notes sur le temps d'attente, la communication et la propreté sont facultatives. Le commentaire est facultatif; évitez d'y inscrire des détails médicaux.
+
+Une seule réponse est autorisée par visite. Le tableau de bord affiche la moyenne, le pourcentage de notes positives (4 ou 5 sur 5) et le nombre de réponses. Le nombre de réponses doit toujours être lu avec le volume de visites : les retours volontaires peuvent ne pas représenter tous les patients.
+    `,
+    contentEn: `
+After a completed visit, reception, nursing, billing or an administrator can record voluntary feedback from the patient record.
+
+**Entry**
+Select the visit and ask for an overall rating from 1 to 5. Ratings for waiting time, communication and cleanliness are optional. Comments are optional; avoid entering medical details.
+
+Only one response is allowed per visit. The dashboard shows the average rating, the percentage of positive ratings (4 or 5 out of 5) and the response count. Always read the response count alongside visit volume: voluntary feedback may not represent every patient.
+    `,
+  },
+
+  {
+    id: 'executive-dashboard-kpis',
+    section: 'Pilotage', sectionEn: 'Management',
+    title: 'Lire le tableau de bord de performance',
+    titleEn: 'Read the executive performance dashboard',
+    roles: ['admin'],
+    tags: ['KPI', 'indicateurs', 'dashboard', 'tableau de bord', 'performance', 'marge', 'waiting time', 'turnaround'],
+    content: `
+Le tableau de bord administrateur regroupe les indicateurs de volume, de finances, de qualité et de continuité. La période de la nouvelle section est de 30 jours; les temps d'attente existants sont affichés séparément sur 7 jours.
+
+**Définitions principales**
+- Satisfaction : moyenne des retours de 1 à 5; taux positif = notes 4–5. Le nombre de réponses est affiché.
+- Complétude documentaire : consultations terminées dont les champs subjectifs/motif, examen, diagnostic, plan et signature sont présents.
+- Suivi réalisé : obligations arrivées à échéance dans la période et clôturées comme terminées; annulations et refus documentés sont exclus du dénominateur.
+- Contrôle HTA : patients actifs du registre avec dernière PA dans les 90 jours et sous leurs cibles.
+- Contrôle diabète : patients actifs du registre avec dernière HbA1c dans les 180 jours et sous leur cible.
+- Rendez-vous honorés : rendez-vous passés au statut arrivé, divisés par les rendez-vous passés programmés ou arrivés; annulations exclues.
+- Délai laboratoire : moyenne entre l'heure de prescription et le premier résultat enregistré pour les examens internes terminés disposant d'un horodatage.
+- Revenus par service : sommes des frais par catégorie. La marge contributive n'est calculée que sur la part du chiffre d'affaires pour laquelle un coût direct est renseigné.
+
+**Interpréter la couverture**
+Un tiret signifie qu'aucun dénominateur ou aucune donnée exploitable n'est disponible; ce n'est pas un zéro. Les mesures HTA/diabète affichent leur couverture. Les coûts non renseignés ne sont jamais considérés comme nuls. La satisfaction doit être interprétée avec le nombre de réponses.
+
+**Configurer les coûts**
+Dans **Administration → Tarifs → Services**, renseignez le coût direct unitaire de chaque service lorsque vous le connaissez. Pour les produits pharmaceutiques, le coût provient du coût d'achat enregistré sur le produit. Le tableau de bord n'invente pas les coûts manquants.
+    `,
+    contentEn: `
+The administrator dashboard brings together volume, financial, quality and continuity indicators. The new KPI section covers 30 days; the existing wait-time analytics are shown separately over 7 days.
+
+**Main definitions**
+- Satisfaction: average rating from 1 to 5; positive rate = ratings 4–5. Response count is displayed.
+- Documentation completeness: completed consultations with subjective/chief complaint, examination, diagnosis, plan and signature present.
+- Follow-up completion: obligations due in the selected period and closed as completed; documented cancellations and patient refusals are excluded from the denominator.
+- Hypertension control: active registry patients with a latest BP within 90 days and below their individual targets.
+- Diabetes control: active registry patients with a latest HbA1c within 180 days and below their individual target.
+- Kept appointments: past appointments marked arrived divided by past appointments still scheduled or arrived; cancellations are excluded.
+- Laboratory turnaround: average time from order to first recorded result for completed in-house tests with a result timestamp.
+- Service revenue: charge totals by category. Contribution margin is calculated only on the portion of revenue for which a direct cost has been recorded.
+
+**Interpreting coverage**
+A dash means there is no denominator or usable data; it does not mean zero. Hypertension/diabetes measures show assessment coverage. Missing costs are never treated as zero. Satisfaction must be interpreted alongside the number of responses.
+
+**Entering costs**
+In **Administration → Pricing → Services**, enter the unit direct cost for each service when known. For pharmacy products, cost comes from the product's recorded purchase cost. The dashboard does not invent missing costs.
+    `,
+  },
+
+  {
+    id: 'inpatient-nightly-billing',
+    section: 'Hospitalisations', sectionEn: 'Inpatient',
+    title: 'Comprendre la facturation des nuits d'hospitalisation',
+    titleEn: 'Understand inpatient nightly billing',
+    roles: ['admin', 'billing_clerk', 'doctor', 'nurse'],
+    tags: ['nuit', 'nightly', 'hébergement', 'accommodation', 'tarif', 'ward', 'lit', 'billing'],
+    content: `
+La facturation d'hébergement fonctionne par nuit calendaire, à minuit dans le fuseau **Africa/Douala**. Le tarif du service occupé à minuit détermine la nuit facturée.
+
+**Transferts**
+Un transfert effectué avant minuit applique le tarif du nouveau service. Un transfert après minuit applique le tarif du service occupé à minuit.
+
+**Admissions et sorties**
+Une admission après minuit commence à générer une nuit à la prochaine échéance de minuit. Une sortie avant minuit ne génère pas de nouvelle nuit. Une sortie après minuit réconcilie la nuit déjà commencée avant de clôturer l'occupation.
+
+**Tarifs**
+Le tarif de chambre et le tarif journalier des soins infirmiers sont enregistrés au début de chaque période d'occupation. Une modification ultérieure du tarif ne modifie pas rétroactivement cette période.
+
+**Contrôle**
+Consultez le compte courant de l'hospitalisation pour voir les frais, les paiements patient/assureur et le solde. Ne lancez pas manuellement la fonction globale de facturation nocturne : le traitement automatique couvre les admissions actives de toutes les cliniques.
+    `,
+    contentEn: `
+Accommodation billing runs by calendar night, at midnight in the **Africa/Douala** timezone. The ward occupied at midnight determines the night's charge.
+
+**Transfers**
+A transfer before midnight uses the new ward's tariff. A transfer after midnight uses the tariff of the ward occupied at midnight.
+
+**Admissions and discharges**
+An admission after midnight starts accruing a night at the next midnight cutoff. A discharge before midnight creates no new night. A discharge after midnight reconciles the night already started before closing the occupancy interval.
+
+**Tariffs**
+The room and daily nursing tariffs are snapshotted when each occupancy interval starts. A later tariff change does not retroactively alter that interval.
+
+**Review**
+Use the inpatient running account to review charges, patient/insurer payments and outstanding balances. Do not manually invoke the global nightly billing function: the automated process covers active admissions across all clinics.
+    `,
+  },
+
   // ─── TROUBLESHOOTING ──────────────────────────────────────────────────────
 
   {
