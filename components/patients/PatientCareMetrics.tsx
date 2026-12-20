@@ -24,6 +24,8 @@ type AssessmentRow = {
   hba1c_pct: number | null
   notes: string | null
 }
+type BloodPressureRow = { systolic_bp: number; diastolic_bp: number; recorded_at: string }
+type Hba1cRow = { numeric_value: number; recorded_at: string }
 
 export default function PatientCareMetrics({
   patientId,
@@ -33,6 +35,8 @@ export default function PatientCareMetrics({
   conditions,
   assessments,
   feedbackVisitIds,
+  latestBp,
+  latestHba1c,
 }: {
   patientId: string
   role: string
@@ -41,6 +45,8 @@ export default function PatientCareMetrics({
   conditions: ConditionRow[]
   assessments: AssessmentRow[]
   feedbackVisitIds: string[]
+  latestBp: BloodPressureRow | null
+  latestHba1c: Hba1cRow | null
 }) {
   const fr = lang === 'fr'
   const canCaptureFeedback = ['admin', 'receptionist', 'nurse', 'billing_clerk'].includes(role)
@@ -122,6 +128,12 @@ export default function PatientCareMetrics({
         {conditions.length === 0 && <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>{fr ? 'Aucune maladie chronique inscrite dans ce registre.' : 'No chronic condition has been registered here yet.'}</p>}
         {conditions.map(condition => {
           const latest = latestByCondition.get(condition.id)
+          const latestBpIsNewer = latestBp && (!latest?.assessed_at || new Date(latestBp.recorded_at).getTime() >= new Date(latest.assessed_at).getTime())
+          const bpText = latestBpIsNewer ? latestBp.systolic_bp + '/' + latestBp.diastolic_bp + ' mmHg' : latest?.systolic_bp != null ? latest.systolic_bp + '/' + latest.diastolic_bp + ' mmHg' : null
+          const bpDate = latestBpIsNewer ? latestBp.recorded_at : latest?.systolic_bp != null ? latest.assessed_at : null
+          const labIsNewer = latestHba1c && (!latest?.assessed_at || new Date(latestHba1c.recorded_at).getTime() >= new Date(latest.assessed_at).getTime())
+          const hba1cText = labIsNewer ? latestHba1c.numeric_value + '%' : latest?.hba1c_pct != null ? latest.hba1c_pct + '%' : null
+          const hba1cDate = labIsNewer ? latestHba1c.recorded_at : latest?.hba1c_pct != null ? latest.assessed_at : null
           const label = condition.condition_type === 'hypertension' ? (fr ? 'Hypertension artérielle' : 'Hypertension') : (fr ? 'Diabète' : 'Diabetes')
           return (
             <div key={condition.id} style={{ borderTop: '1px solid var(--color-border-subtle)', padding: '10px 0' }}>
@@ -132,19 +144,22 @@ export default function PatientCareMetrics({
               <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '3px 0 8px' }}>
                 {condition.condition_type === 'hypertension' ? (fr ? 'Cible' : 'Target') + ': ' + condition.target_systolic + '/' + condition.target_diastolic + ' mmHg' : (fr ? 'Cible HbA1c' : 'HbA1c target') + ': ' + condition.target_hba1c + '%'}
                 {condition.diagnosis_code ? ' · ' + condition.diagnosis_code : ''}
-                {latest ? ' · ' + new Date(latest.assessed_at).toLocaleDateString(fr ? 'fr-FR' : 'en-US', { timeZone: 'Africa/Douala' }) + ': ' + (latest.systolic_bp != null ? latest.systolic_bp + '/' + latest.diastolic_bp + ' mmHg' : '') + (latest.hba1c_pct != null ? ' HbA1c ' + latest.hba1c_pct + '%' : '') : (fr ? ' · Aucune mesure' : ' · No measurement yet')}
+                {condition.condition_type === 'hypertension'
+                  ? bpText ? ' · ' + new Date(bpDate!).toLocaleDateString(fr ? 'fr-FR' : 'en-US', { timeZone: 'Africa/Douala' }) + ': ' + bpText : (fr ? ' · Aucune PA enregistrée' : ' · No BP recorded')
+                  : hba1cText ? ' · ' + new Date(hba1cDate!).toLocaleDateString(fr ? 'fr-FR' : 'en-US', { timeZone: 'Africa/Douala' }) + ': HbA1c ' + hba1cText : (fr ? ' · Aucune HbA1c enregistrée' : ' · No HbA1c recorded')}
               </p>
-              {condition.status === 'active' && canRecordAssessment && (
+              {condition.status === 'active' && condition.condition_type === 'hypertension' && (
+                <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: 0 }}>
+                  {fr ? 'La PA est reprise des constantes habituelles de triage et des signes vitaux hospitaliers; évitez une double saisie ici.' : 'BP is read from routine triage vitals and inpatient vital signs; do not enter it a second time here.'}
+                </p>
+              )}
+              {condition.status === 'active' && condition.condition_type === 'diabetes' && canRecordAssessment && (
                 <form action={recordChronicCareAssessment} style={{ display: 'flex', flexWrap: 'wrap', gap: 7, alignItems: 'end' }}>
                   <input type="hidden" name="patient_id" value={patientId} />
                   <input type="hidden" name="condition_id" value={condition.id} />
-                  {condition.condition_type === 'hypertension' && <>
-                    <label style={{ display: 'grid', gap: 3, fontSize: 10, color: 'var(--color-text-secondary)' }}>SBP (mmHg)<input name="systolic_bp" type="number" min="40" max="300" required style={{ width: 90, padding: 6, border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} /></label>
-                    <label style={{ display: 'grid', gap: 3, fontSize: 10, color: 'var(--color-text-secondary)' }}>DBP (mmHg)<input name="diastolic_bp" type="number" min="20" max="200" required style={{ width: 90, padding: 6, border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} /></label>
-                  </>}
-                  {condition.condition_type === 'diabetes' && <label style={{ display: 'grid', gap: 3, fontSize: 10, color: 'var(--color-text-secondary)' }}>HbA1c (%)<input name="hba1c_pct" type="number" min="3" max="25" step="0.1" required style={{ width: 90, padding: 6, border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} /></label>}
-                  <label style={{ display: 'grid', gap: 3, fontSize: 10, color: 'var(--color-text-secondary)' }}>{fr ? 'Notes' : 'Notes'}<input name="notes" maxLength={1000} style={{ width: 160, padding: 6, border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} /></label>
-                  <button type="submit" style={{ padding: '7px 10px', border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 10, cursor: 'pointer' }}>{fr ? 'Enregistrer mesure' : 'Record measurement'}</button>
+                  <label style={{ display: 'grid', gap: 3, fontSize: 10, color: 'var(--color-text-secondary)' }}>HbA1c (%) — {fr ? 'résultat externe uniquement si absent du laboratoire' : 'external result only if not already in laboratory'}<input name="hba1c_pct" type="number" min="3" max="25" step="0.1" required style={{ width: 100, padding: 6, border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} /></label>
+                  <label style={{ display: 'grid', gap: 3, fontSize: 10, color: 'var(--color-text-secondary)' }}>{fr ? 'Notes / source' : 'Notes / source'}<input name="notes" maxLength={1000} style={{ width: 180, padding: 6, border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} /></label>
+                  <button type="submit" style={{ padding: '7px 10px', border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 10, cursor: 'pointer' }}>{fr ? 'Enregistrer HbA1c' : 'Record HbA1c'}</button>
                 </form>
               )}
             </div>
