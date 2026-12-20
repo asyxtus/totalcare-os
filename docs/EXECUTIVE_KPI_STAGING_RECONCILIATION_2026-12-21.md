@@ -1,0 +1,94 @@
+# Executive KPI and longitudinal-care staging reconciliation — 2026-12-21
+
+## Scope and environment
+
+- Supabase project: existing TotalCare OS staging project `qotmftzhffapoohuvbtr`.
+- Vercel/GitHub branch: `security/server-only-admin-client`.
+- No Production database migration or Production deployment was performed.
+- No historical patient records were backfilled into the new feedback or chronic-care registries.
+
+## Migration history
+
+The following migrations were applied directly through the connected Supabase migration interface:
+
+- `20261220232653 executive_kpi_foundations_and_summary`
+- `20261220232705 executive_kpi_summary_service_revenue_fix`
+- `20261220232725 executive_kpi_summary_grouping_correction`
+- `20261220232747 executive_kpi_margin_coverage_and_productivity_fix`
+- `20261220232914 patient_feedback_status_lookup`
+- `20261220233140 executive_kpi_response_coverage_and_lab_tat`
+- `20261220233238 service_cost_capture_for_lab_and_imaging`
+- `20261220233347 executive_kpi_service_cost_joining`
+- `20261220233444 patient_feedback_explicit_consent`
+- `20261220233618 executive_kpi_use_existing_vitals_and_hba1c_results`
+
+The original migration SQL was executed directly in the connected staging project and is not represented here as if it were recovered verbatim. This document is a forward-only reconciliation record of the resulting schema and behavior; it does not fabricate migration history.
+
+## New data foundations
+
+### Patient experience
+
+`patient_experience_feedback` stores one voluntary staff-assisted survey per patient visit:
+
+- Overall rating 1–5.
+- Optional waiting-time, communication and cleanliness ratings.
+- Optional comment, capped at 2,000 characters.
+- Explicit consent confirmation and timestamp.
+- Clinic, patient, visit and recording staff attribution.
+
+Only authorised reception, nursing, billing and admin staff can insert feedback. Admin/doctor read access is clinic-scoped. Anonymous access is revoked. A restricted authenticated function returns only the visit IDs with existing feedback so the patient chart can avoid duplicate submissions without exposing comments to reception.
+
+### Chronic disease registry
+
+`patient_chronic_conditions` records explicitly registered hypertension and diabetes cohorts, patient-specific targets, status and assigned clinician. Diagnoses are not inferred from free text.
+
+`chronic_care_assessments` supports externally obtained HbA1c values and source notes. Routine BP is reused from existing outpatient `vitals` and inpatient `vital_signs`; the KPI does not require staff to enter BP a second time. HbA1c is read from existing laboratory results, with a manually documented external result as fallback.
+
+Clinic-scoped RLS is enabled. Doctors/admins can manage the registry; doctors, admins and nurses can add measurements. Anonymous access is revoked.
+
+## Direct-cost capture
+
+Nullable `direct_cost_xaf` fields were added to:
+
+- `service_prices` — consultations and other priced services.
+- `clinic_lab_tests` and `clinic_lab_panels` — individual tests and panels.
+- `imaging_catalog` — imaging services.
+
+The administration pricing screens now capture these costs. Pharmacy costs continue to use product purchase cost. Missing costs remain unknown; they are never treated as zero.
+
+## KPI function
+
+`public.executive_kpi_summary(uuid,date,date)` is SECURITY INVOKER, clinic-bound to `current_staff_clinic_id()`, restricted to administrators, and executable by authenticated users only (PUBLIC/anon revoked).
+
+It returns:
+
+- Patient experience average, positive-rating rate, response count and response coverage.
+- Documentation completeness for completed consultations with subjective/chief complaint, examination, diagnosis, treatment plan and signature.
+- Matured follow-up obligation completion; cancelled and patient-declined obligations are excluded from the denominator.
+- Hypertension control using the latest existing BP in 90 days and patient-specific targets.
+- Diabetes control using the latest HbA1c in 180 days and patient-specific targets.
+- Kept appointment rate for past scheduled/arrived appointments; cancellations excluded.
+- Mean laboratory turnaround from order time to the last result timestamp for completed in-house items with results.
+- Service revenue and contribution margin by category, including known-cost coverage.
+- Current patient and insurer outstanding balances separately.
+- Completed consultations by clinician over the selected period.
+
+A null percentage means no eligible denominator/data. Missing BP/HbA1c measurements remain in the active chronic-care denominator and are not counted as controlled. Contribution margin is shown only for the portion of revenue with known direct cost; cost coverage is displayed alongside it.
+
+## Verification performed
+
+- The KPI RPC executed successfully under an authenticated Test Clinic administrator context.
+- Function ACL check: `executive_kpi_summary` is SECURITY INVOKER, anon EXECUTE=false, authenticated EXECUTE=true.
+- `patient_feedback_visit_ids` is SECURITY DEFINER with pinned search path, explicit authenticated session and clinic/patient checks; anon EXECUTE=false, authenticated EXECUTE=true.
+- New feedback and chronic-care tables have RLS enabled and no anon table privileges.
+- The summary query returned existing staging metrics without inserting or changing patient data.
+- No patient feedback or chronic disease registry rows were seeded during this audit.
+- UI/E2E validation remains pending a manual Test Clinic walkthrough after the Preview build is READY.
+
+## Known limitations / next improvements
+
+- Patient feedback is voluntary and may be subject to response bias; always show response count/coverage.
+- General appointment no-show is currently represented as a past appointment that remains scheduled; the kept-appointment KPI is an appointment-based proxy, not a unique-patient retention cohort.
+- Admission service costs are not yet captured, so admission contribution margin remains unavailable until direct costs are modelled.
+- The dashboard's wait-time cards continue to use the existing wait-time analytics rather than duplicate those measures in this summary.
+- No Production release is authorised by this reconciliation.
