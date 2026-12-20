@@ -17,6 +17,7 @@ The following migrations were applied directly through the connected Supabase mi
 - `20261220232747 executive_kpi_margin_coverage_and_productivity_fix`
 - `20261220232914 patient_feedback_status_lookup` (temporary lookup function; superseded and removed by the column-scoped read migration)
 - `20261220234032 patient_feedback_column_scoped_read`
+- `20261220234226 executive_kpi_billed_revenue_and_cash_collected`
 - `20261220233140 executive_kpi_response_coverage_and_lab_tat`
 - `20261220233238 service_cost_capture_for_lab_and_imaging`
 - `20261220233347 executive_kpi_service_cost_joining`
@@ -83,7 +84,7 @@ A null percentage means no eligible denominator/data. Missing BP/HbA1c measureme
 - Function ACL check: `executive_kpi_summary` is SECURITY INVOKER, anon EXECUTE=false, authenticated EXECUTE=true.
 - The temporary `patient_feedback_visit_ids` helper was removed. Patient feedback is now read through clinic-scoped RLS and column-level grants; comment and attribution columns are not client-readable.
 - New feedback and chronic-care tables have RLS enabled and no anon table privileges.
-- The summary query returned existing staging metrics without inserting or changing patient data.
+- The summary query returned existing staging metrics without inserting or changing patient data. A rolled-back test temporarily populated direct-cost values inside a transaction and confirmed that consultation, laboratory and pharmacy cost-coverage/margin calculations populated correctly; the transaction was rolled back.
 - No patient feedback or chronic disease registry rows were seeded during this audit.
 - UI/E2E validation remains pending a manual Test Clinic walkthrough after the Preview build is READY.
 
