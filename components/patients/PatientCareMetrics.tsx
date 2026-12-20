@@ -62,7 +62,8 @@ export default function PatientCareMetrics({
         </p>
         {!canCaptureFeedback && <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: 0 }}>{fr ? 'La saisie du retour patient est réservée à la réception, à la facturation, aux infirmiers et aux administrateurs.' : 'Feedback entry is limited to reception, billing, nursing and administrators.'}</p>}
         {canCaptureFeedback && completedVisits.length === 0 && <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: 0 }}>{fr ? 'Aucune visite terminée disponible pour un retour.' : 'No completed visit is available for feedback yet.'}</p>}
-        {canCaptureFeedback && completedVisits.length > 0 && (
+        {canCaptureFeedback && completedVisits.length > 0 && unreviewedVisits.length === 0 && <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: 0 }}>{fr ? 'Un retour a déjà été enregistré pour chaque visite terminée affichée.' : 'Feedback has already been recorded for every completed visit shown.'}</p>}
+        {canCaptureFeedback && completedVisits.length > 0 && unreviewedVisits.length > 0 && (
           <form action={submitPatientExperience} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 8 }}>
             <input type="hidden" name="patient_id" value={patientId} />
             <label style={{ display: 'grid', gap: 4, fontSize: 11, color: 'var(--color-text-secondary)' }}>
