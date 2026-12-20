@@ -22,6 +22,7 @@ export default async function DashboardPage() {
   if (staff.role === 'admin') {
     const sevenDaysAgo = doualaDateString(6)
     const today = doualaDateString(0)
+    const thirtyDaysAgo = doualaDateString(29)
     const fourteenDaysAgo = doualaDateString(13)
     const eightDaysAgo = doualaDateString(7)
 
@@ -91,6 +92,12 @@ export default async function DashboardPage() {
     const { data: inventoryRows } = await supabase.rpc('inventory_alert_summary', { p_clinic_id: staff.clinicId })
     const { data: marginRows } = await supabase.rpc('profit_margin_summary', { p_clinic_id: staff.clinicId, p_days: 30 })
     const marginRow = marginRows?.[0]
+    const { data: executiveKpis, error: executiveKpisError } = await supabase.rpc('executive_kpi_summary', {
+      p_clinic_id: staff.clinicId,
+      p_from: thirtyDaysAgo,
+      p_to: today,
+    })
+    if (executiveKpisError) console.error('Executive KPI summary unavailable:', executiveKpisError)
 
     // Wait-time analytics (last 7 days)
     const { data: waitByStage } = await supabase.rpc('wait_time_by_stage', {
@@ -163,6 +170,7 @@ export default async function DashboardPage() {
             marginPct: marginRow?.margin_pct ?? null,
             dataCoveragePct: marginRow?.data_coverage_pct ?? null,
           }}
+          executiveKpis={executiveKpis ?? null}
           waitByStage={(waitByStage ?? []).map((w: any) => ({
             stage: w.stage,
             avgMinutes: Number(w.avg_minutes),
