@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { createServicePriceAction, updateServicePriceAction, toggleServicePriceActiveAction } from '@/lib/actions/pricingAdmin'
 
 interface ServicePrice {
-  id: string; service_name: string; category: string; price_xaf: number; is_active: boolean
+  id: string; service_name: string; category: string; price_xaf: number; direct_cost_xaf: number | null; is_active: boolean
 }
 
 // The database restricts `category` to exactly these six values (a real
@@ -71,7 +71,9 @@ function ServiceRow({ service, lang }: { service: ServicePrice; lang: 'fr' | 'en
       {editing ? (
         <form action={handleSavePrice} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           <input name="price_xaf" type="number" min="0" step="1" defaultValue={service.price_xaf} required
-                 style={{ ...inputStyle, width: '110px' }} autoFocus />
+                 placeholder="Price" style={{ ...inputStyle, width: '100px' }} autoFocus />
+          <input name="direct_cost_xaf" type="number" min="0" step="1" defaultValue={service.direct_cost_xaf ?? ''} placeholder={lang === 'fr' ? 'Coût direct' : 'Direct cost'}
+                 style={{ ...inputStyle, width: '100px' }} />
           <button type="submit" disabled={pending} style={{
             fontSize: '11px', padding: '6px 10px', borderRadius: 'var(--radius-sm)', border: 'none',
             background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer',
@@ -87,10 +89,11 @@ function ServiceRow({ service, lang }: { service: ServicePrice; lang: 'fr' | 'en
         </form>
       ) : (
         <button onClick={() => setEditing(true)} style={{
-          fontSize: '13px', fontFamily: 'var(--font-mono)', padding: '6px 10px', borderRadius: 'var(--radius-sm)',
-          border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer',
+          fontSize: '12px', padding: '6px 10px', borderRadius: 'var(--radius-sm)',
+          border: '1px solid var(--color-border)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer', textAlign: 'right',
         }}>
-          {fmt(service.price_xaf, lang)}
+          <span style={{ display: 'block', fontFamily: 'var(--font-mono)' }}>{fmt(service.price_xaf, lang)}</span>
+          <span style={{ display: 'block', fontSize: 10, color: 'var(--color-text-secondary)' }}>{service.direct_cost_xaf == null ? (lang === 'fr' ? 'Coût non renseigné' : 'Cost not entered') : (lang === 'fr' ? 'Coût' : 'Cost') + ': ' + fmt(service.direct_cost_xaf, lang)}</span>
         </button>
       )}
 
@@ -144,7 +147,7 @@ function NewServiceForm({ lang, onDone }: { lang: 'fr' | 'en'; onDone: () => voi
       <p style={{ fontSize: '13px', fontWeight: 500, margin: '0 0 10px' }}>
         {lang === 'fr' ? 'Nouveau service' : 'New service'}
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr', gap: '8px', marginBottom: '8px' }}>
         <input
           name="service_name" placeholder={lang === 'fr' ? 'Nom du service *' : 'Service name *'} required
           value={name} onChange={(e) => handleNameChange(e.target.value)} style={inputStyle}
@@ -167,6 +170,7 @@ function NewServiceForm({ lang, onDone }: { lang: 'fr' | 'en'; onDone: () => voi
           ))}
         </select>
         <input name="price_xaf" type="number" min="0" step="1" placeholder="Prix (FCFA) *" required style={inputStyle} />
+        <input name="direct_cost_xaf" type="number" min="0" step="1" placeholder={lang === 'fr' ? 'Coût direct (optionnel)' : 'Direct cost (optional)'} style={inputStyle} />
       </div>
       <div style={{ marginBottom: '10px' }}>
         <input
