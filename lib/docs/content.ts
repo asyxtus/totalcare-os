@@ -791,7 +791,7 @@ The timeline presents recorded data. It does not replace the signed clinical not
 Dans sa fiche, utilisez le **Registre des maladies chroniques** pour inscrire explicitement une hypertension ou un diabète confirmé. Le système ne déduit pas automatiquement un diagnostic à partir d'un texte libre. Un médecin ou un administrateur peut inscrire la maladie et définir les cibles individuelles.
 
 **Enregistrer les mesures**
-Pour l'HTA, enregistrez la pression artérielle systolique et diastolique. Pour le diabète, enregistrez l'HbA1c lorsqu'elle est disponible. Les mesures sont horodatées et attribuées au membre du personnel connecté.
+Pour l'HTA, utilisez la mesure systolique/diastolique déjà saisie dans les constantes de triage ou les signes vitaux hospitaliers : ne la saisissez pas une deuxième fois. Pour le diabète, le tableau de bord récupère automatiquement les résultats HbA1c du laboratoire. Si un résultat externe n'est pas présent dans le laboratoire, un clinicien ou un infirmier autorisé peut le saisir comme mesure externe avec sa source en note.
 
 **Comment les taux sont calculés**
 - HTA : dernière mesure tensionnelle disponible dans les 90 derniers jours; comparaison aux cibles enregistrées pour le patient.
@@ -805,7 +805,7 @@ Les cibles par défaut sont 140/90 mmHg pour la pression artérielle et 7 % pour
 On the patient record, use the **Chronic disease registry** to explicitly register confirmed hypertension or diabetes. The system does not infer a diagnosis from free text. A doctor or administrator can register the condition and set individual targets.
 
 **Record measurements**
-For hypertension, record systolic and diastolic blood pressure. For diabetes, record HbA1c when available. Measurements are timestamped and attributed to the signed-in staff member.
+For hypertension, use the systolic/diastolic reading already entered in routine triage vitals or inpatient vital signs; do not enter it a second time. For diabetes, the dashboard automatically reads HbA1c results from the laboratory. If an external result is not in the laboratory, an authorised clinician or nurse can record it as an external measurement and document its source in the note.
 
 **How rates are calculated**
 - Hypertension: latest available BP reading within the last 90 days, compared with the patient's recorded targets.
