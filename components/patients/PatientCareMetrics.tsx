@@ -24,8 +24,8 @@ type AssessmentRow = {
   hba1c_pct: number | null
   notes: string | null
 }
-type BloodPressureRow = { systolic_bp: number; diastolic_bp: number; recorded_at: string }
-type Hba1cRow = { numeric_value: number; recorded_at: string }
+type BloodPressureRow = { systolic_bp: number | null; diastolic_bp: number | null; recorded_at: string }
+type Hba1cRow = { numeric_value: number | null; recorded_at: string }
 
 export default function PatientCareMetrics({
   patientId,
@@ -129,11 +129,11 @@ export default function PatientCareMetrics({
         {conditions.map(condition => {
           const latest = latestByCondition.get(condition.id)
           const latestBpIsNewer = latestBp && (!latest?.assessed_at || new Date(latestBp.recorded_at).getTime() >= new Date(latest.assessed_at).getTime())
-          const bpText = latestBpIsNewer ? latestBp.systolic_bp + '/' + latestBp.diastolic_bp + ' mmHg' : latest?.systolic_bp != null ? latest.systolic_bp + '/' + latest.diastolic_bp + ' mmHg' : null
-          const bpDate = latestBpIsNewer ? latestBp.recorded_at : latest?.systolic_bp != null ? latest.assessed_at : null
+          const bpText = latestBpIsNewer && latestBp.systolic_bp != null && latestBp.diastolic_bp != null ? latestBp.systolic_bp + '/' + latestBp.diastolic_bp + ' mmHg' : latest?.systolic_bp != null && latest.diastolic_bp != null ? latest.systolic_bp + '/' + latest.diastolic_bp + ' mmHg' : null
+          const bpDate = latestBpIsNewer && latestBp.systolic_bp != null && latestBp.diastolic_bp != null ? latestBp.recorded_at : latest?.systolic_bp != null && latest.diastolic_bp != null ? latest.assessed_at : null
           const labIsNewer = latestHba1c && (!latest?.assessed_at || new Date(latestHba1c.recorded_at).getTime() >= new Date(latest.assessed_at).getTime())
-          const hba1cText = labIsNewer ? latestHba1c.numeric_value + '%' : latest?.hba1c_pct != null ? latest.hba1c_pct + '%' : null
-          const hba1cDate = labIsNewer ? latestHba1c.recorded_at : latest?.hba1c_pct != null ? latest.assessed_at : null
+          const hba1cText = labIsNewer && latestHba1c.numeric_value != null ? latestHba1c.numeric_value + '%' : latest?.hba1c_pct != null ? latest.hba1c_pct + '%' : null
+          const hba1cDate = labIsNewer && latestHba1c.numeric_value != null ? latestHba1c.recorded_at : latest?.hba1c_pct != null ? latest.assessed_at : null
           const label = condition.condition_type === 'hypertension' ? (fr ? 'Hypertension artérielle' : 'Hypertension') : (fr ? 'Diabète' : 'Diabetes')
           return (
             <div key={condition.id} style={{ borderTop: '1px solid var(--color-border-subtle)', padding: '10px 0' }}>
