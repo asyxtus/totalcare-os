@@ -891,7 +891,7 @@ In **Administration → Pricing → Services**, enter direct costs for consultat
   {
     id: 'inpatient-nightly-billing',
     section: 'Hospitalisations', sectionEn: 'Inpatient',
-    title: 'Comprendre la facturation des nuits d'hospitalisation',
+    title: 'Comprendre la facturation des nuits d\'hospitalisation',
     titleEn: 'Understand inpatient nightly billing',
     roles: ['admin', 'billing_clerk', 'doctor', 'nurse'],
     tags: ['nuit', 'nightly', 'hébergement', 'accommodation', 'tarif', 'ward', 'lit', 'billing'],
