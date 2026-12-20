@@ -30,7 +30,7 @@ export default async function AdminPage() {
   for (const row of secondaryRolesRaw ?? []) { const list = secondaryRolesByStaffId.get(row.staff_id) ?? []; list.push(row.role as StaffRole); secondaryRolesByStaffId.set(row.staff_id, list) }
   const staffWithRoles = staffWithEmail.map(s => ({ ...s, secondary_roles: secondaryRolesByStaffId.get(s.id) ?? [] }))
 
-  const { data: services } = await supabase.from('service_prices').select('id, service_name, category, price_xaf, is_active').eq('clinic_id', staff.clinicId).order('category').order('service_name')
+  const { data: services } = await supabase.from('service_prices').select('id, service_name, category, price_xaf, direct_cost_xaf, is_active').eq('clinic_id', staff.clinicId).order('category').order('service_name')
   const { data: clinicTests } = await supabase.from('clinic_lab_tests').select('id, price_xaf, is_active, lab_test_catalog(id, name_fr, name_en, category, result_type, lab_code, specimen_type, unit, reference_range_low, reference_range_high, critical_low, critical_high, qualitative_options, abnormal_qualitative_values, collection_container, turnaround_time)').eq('clinic_id', staff.clinicId)
   const { data: clinicPanels } = await supabase.from('clinic_lab_panels').select('id, price_xaf, is_active, lab_panels(id, name_fr, name_en, category, lab_panel_items(lab_test_catalog_id, lab_test_catalog(name_fr)))').eq('clinic_id', staff.clinicId)
   const { data: fullCatalog } = await supabase.from('lab_test_catalog').select('id, name_fr, name_en, category').eq('clinic_id', staff.clinicId).order('category').order('name_fr')
