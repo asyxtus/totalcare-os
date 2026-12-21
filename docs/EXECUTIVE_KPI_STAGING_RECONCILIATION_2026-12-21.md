@@ -26,6 +26,7 @@ The following migrations were applied directly through the connected Supabase mi
 - `20261220233618 executive_kpi_use_existing_vitals_and_hba1c_results`
 - `20261220233837 executive_kpi_write_audit_triggers`
 - `20261220233933 executive_kpi_unclassified_insurance_balances`
+- `20261221000633 patient_timeline_show_prescription_items`
 
 The original migration SQL was executed directly in the connected staging project and is not represented here as if it were recovered verbatim. This document is a forward-only reconciliation record of the resulting schema and behavior; it does not fabricate migration history.
 
@@ -41,7 +42,7 @@ The original migration SQL was executed directly in the connected staging projec
 - Explicit consent confirmation and timestamp.
 - Clinic, patient, visit and recording staff attribution.
 
-Only authorised reception, nursing, billing and admin staff can insert feedback. Admin/doctor read access is clinic-scoped. Anonymous access is revoked. A database trigger writes a non-comment audit event with the staff actor, visit and rating dimensions. A restricted authenticated function returns only the visit IDs with existing feedback so the patient chart can avoid duplicate submissions without exposing comments to reception.
+Only authorised reception, nursing, billing and admin staff can insert feedback. Admin/doctor read access is clinic-scoped. Anonymous access is revoked. A database trigger writes a non-comment audit event with the staff actor, visit and rating dimensions. The patient chart checks for an existing survey through clinic-scoped RLS and column-level SELECT on `visit_id`; no separate feedback lookup helper function remains. Comments and attribution/internal columns are not client-readable through that path.
 
 ### Chronic disease registry
 
@@ -80,6 +81,12 @@ It returns:
 
 A null percentage means no eligible denominator/data. Missing BP/HbA1c measurements remain in the active chronic-care denominator and are not counted as controlled. Contribution margin is shown only for the portion of revenue with known direct cost; cost coverage is displayed alongside it.
 
+## Patient timeline prescription detail
+
+The timeline previously displayed only prescription status and general prescription notes. The `20261221000633 patient_timeline_show_prescription_items` migration updates `public.get_patient_timeline_page(uuid,timestamptz,text,integer)` to include the linked prescription items in each prescription event.
+
+Each item now contributes the medication/product name (or free-text drug name), strength, dose, route, frequency, duration, prescribed quantity and instructions when present. Product names are joined only to products belonging to the current clinic. Prescription status and prescription-level notes remain visible. The timeline function remains SECURITY INVOKER; verification confirmed anon EXECUTE=false and authenticated EXECUTE=true. Existing prescription rows were not changed.
+
 ## Verification performed
 
 - The KPI RPC executed successfully under an authenticated Test Clinic administrator context.
@@ -88,6 +95,7 @@ A null percentage means no eligible denominator/data. Missing BP/HbA1c measureme
 - New feedback and chronic-care tables have RLS enabled and no anon table privileges.
 - The summary query returned existing staging metrics without inserting or changing patient data. A rolled-back test temporarily populated direct-cost values inside a transaction and confirmed that consultation, laboratory and pharmacy cost-coverage/margin calculations populated correctly; the transaction was rolled back.
 - No patient feedback or chronic disease registry rows were seeded during this audit.
+- Prescription timeline verification: all 62 existing staging prescriptions had at least one linked prescription item (62 with items, 0 without). The updated timeline function references `prescription_items`, strength, duration and quantity; it remains SECURITY INVOKER with anon execution revoked.
 - UI/E2E validation remains pending a manual Test Clinic walkthrough after the Preview build is READY.
 
 ## Known limitations / next improvements
