@@ -13,6 +13,7 @@ interface TriageFormProps {
   visitId: string
   clinicId: string
   staffId: string
+  patientAge?: number | null
 }
 
 const inputStyle: React.CSSProperties = {
@@ -53,13 +54,25 @@ const STR = {
   },
 } as const
 
-export default function TriageForm({ visitId, clinicId, staffId }: TriageFormProps) {
+export default function TriageForm({ visitId, clinicId, staffId, patientAge = null }: TriageFormProps) {
   const lang = useLang()
   const t = STR[lang]
   const [error, setError] = useState<string | null>(null)
   const [criticalFlags, setCriticalFlags] = useState<any[] | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [queued, setQueued] = useState(false)
+  const [weightValue, setWeightValue] = useState('')
+  const [heightValue, setHeightValue] = useState('')
+  const [waistValue, setWaistValue] = useState('')
+  const [hipValue, setHipValue] = useState('')
+  const weightNum = Number(weightValue)
+  const heightNum = Number(heightValue)
+  const waistNum = Number(waistValue)
+  const hipNum = Number(hipValue)
+  const bmi = weightNum > 0 && heightNum > 0 ? weightNum / Math.pow(heightNum / 100, 2) : null
+  const waistHeightRatio = waistNum > 0 && heightNum > 0 ? waistNum / heightNum : null
+  const waistHipRatio = waistNum > 0 && hipNum > 0 ? waistNum / hipNum : null
+  const adultBmiLabel = bmi === null || patientAge === null || patientAge < 18 ? null : bmi < 18.5 ? (lang === 'fr' ? 'Insuffisance pondérale' : 'Underweight') : bmi < 25 ? (lang === 'fr' ? 'Corpulence normale' : 'Normal range') : bmi < 30 ? (lang === 'fr' ? 'Surpoids' : 'Overweight') : bmi < 35 ? (lang === 'fr' ? 'Obésité classe I' : 'Obesity class I') : bmi < 40 ? (lang === 'fr' ? 'Obésité classe II' : 'Obesity class II') : (lang === 'fr' ? 'Obésité classe III' : 'Obesity class III')
 
   async function handleSubmit(formData: FormData) {
     setError(null)
@@ -84,6 +97,10 @@ export default function TriageForm({ visitId, clinicId, staffId }: TriageFormPro
       respiratory_rate: numberValue('respiratory_rate'),
       weight_kg: numberValue('weight_kg'),
       height_cm: numberValue('height_cm'),
+      waist_cm: numberValue('waist_cm'),
+      hip_cm: numberValue('hip_cm'),
+      waist_cm: numberValue('waist_cm'),
+      hip_cm: numberValue('hip_cm'),
       chief_complaint: String(formData.get('chief_complaint') ?? '').trim(),
       medical_history: String(formData.get('medical_history') ?? '').trim(),
       social_history: String(formData.get('social_history') ?? '').trim(),
@@ -93,7 +110,7 @@ export default function TriageForm({ visitId, clinicId, staffId }: TriageFormPro
 
     const measurements = [
       payload.systolic_bp, payload.diastolic_bp, payload.pulse, payload.temperature,
-      payload.spo2, payload.respiratory_rate, payload.weight_kg, payload.height_cm,
+      payload.spo2, payload.respiratory_rate, payload.weight_kg, payload.height_cm, payload.waist_cm, payload.hip_cm,
     ]
     if (measurements.some((value) => Number.isNaN(value))) {
       setError(t.invalidMeasurement)
@@ -181,8 +198,19 @@ export default function TriageForm({ visitId, clinicId, staffId }: TriageFormPro
         <div><label style={labelStyle}>{t.temp}</label><input name="temperature" type="number" step="0.1" style={inputStyle} /></div>
         <div><label style={labelStyle}>SpO2 (%)</label><input name="spo2" type="number" style={inputStyle} /></div>
         <div><label style={labelStyle}>{t.rr}</label><input name="respiratory_rate" type="number" style={inputStyle} /></div>
-        <div><label style={labelStyle}>{t.weight}</label><input name="weight_kg" type="number" step="0.1" style={inputStyle} /></div>
-        <div><label style={labelStyle}>{t.height}</label><input name="height_cm" type="number" step="0.1" style={inputStyle} /></div>
+        <div><label style={labelStyle}>{t.weight}</label><input name="weight_kg" type="number" min="0.1" max="1000" step="0.1" value={weightValue} onChange={(e) => setWeightValue(e.target.value)} style={inputStyle} /></div>
+        <div><label style={labelStyle}>{t.height}</label><input name="height_cm" type="number" min="1" max="300" step="0.1" value={heightValue} onChange={(e) => setHeightValue(e.target.value)} style={inputStyle} /></div>
+        <div><label style={labelStyle}>{lang === 'fr' ? 'Tour de taille (cm)' : 'Waist circumference (cm)'}</label><input name="waist_cm" type="number" min="1" max="300" step="0.1" value={waistValue} onChange={(e) => setWaistValue(e.target.value)} style={inputStyle} /></div>
+        <div><label style={labelStyle}>{lang === 'fr' ? 'Tour de hanches (cm, facultatif)' : 'Hip circumference (cm, optional)'}</label><input name="hip_cm" type="number" min="1" max="300" step="0.1" value={hipValue} onChange={(e) => setHipValue(e.target.value)} style={inputStyle} /></div>
+        {(bmi !== null || waistHeightRatio !== null || waistHipRatio !== null) && <div style={{ gridColumn: '1 / -1', padding: '10px 12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)' }}>
+          <strong style={{ fontSize: 12 }}>{lang === 'fr' ? 'Évaluation anthropométrique calculée' : 'Calculated anthropometry'}</strong>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 6, fontSize: 12 }}>
+            {bmi !== null && <span>BMI: <strong>{bmi.toFixed(1)} kg/m²</strong>{adultBmiLabel ? ` · ${adultBmiLabel}` : patientAge !== null && patientAge < 18 ? (lang === 'fr' ? ' · Interprétation pédiatrique requise' : ' · Paediatric interpretation required') : ''}</span>}
+            {waistHeightRatio !== null && <span>Waist/height: <strong>{waistHeightRatio.toFixed(2)}</strong></span>}
+            {waistHipRatio !== null && <span>Waist/hip: <strong>{waistHipRatio.toFixed(2)}</strong></span>}
+          </div>
+          <p style={{ fontSize: 10, color: 'var(--color-text-secondary)', margin: '6px 0 0' }}>{lang === 'fr' ? 'Mesurer la taille au milieu entre la dernière côte palpable et la crête iliaque, en fin d’expiration normale. Les ratios sont des indicateurs de dépistage, pas un diagnostic.' : 'Measure waist midway between the lowest palpable rib and iliac crest at the end of a normal expiration. Ratios are screening indicators, not diagnoses.'}</p>
+        </div>}
       </div>
 
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>{t.nursing}</p>
