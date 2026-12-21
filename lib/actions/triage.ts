@@ -29,6 +29,10 @@ export async function saveTriageData(
     return v ? parseFloat(v) : null
   }
 
+  const waist = num('waist_cm')
+  const hip = num('hip_cm')
+  if ((waist !== null && (waist <= 0 || waist > 300)) || (hip !== null && (hip <= 0 || hip > 300))) return { error: 'Invalid waist or hip circumference.' }
+
   const { data: vitalsRow, error: vitalsError } = await supabase
     .from('vitals')
     .insert({
@@ -43,6 +47,10 @@ export async function saveTriageData(
       respiratory_rate: num('respiratory_rate'),
       weight_kg: num('weight_kg'),
       height_cm: num('height_cm'),
+      waist_cm: waist,
+      hip_cm: hip,
+      waist_cm: num('waist_cm'),
+      hip_cm: num('hip_cm'),
     })
     .select('flags')
     .single()
