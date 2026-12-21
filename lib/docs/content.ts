@@ -780,6 +780,41 @@ The timeline presents recorded data. It does not replace the signed clinical not
   },
 
   {
+    id: 'anthropometry-obesity-risk',
+    section: 'Prévention et santé métabolique', sectionEn: 'Prevention & metabolic health',
+    title: 'Mesurer l’anthropométrie et le risque lié à l’adiposité',
+    titleEn: 'Record anthropometry and adiposity-related risk',
+    roles: ['admin', 'doctor', 'nurse'],
+    tags: ['IMC', 'BMI', 'obésité', 'obesity', 'tour de taille', 'waist', 'hanches', 'hip', 'anthropométrie', 'anthropometry'],
+    content: `
+**Pendant le triage**
+Saisissez le poids et la taille comme auparavant. Ajoutez le tour de taille; le tour de hanches est facultatif. Les mesures sont enregistrées avec les constantes de la visite et restent visibles dans la chronologie du patient. Le système calcule automatiquement l’IMC, le rapport taille/taille et, si le tour de hanches est disponible, le rapport taille/hanches.
+
+**Technique**
+Mesurez le tour de taille au milieu entre la dernière côte palpable et la crête iliaque, à la fin d’une expiration normale. Utilisez un ruban horizontal, ajusté sans comprimer les tissus. Mesurez le tour de hanches au point de circonférence maximale des fesses. Notez les mesures en centimètres.
+
+**Interprétation**
+Les catégories OMS d’IMC adulte sont affichées uniquement à partir de 18 ans : inférieur à 18,5 (insuffisance pondérale), 18,5–24,9 (corpulence normale), 25,0–29,9 (surpoids), 30,0–34,9 (obésité classe I), 35,0–39,9 (classe II), et au moins 40 (classe III). Chez l’enfant et l’adolescent, les seuils adultes ne s’appliquent pas : utiliser un IMC-pour-l’âge selon des références pédiatriques validées. Les ratios sont des indicateurs de dépistage et ne constituent pas un diagnostic. Les seuils de tour de taille doivent tenir compte du sexe, de l’âge et de la population; aucun seuil local n’est présumé par le système.
+
+**Précautions**
+Ne pas interpréter une prise de poids pendant la grossesse comme une progression de l’obésité. Interpréter les tendances avec le contexte clinique, l’œdème, l’ascite, l’état nutritionnel et les variations de mesure. Les mesures manquantes ne signifient pas un risque absent. Aucune alerte ne pose automatiquement un diagnostic ou ne déclenche un traitement.
+    `,
+    contentEn: `
+**During triage**
+Enter weight and height as usual. Add waist circumference; hip circumference is optional. Measurements are stored with the visit's vital signs and remain visible in the patient's timeline. The system automatically calculates BMI, waist-to-height ratio and, when hip circumference is available, waist-to-hip ratio.
+
+**Measurement technique**
+Measure waist midway between the lowest palpable rib and the iliac crest at the end of a normal expiration. Keep the tape horizontal and snug without compressing the tissues. Measure hip circumference at the widest part of the buttocks. Record measurements in centimetres.
+
+**Interpretation**
+Adult WHO BMI categories are displayed only from age 18: below 18.5 (underweight), 18.5–24.9 (normal range), 25.0–29.9 (overweight), 30.0–34.9 (obesity class I), 35.0–39.9 (class II), and 40 or above (class III). For children and adolescents, adult cut-offs do not apply; use BMI-for-age with validated paediatric references. Ratios are screening indicators, not diagnoses. Waist thresholds must account for sex, age and population; the system does not assume an unvalidated local cut-off.
+
+**Precautions**
+Do not interpret gestational weight gain as obesity progression. Interpret trends in clinical context, including oedema, ascites, nutritional status and measurement variation. Missing measurements do not mean absence of risk. No alert automatically diagnoses a condition or initiates treatment.
+    `,
+  },
+
+  {
     id: 'chronic-care-registry',
     section: 'Continuité des soins', sectionEn: 'Continuity of care',
     title: 'Tenir le registre HTA et diabète',
