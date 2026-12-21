@@ -31,7 +31,7 @@ export async function saveTriageData(
 
   const waist = num('waist_cm')
   const hip = num('hip_cm')
-  if ((waist !== null && (waist <= 0 || waist > 300)) || (hip !== null && (hip <= 0 || hip > 300))) return { error: 'Invalid waist or hip circumference.' }
+  if ((waist !== null && (!Number.isFinite(waist) || waist <= 0 || waist > 300)) || (hip !== null && (!Number.isFinite(hip) || hip <= 0 || hip > 300))) return { error: 'Invalid waist or hip circumference.' }
 
   const { data: vitalsRow, error: vitalsError } = await supabase
     .from('vitals')
