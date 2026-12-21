@@ -13,6 +13,8 @@ const VITAL_LABELS: Record<string, string> = {
   spo2: 'SpO2',
   weight_kg: 'Poids / Weight (kg)',
   height_cm: 'Taille / Height (cm)',
+  waist_cm: 'Tour de taille / Waist (cm)',
+  hip_cm: 'Tour de hanches / Hip (cm)',
   respiratory_rate: 'Fréq. respiratoire / Resp. rate',
 }
 
@@ -28,7 +30,7 @@ export default async function ConsultationPage({
 
   const { data: visit, error } = await supabase
     .from('visits')
-    .select('id, clinic_id, status, visit_reason, is_emergency, patient_id, patients(id, full_name, patient_code, allergies)')
+    .select('id, clinic_id, status, visit_reason, is_emergency, patient_id, patients(id, full_name, patient_code, allergies, date_of_birth, estimated_age)')
     .eq('id', id)
     .maybeSingle()
 
@@ -131,7 +133,7 @@ export default async function ConsultationPage({
 
   const { data: latestVitals } = await supabase
     .from('vitals')
-    .select('systolic_bp, diastolic_bp, pulse, temperature, spo2, flags')
+    .select('systolic_bp, diastolic_bp, pulse, temperature, spo2, respiratory_rate, weight_kg, height_cm, waist_cm, hip_cm, flags')
     .eq('visit_id', id)
     .order('recorded_at', { ascending: false })
     .limit(1)
@@ -212,6 +214,25 @@ export default async function ConsultationPage({
   )
 
   const flags = (latestVitals?.flags as any[]) ?? []
+  const patientAge = patient?.date_of_birth
+    ? Math.floor((Date.now() - new Date(patient.date_of_birth).getTime()) / 31557600000)
+    : (patient?.estimated_age ?? null)
+  const bmi = latestVitals?.weight_kg && latestVitals?.height_cm
+    ? Number(latestVitals.weight_kg) / Math.pow(Number(latestVitals.height_cm) / 100, 2)
+    : null
+  const waistHeightRatio = latestVitals?.waist_cm && latestVitals?.height_cm
+    ? Number(latestVitals.waist_cm) / Number(latestVitals.height_cm)
+    : null
+  const waistHipRatio = latestVitals?.waist_cm && latestVitals?.hip_cm
+    ? Number(latestVitals.waist_cm) / Number(latestVitals.hip_cm)
+    : null
+  const adultBmiLabel = bmi === null || patientAge === null || patientAge < 18 ? null
+    : bmi < 18.5 ? (lang === 'fr' ? 'Insuffisance pondérale' : 'Underweight')
+    : bmi < 25 ? (lang === 'fr' ? 'Corpulence normale' : 'Normal range')
+    : bmi < 30 ? (lang === 'fr' ? 'Surpoids' : 'Overweight')
+    : bmi < 35 ? (lang === 'fr' ? 'Obésité classe I' : 'Obesity class I')
+    : bmi < 40 ? (lang === 'fr' ? 'Obésité classe II' : 'Obesity class II')
+    : (lang === 'fr' ? 'Obésité classe III' : 'Obesity class III')
 
   return (
     <div style={{ maxWidth: '640px' }}>
@@ -276,9 +297,22 @@ export default async function ConsultationPage({
         {triageAssessment?.medical_history && <p style={{ fontSize: '13px', margin: '0 0 4px' }}><strong>{lang === 'fr' ? 'Antécédents :' : 'History:'}</strong> {triageAssessment.medical_history}</p>}
         {triageAssessment?.social_history && <p style={{ fontSize: '13px', margin: 0 }}><strong>{lang === 'fr' ? 'Contexte social :' : 'Social context:'}</strong> {triageAssessment.social_history}</p>}
         {latestVitals && (
-          <div style={{ display: 'flex', gap: '14px', marginTop: '10px', flexWrap: 'wrap' }}>
-            {Object.entries(VITAL_LABELS).map(([key, label]) => ((latestVitals as any)[key] != null && <span key={key} style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>{label}: <strong style={{ color: 'var(--color-text-primary)' }}>{(latestVitals as any)[key]}</strong></span>))}
-          </div>
+          <>
+            <div style={{ display: 'flex', gap: '14px', marginTop: '10px', flexWrap: 'wrap' }}>
+              {Object.entries(VITAL_LABELS).map(([key, label]) => ((latestVitals as any)[key] != null && <span key={key} style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>{label}: <strong style={{ color: 'var(--color-text-primary)' }}>{(latestVitals as any)[key]}</strong></span>))}
+            </div>
+            {(bmi !== null || waistHeightRatio !== null || waistHipRatio !== null) && (
+              <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}>
+                <p style={{ fontSize: '12px', fontWeight: 600, margin: '0 0 7px' }}>{lang === 'fr' ? 'Anthropométrie et risque d’adiposité' : 'Anthropometry & adiposity risk'}</p>
+                <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '12px' }}>
+                  {bmi !== null && <span>BMI: <strong>{bmi.toFixed(1)} kg/m²</strong>{adultBmiLabel ? ` · ${adultBmiLabel}` : patientAge !== null && patientAge < 18 ? (lang === 'fr' ? ' · IMC-pour-l’âge requis' : ' · BMI-for-age interpretation required') : ''}</span>}
+                  {waistHeightRatio !== null && <span>{lang === 'fr' ? 'Taille/taille' : 'Waist/height'}: <strong>{waistHeightRatio.toFixed(2)}</strong></span>}
+                  {waistHipRatio !== null && <span>{lang === 'fr' ? 'Taille/hanches' : 'Waist/hip'}: <strong>{waistHipRatio.toFixed(2)}</strong></span>}
+                </div>
+                <p style={{ fontSize: '10px', color: 'var(--color-text-secondary)', margin: '7px 0 0' }}>{lang === 'fr' ? 'Les ratios sont des indicateurs de dépistage, pas un diagnostic. Interpréter avec le contexte clinique; prudence particulière pendant la grossesse.' : 'Ratios are screening indicators, not diagnoses. Interpret in clinical context; use particular caution during pregnancy.'}</p>
+              </div>
+            )}
+          </>
         )}
       </div>
 
