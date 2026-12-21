@@ -63,6 +63,29 @@ grant execute on function public.save_triage_idempotent_v2(
   uuid,uuid,uuid,uuid,numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric,text,text,text,text,text
 ) to authenticated;
 
+-- Backward compatibility: an already-synced triage may be retried by an
+-- older encrypted outbox payload that contains no waist/hip keys. Accept its
+-- original request hash only when both newly-added values are null.
+do $
+declare v_def text;
+begin
+  select pg_get_functiondef(
+    'public.save_triage_idempotent_v2(uuid,uuid,uuid,uuid,numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric,numeric,text,text,text,text,text)'::regprocedure
+  ) into v_def;
+  v_def := replace(v_def, 'v_request_hash text;', 'v_request_hash text; v_legacy_request_hash text;');
+  v_def := replace(v_def,
+    'v_request_hash := pg_catalog.encode(',
+    'v_legacy_request_hash := pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to((v_payload - ''waist_cm'' - ''hip_cm'')::text, ''UTF8'')), ''hex'');' || chr(10) || '  v_request_hash := pg_catalog.encode(');
+  v_def := replace(v_def,
+    'IF v_saved.request_hash IS NULL OR v_saved.request_hash <> v_request_hash THEN',
+    'IF v_saved.request_hash IS NULL OR (v_saved.request_hash <> v_request_hash AND NOT (p_waist_cm IS NULL AND p_hip_cm IS NULL AND v_saved.request_hash = v_legacy_request_hash)) THEN');
+  if position('v_legacy_request_hash' in v_def) = 0
+     or position('v_saved.request_hash = v_legacy_request_hash' in v_def) = 0 then
+    raise exception 'Could not add legacy idempotency compatibility';
+  end if;
+  execute v_def;
+end $;
+
 -- Extend the existing SECURITY INVOKER timeline function in place.
 do $$
 declare
