@@ -788,7 +788,7 @@ The timeline presents recorded data. It does not replace the signed clinical not
     tags: ['IMC', 'BMI', 'obésité', 'obesity', 'tour de taille', 'waist', 'hanches', 'hip', 'anthropométrie', 'anthropometry'],
     content: `
 **Pendant le triage**
-Saisissez le poids et la taille comme auparavant. Ajoutez le tour de taille; le tour de hanches est facultatif. Les mesures sont enregistrées avec les constantes de la visite et restent visibles dans la chronologie du patient. Le système calcule automatiquement l’IMC, le rapport taille/taille et, si le tour de hanches est disponible, le rapport taille/hanches.
+Saisissez le poids et la taille comme auparavant. Ajoutez le tour de taille; le tour de hanches est facultatif. Les mesures sont enregistrées avec les constantes de la visite et restent visibles dans la chronologie du patient. Le système calcule automatiquement l’IMC, le rapport taille/taille, la variation du poids depuis la mesure précédente et, si le tour de hanches est disponible, le rapport taille/hanches.
 
 **Technique**
 Mesurez le tour de taille au milieu entre la dernière côte palpable et la crête iliaque, à la fin d’une expiration normale. Utilisez un ruban horizontal, ajusté sans comprimer les tissus. Mesurez le tour de hanches au point de circonférence maximale des fesses. Notez les mesures en centimètres.
@@ -801,7 +801,7 @@ Ne pas interpréter une prise de poids pendant la grossesse comme une progressio
     `,
     contentEn: `
 **During triage**
-Enter weight and height as usual. Add waist circumference; hip circumference is optional. Measurements are stored with the visit's vital signs and remain visible in the patient's timeline. The system automatically calculates BMI, waist-to-height ratio and, when hip circumference is available, waist-to-hip ratio.
+Enter weight and height as usual. Add waist circumference; hip circumference is optional. Measurements are stored with the visit's vital signs and remain visible in the patient's timeline. The system automatically calculates BMI, waist-to-height ratio, weight change since the previous measurement and, when hip circumference is available, waist-to-hip ratio.
 
 **Measurement technique**
 Measure waist midway between the lowest palpable rib and the iliac crest at the end of a normal expiration. Keep the tape horizontal and snug without compressing the tissues. Measure hip circumference at the widest part of the buttocks. Record measurements in centimetres.
