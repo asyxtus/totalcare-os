@@ -17,7 +17,7 @@ export default async function TriagePage({
 
   const { data: visit, error } = await supabase
     .from('visits')
-    .select('id, clinic_id, status, visit_reason, is_emergency, patients(id, full_name, patient_code, allergies)')
+    .select('id, clinic_id, status, visit_reason, is_emergency, patients(id, full_name, patient_code, allergies, date_of_birth, estimated_age)')
     .eq('id', id)
     .maybeSingle()
 
@@ -39,6 +39,9 @@ export default async function TriagePage({
   }
 
   const patient = visit.patients as any
+  const patientAge = patient?.date_of_birth
+    ? Math.floor((Date.now() - new Date(patient.date_of_birth).getTime()) / 31557600000)
+    : (patient?.estimated_age ?? null)
 
   return (
     <div style={{ maxWidth: '600px' }}>
@@ -66,7 +69,7 @@ export default async function TriagePage({
         </div>
       )}
 
-      <TriageForm visitId={visit.id} clinicId={visit.clinic_id} staffId={staff.staffId} />
+      <TriageForm visitId={visit.id} clinicId={visit.clinic_id} staffId={staff.staffId} patientAge={patientAge} />
     </div>
   )
 }
