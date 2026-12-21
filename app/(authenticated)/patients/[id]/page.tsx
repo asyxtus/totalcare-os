@@ -9,6 +9,7 @@ import WhatsAppSummaryButton from '@/components/WhatsAppSummaryButton'
 import PatientTimeline from '@/components/patients/PatientTimeline'
 import PatientFollowUps from '@/components/patients/PatientFollowUps'
 import PatientCareMetrics from '@/components/patients/PatientCareMetrics'
+import AnthropometrySummary from '@/components/patients/AnthropometrySummary'
 
 export default async function PatientDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment_id?: string }> }) {
   const { id } = await params
@@ -92,6 +93,14 @@ export default async function PatientDetailPage({ params, searchParams }: { para
 
   const { data: patientVisits } = await supabase.from('visits').select('id, created_at, status').eq('patient_id', id).eq('clinic_id', staff.clinicId).order('created_at', { ascending: false }).limit(100)
   const visitIdList = (patientVisits ?? []).map(v => v.id)
+  const { data: anthropometryRows } = visitIdList.length
+    ? await supabase.from('vitals').select('id, recorded_at, weight_kg, height_cm, waist_cm, hip_cm')
+        .eq('clinic_id', staff.clinicId).in('visit_id', visitIdList)
+        .order('recorded_at', { ascending: false }).limit(20)
+    : { data: [] as any[] }
+  const patientAge = patient.date_of_birth
+    ? Math.floor((Date.now() - new Date(patient.date_of_birth).getTime()) / 31557600000)
+    : (patient.estimated_age ?? null)
   const { data: chronicConditions } = await supabase.from('patient_chronic_conditions')
     .select('id, condition_type, diagnosis_code, diagnosed_at, status, target_systolic, target_diastolic, target_hba1c')
     .eq('patient_id', id).eq('clinic_id', staff.clinicId).order('created_at', { ascending: false })
@@ -155,6 +164,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
     {patient.allergies && <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', fontSize: '13px', fontWeight: 500 }}>⚠ Allergies : {patient.allergies}</div>}
     <CheckInPanel patientId={id} activeVisit={activeVisit ?? null} pendingCharge={pendingCharge} chargeLookupError={chargeLookupError} pendingInvoiceId={pendingInvoiceId} consultationTypes={consultationTypes} doctors={doctors} statusLabel={activeVisit ? (VISIT_STATUS_LABELS_FR[activeVisit.status] ?? activeVisit.status) : ''} appointment={appointmentForCheckIn} />
     <PatientTimeline patientId={id} />
+    <AnthropometrySummary measurements={(anthropometryRows ?? []) as any[]} patientAge={patientAge} lang={lang} />
     <PatientFollowUps patientId={id} />
     <PatientCareMetrics
       patientId={id}
