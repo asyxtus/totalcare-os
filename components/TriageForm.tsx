@@ -99,8 +99,6 @@ export default function TriageForm({ visitId, clinicId, staffId, patientAge = nu
       height_cm: numberValue('height_cm'),
       waist_cm: numberValue('waist_cm'),
       hip_cm: numberValue('hip_cm'),
-      waist_cm: numberValue('waist_cm'),
-      hip_cm: numberValue('hip_cm'),
       chief_complaint: String(formData.get('chief_complaint') ?? '').trim(),
       medical_history: String(formData.get('medical_history') ?? '').trim(),
       social_history: String(formData.get('social_history') ?? '').trim(),
