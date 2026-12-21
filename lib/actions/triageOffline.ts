@@ -14,6 +14,8 @@ export interface OfflineTriagePayload {
   respiratory_rate: number | null
   weight_kg: number | null
   height_cm: number | null
+  waist_cm: number | null
+  hip_cm: number | null
   chief_complaint: string
   medical_history: string
   social_history: string
@@ -60,6 +62,8 @@ function isPermanentTriageError(code: string | undefined, message: string): bool
     'Invalid respiratory rate',
     'Invalid weight',
     'Invalid height',
+    'Invalid waist circumference',
+    'Invalid hip circumference',
   ].some((fragment) => message.includes(fragment))
 }
 
@@ -80,7 +84,7 @@ export async function saveTriageIdempotent(
     return { error: 'Invalid triage priority.', blocked: true }
   }
 
-  const { data, error } = await supabase.rpc('save_triage_idempotent', {
+  const { data, error } = await supabase.rpc('save_triage_idempotent_v2', {
     p_operation_id: operation,
     p_clinic_id: staff.clinicId,
     p_staff_id: staff.staffId,
@@ -93,6 +97,8 @@ export async function saveTriageIdempotent(
     p_respiratory_rate: payload.respiratory_rate,
     p_weight_kg: payload.weight_kg,
     p_height_cm: payload.height_cm,
+    p_waist_cm: payload.waist_cm ?? null,
+    p_hip_cm: payload.hip_cm ?? null,
     p_chief_complaint: text(payload.chief_complaint) || null,
     p_medical_history: text(payload.medical_history) || null,
     p_social_history: text(payload.social_history) || null,
