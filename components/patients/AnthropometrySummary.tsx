@@ -39,6 +39,9 @@ export default function AnthropometrySummary({
     ? latest.waist_cm / latest.hip_cm
     : null
   const adult = patientAge !== null && patientAge >= 18
+  const previousWeight = rows.slice(1).find((m) => m.weight_kg != null)?.weight_kg ?? null
+  const weightChange = latest?.weight_kg != null && previousWeight != null ? latest.weight_kg - previousWeight : null
+  const weightChangePct = weightChange !== null && previousWeight && previousWeight > 0 ? (weightChange / previousWeight) * 100 : null
 
   return (
     <section style={{ margin: '1.25rem 0', padding: '14px 16px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)' }}>
@@ -57,6 +60,7 @@ export default function AnthropometrySummary({
             {whtr != null && <div><div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>Waist/height</div><strong>{whtr.toFixed(2)}</strong></div>}
             {whr != null && <div><div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>Waist/hip</div><strong>{whr.toFixed(2)}</strong></div>}
           </div>
+          {weightChange !== null && <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>{lang === 'fr' ? 'Variation du poids depuis la mesure précédente' : 'Weight change since previous measurement'}: <strong>{weightChange > 0 ? '+' : ''}{weightChange.toFixed(1)} kg</strong>{weightChangePct !== null ? ` (${weightChangePct > 0 ? '+' : ''}${weightChangePct.toFixed(1)}%)` : ''}</p>}
           {!adult && <p style={{ fontSize: 11, color: 'var(--color-warning-text)', margin: '10px 0 0' }}>{lang === 'fr' ? 'Les seuils adultes de l’IMC ne sont pas appliqués. Utiliser un IMC-pour-l’âge selon les références pédiatriques validées.' : 'Adult BMI cut-offs are not applied. Use BMI-for-age with validated paediatric references.'}</p>}
           <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '10px 0 0' }}>{lang === 'fr' ? 'Les ratios sont des indicateurs de dépistage et ne constituent pas un diagnostic. Le tour de taille doit être mesuré au milieu entre la dernière côte palpable et la crête iliaque, en fin d’expiration normale.' : 'Ratios are screening indicators, not diagnoses. Measure waist midway between the lowest palpable rib and iliac crest at the end of a normal expiration.'}</p>
           <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '6px 0 0' }}>{lang === 'fr' ? 'Grossesse : ne pas utiliser l’IMC actuel pour conclure à une progression de l’obésité; se référer à l’IMC prégestationnel et à la prise de poids gestationnelle.' : 'Pregnancy: do not use current BMI to infer obesity progression; interpret using pre-pregnancy BMI and gestational weight gain.'}</p>
