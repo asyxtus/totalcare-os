@@ -113,7 +113,8 @@ Staging schema and workflow update:
 - Extended `public.vitals` with nullable `waist_cm` and `hip_cm`; existing `weight_kg` and `height_cm` remain the single source of truth.
 - Added positive-value/range constraints (0–300 cm) for waist and hip.
 - Added authenticated-only SECURITY DEFINER RPC overload `save_triage_idempotent_v2`, derived from the existing hardened triage RPC. It preserves the staff/clinic checks, idempotency, triage state transition and critical-value handling while incorporating waist/hip into validation, stored measurements and request hash. The original RPC remains for backward compatibility.
-- Updated the patient timeline RPC to include waist/hip and derived BMI, waist-to-height ratio and waist-to-hip ratio in the existing vitals event. The timeline remains SECURITY INVOKER and authenticated-only.
+- Updated the patient timeline RPC to include waist/hip and derived BMI, waist-to-height ratio and waist-to-hip ratio in the existing vitals event.
+- Added a legacy request-hash fallback for already-synced offline triage operations retried by an older encrypted outbox payload. It is accepted only when both new anthropometry values are null; newly captured values remain part of the full idempotency hash. The timeline remains SECURITY INVOKER and authenticated-only.
 - Online and offline triage forms now capture waist and optional hip circumference. Offline triage uses the v2 RPC; old queued payloads remain compatible because the new fields default to null.
 - Patient chart displays latest anthropometry and recent trend rows. Adult BMI categories are displayed only when age is at least 18; paediatric BMI-for-age is not calculated.
 - Documentation added in English and French, including measurement landmarks and clinical caveats.
@@ -122,7 +123,7 @@ No historical values were backfilled and no patient clinical records were change
 
 Verification:
 - Confirmed both new columns exist.
-- Confirmed the offline v2 RPC includes waist/hip in the insert and idempotency payload.
+- Confirmed the offline v2 RPC includes waist/hip in the insert and idempotency payload, validates both values, and permits legacy replay only for null waist/hip values.
 - Confirmed `save_triage_idempotent_v2` EXECUTE is granted to authenticated and denied to anon.
 - Confirmed timeline function includes waist-to-height and waist-to-hip calculations.
 - Formula spot-check: 80 kg / 1.70 m gives BMI 27.7; 88 cm / 170 cm gives waist-to-height ratio 0.52; 88 cm / 102 cm gives waist-to-hip ratio 0.86.
