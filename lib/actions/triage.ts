@@ -49,8 +49,6 @@ export async function saveTriageData(
       height_cm: num('height_cm'),
       waist_cm: waist,
       hip_cm: hip,
-      waist_cm: num('waist_cm'),
-      hip_cm: num('hip_cm'),
     })
     .select('flags')
     .single()
