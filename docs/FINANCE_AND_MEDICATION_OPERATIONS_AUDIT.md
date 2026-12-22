@@ -1,6 +1,6 @@
 # TotalCareOS Finance Control and Medication Operations Programme
 
-Status: initial financial-close and ward/emergency medication-supply foundations implemented on the feature branch and applied to staging. Preview build and user acceptance are pending.
+Status: initial financial-close and ward/emergency medication-supply foundations implemented on the feature branch and applied to staging. Vercel preview build is READY; user acceptance is pending.
 
 ## Programme objective
 
@@ -250,7 +250,7 @@ The inspected stock model is batch-centred and does not yet expose a first-class
 
 ### Not yet complete / next work
 
-1. Vercel preview build and TypeScript/lint verification are still pending. No production deployment has been made.
+1. Vercel preview build is READY for commit 91c7381. Next.js production build, lint and TypeScript checks passed. User acceptance is still required. No production deployment has been made. Preview: https://totalcare-7sxmfa8f9-asyxtus-projects.vercel.app
 2. Cashier closing still needs denomination counting, safe drops, authorized cash paid-outs, float movements, cashier handover and supervisor sign-off UX.
 3. Banking/mobile-money statement imports, bank reconciliation and bank account management are not yet implemented.
 4. The first business-day close snapshot covers cashier tender reconciliations and POS. Accounting journals, deposits/receivables, insurer remittances, supplier payables and full department-level reconciliation will be added with the accounting foundation.
