@@ -266,6 +266,7 @@ export default function InsuranceTab({ insurers, claims, outstandingInsurers, pe
   insurers: Insurer[];
   claims: Claim[];
   outstandingInsurers?: { insurer_id: string; name: string; total: number }[]
+  pendingAuthorizations?: PendingAuthorization[];
 }) {
   const lang = useLang()
   const router = useRouter()
