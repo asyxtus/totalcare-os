@@ -108,9 +108,9 @@ export default function InsuranceContractsPanel({ insurers, contracts, plans, ru
         <label><span style={label}>{fr ? 'Code exact du service (optionnel)' : 'Exact service code (optional)'}</span><input name="service_code" style={input} placeholder="e.g. ECG_12_LEAD" /></label>
         <label><span style={label}>{fr ? 'Priorité (plus petit = prioritaire)' : 'Priority (lower = earlier)'}</span><input name="priority" type="number" min="1" step="1" defaultValue="100" style={input} /></label>
         <label><span style={label}>{fr ? 'Couverture (%)' : 'Coverage (%)'}</span><input name="coverage_percentage" type="number" min="0" max="100" step="0.01" style={input} /></label>
-        <label><span style={label}>{fr ? 'Ticket modérateur (%)' : 'Co-pay (%)'}</span><input name="copay_percentage" type="number" min="0" max="100" step="0.01" defaultValue="0" style={input} /></label>
-        <label><span style={label}>{fr ? 'Ticket fixe (XAF)' : 'Fixed co-pay (XAF)'}</span><input name="copay_fixed_xaf" type="number" min="0" step="1" defaultValue="0" style={input} /></label>
-        <label><span style={label}>{fr ? 'Franchise (XAF)' : 'Deductible (XAF)'}</span><input name="deductible_xaf" type="number" min="0" step="1" defaultValue="0" style={input} /></label>
+        <label><span style={label}>{fr ? 'Ticket modérateur (%)' : 'Co-pay (%)'}</span><input name="copay_percentage" type="number" min="0" max="100" step="0.01" placeholder={fr ? "Hériter du plan" : "Inherit from plan"} style={input} /></label>
+        <label><span style={label}>{fr ? 'Ticket fixe (XAF)' : 'Fixed co-pay (XAF)'}</span><input name="copay_fixed_xaf" type="number" min="0" step="1" placeholder={fr ? "Hériter du plan" : "Inherit from plan"} style={input} /></label>
+        <label><span style={label}>{fr ? 'Franchise (XAF)' : 'Deductible (XAF)'}</span><input name="deductible_xaf" type="number" min="0" step="1" placeholder={fr ? "Hériter du plan" : "Inherit from plan"} style={input} /></label>
         <label><span style={label}>{fr ? 'Plafond / visite (XAF)' : 'Per-visit limit (XAF)'}</span><input name="per_visit_limit_xaf" type="number" min="0" step="1" style={input} /></label>
         <label><span style={label}>{fr ? 'Plafond annuel (XAF)' : 'Annual limit (XAF)'}</span><input name="annual_limit_xaf" type="number" min="0" step="1" style={input} /></label>
         <label><span style={label}>{fr ? 'Début de validité' : 'Effective from'} *</span><input name="effective_from" type="date" required defaultValue={selected!.effective_from} style={input} /></label>
