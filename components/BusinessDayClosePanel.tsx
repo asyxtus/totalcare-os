@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { finalizeBusinessDayCloseAction } from '@/lib/actions/billing'
 import { useLang } from '@/lib/i18n/LangContext'
@@ -19,12 +20,16 @@ export default function BusinessDayClosePanel({
   openShiftCount,
   unreviewedVarianceCount,
   existingClose,
+  posSalesCount,
+  posReconciliationComplete,
 }: {
   businessDate: string
   isAdmin: boolean
   openShiftCount: number
   unreviewedVarianceCount: number
   existingClose: { status: string; closed_at: string; summary: any } | null
+  posSalesCount: number
+  posReconciliationComplete: boolean
 }) {
   const lang = useLang()
   const router = useRouter()
@@ -34,7 +39,7 @@ export default function BusinessDayClosePanel({
   const [expanded, setExpanded] = useState(false)
 
   const finalized = existingClose?.status === 'finalized'
-  const canFinalize = isAdmin && !finalized && openShiftCount === 0 && unreviewedVarianceCount === 0
+  const canFinalize = isAdmin && !finalized && openShiftCount === 0 && unreviewedVarianceCount === 0 && posReconciliationComplete
   const tenders = (existingClose?.summary?.tenders ?? []) as TenderSummary[]
   const money = (value: number) => Number(value ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')
 
@@ -92,6 +97,11 @@ export default function BusinessDayClosePanel({
               <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Écarts non examinés' : 'Unreviewed variances'}</div>
               <strong style={{ fontSize: '18px', color: unreviewedVarianceCount ? 'var(--color-critical-text)' : 'var(--color-success-text)' }}>{unreviewedVarianceCount}</strong>
             </div>
+            <div style={{ padding: '9px 10px', background: 'var(--color-bg)', borderRadius: 'var(--radius-sm)' }}>
+              <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Ventes POS' : 'POS sales'}</div>
+              <strong style={{ fontSize: '18px', color: posReconciliationComplete ? 'var(--color-success-text)' : 'var(--color-warning-text)' }}>{posSalesCount}</strong>
+              <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{posReconciliationComplete ? (lang === 'fr' ? 'Rapprochées' : 'Reconciled') : (lang === 'fr' ? 'Rapprochement requis' : 'Reconciliation required')}</div>
+            </div>
           </div>
 
           {finalized && (
@@ -99,6 +109,17 @@ export default function BusinessDayClosePanel({
               <p style={{ fontSize: '12px', color: 'var(--color-success-text)', margin: '0 0 8px' }}>
                 {lang === 'fr' ? 'Clôture finalisée le' : 'Finalized at'} {new Date(existingClose!.closed_at).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')}
               </p>
+              {existingClose!.summary?.pos_reconciliation && (
+                <div style={{ margin: '10px 0', padding: '9px', background: 'var(--color-bg)', borderRadius: 'var(--radius-sm)' }}>
+                  <strong style={{ fontSize: '11px' }}>{lang === 'fr' ? 'Rapprochement POS' : 'POS reconciliation'}</strong>
+                  <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)', marginTop: '3px' }}>
+                    {lang === 'fr' ? 'Ventes' : 'Sales'}: {existingClose!.summary.pos_reconciliation.sales_count ?? 0}
+                    {' · '}{lang === 'fr' ? 'Espèces attendues' : 'Expected cash'}: {money(existingClose!.summary.pos_reconciliation.expected?.cash ?? 0)} FCFA
+                    {' · '}MoMo: {money(existingClose!.summary.pos_reconciliation.expected?.momo ?? 0)} FCFA
+                    {' · '}Orange Money: {money(existingClose!.summary.pos_reconciliation.expected?.orange_money ?? 0)} FCFA
+                  </div>
+                </div>
+              )}
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
                   <thead><tr><th style={{ textAlign: 'left', padding: '6px' }}>Tender</th><th style={{ textAlign: 'right', padding: '6px' }}>Expected</th><th style={{ textAlign: 'right', padding: '6px' }}>Declared</th><th style={{ textAlign: 'right', padding: '6px' }}>Variance</th></tr></thead>
@@ -117,6 +138,10 @@ export default function BusinessDayClosePanel({
             <div style={{ marginTop: '12px' }}>
               {openShiftCount > 0 && <p style={{ fontSize: '12px', color: 'var(--color-warning-text)', margin: '0 0 5px' }}>• {lang === 'fr' ? 'Tous les postes doivent être clôturés.' : 'All cashier shifts must be closed.'}</p>}
               {unreviewedVarianceCount > 0 && <p style={{ fontSize: '12px', color: 'var(--color-critical-text)', margin: '0 0 5px' }}>• {lang === 'fr' ? 'Les écarts doivent être examinés.' : 'Cash variances must be reviewed.'}</p>}
+              {!posReconciliationComplete && <p style={{ fontSize: '12px', color: 'var(--color-warning-text)', margin: '0 0 5px' }}>
+                • {lang === 'fr' ? 'Les ventes POS doivent être rapprochées par mode de paiement.' : 'POS sales must be reconciled by payment method.'}
+                {' '}<Link href={`/pharmacy/pos/sales?date=${businessDate}`} style={{ color: 'var(--color-accent)' }}>{lang === 'fr' ? 'Ouvrir le rapprochement POS' : 'Open POS reconciliation'}</Link>
+              </p>}
               <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
                 placeholder={lang === 'fr' ? 'Note de clôture (facultatif)' : 'Closing note (optional)'}
                 style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', margin: '7px 0', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', font: 'inherit', fontSize: '12px' }} />
