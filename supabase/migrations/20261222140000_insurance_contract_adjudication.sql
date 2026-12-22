@@ -15,7 +15,7 @@ alter table public.service_charges
 alter table public.service_charges
   drop constraint if exists service_charges_insurance_adjudication_status_check,
   add constraint service_charges_insurance_adjudication_status_check
-    check (insurance_adjudication_status in ('legacy','covered','excluded','pending_authorization','no_policy')),
+    check (insurance_adjudication_status in ('legacy','covered','excluded','pending_authorization','no_policy','authorization_denied')),
   drop constraint if exists service_charges_insurance_authorization_status_check,
   add constraint service_charges_insurance_authorization_status_check
     check (insurance_authorization_status in ('not_required','pending','approved','partially_approved','denied')),
@@ -26,6 +26,9 @@ alter table public.service_charges
 create index if not exists service_charges_insurance_pending_idx
   on public.service_charges(clinic_id, insurance_authorization_status, service_date)
   where insurer_pending_xaf > 0;
+
+create unique index if not exists service_charges_id_clinic_uidx
+  on public.service_charges(id, clinic_id);
 
 create table if not exists public.insurance_authorizations (
   id uuid primary key default gen_random_uuid(),
@@ -49,9 +52,6 @@ create table if not exists public.insurance_authorizations (
     foreign key(service_charge_id, clinic_id)
     references public.service_charges(id, clinic_id)
 );
-
-create unique index if not exists service_charges_id_clinic_uidx
-  on public.service_charges(id, clinic_id);
 
 alter table public.insurance_authorizations enable row level security;
 create policy insurance_authorizations_select_clinic on public.insurance_authorizations
@@ -323,6 +323,7 @@ begin
   select s.id,coalesce(s.active_role,s.role)::text into v_staff_id,v_role
   from public.staff s join public.clinics c on c.id=s.clinic_id and c.is_active
   where s.auth_user_id=v_uid and s.is_active
+    and s.clinic_id=public.current_staff_clinic_id()
     and coalesce(s.active_role,s.role)::text in ('admin','billing_clerk')
   order by s.id limit 1;
   if v_staff_id is null then raise exception 'Administrator or billing clerk access required' using errcode='42501'; end if;
@@ -358,7 +359,7 @@ begin
     insurer_pending_xaf=0,
     patient_portion_xaf=greatest(v_charge.amount_xaf-v_amount,0),
     insurance_authorization_status=v_status,
-    insurance_adjudication_status=case when v_amount=0 then 'excluded' else 'covered' end,
+    insurance_adjudication_status=case when p_decision='denied' then 'authorization_denied' else 'covered' end,
     insurance_adjudication_snapshot=insurance_adjudication_snapshot ||
       jsonb_build_object('authorization_status',v_status,'authorized_amount_xaf',v_amount,
         'authorization_reference',nullif(btrim(coalesce(p_insurer_reference,'')),'')),
