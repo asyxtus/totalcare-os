@@ -47,30 +47,33 @@ export async function addPatientInsuranceAction(patientId: string, formData: For
   const staff = await getCurrentStaff()
   const supabase = await createClient()
 
-  const insurerId = formData.get('insurer_id') as string
-  const policyNumber = (formData.get('policy_number') as string)?.trim()
-  const policyholderName = (formData.get('policyholder_name') as string)?.trim()
+  const insurerId = String(formData.get('insurer_id') ?? '').trim()
+  const policyNumber = String(formData.get('policy_number') ?? '').trim()
+  const policyholderName = String(formData.get('policyholder_name') ?? '').trim()
+  const contractPlanId = String(formData.get('contract_plan_id') ?? '').trim() || null
+  const coverageStartDate = String(formData.get('coverage_start_date') ?? '').trim()
+  const coverageEndDate = String(formData.get('coverage_end_date') ?? '').trim() || null
 
-  if (!insurerId) return { error: 'Sélectionnez un assureur.' }
-  if (!policyNumber) return { error: 'Le numéro de police est requis.' }
+  if (!insurerId) return { error: 'Select an insurer.' }
+  if (!policyNumber) return { error: 'Policy number is required.' }
+  if (!coverageStartDate || !/^\\d{4}-\\d{2}-\\d{2}$/.test(coverageStartDate)) return { error: 'Enter a valid coverage start date.' }
+  if (coverageEndDate && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(coverageEndDate) || coverageEndDate < coverageStartDate)) {
+    return { error: 'Coverage end date cannot precede its start date.' }
+  }
 
-  // Deactivate any existing active coverage first — only one active
-  // per patient at a time (enforced at the DB level too via a partial
-  // unique index), so switching insurers means retiring the old one.
-  await supabase.from('patient_insurance').update({ is_active: false }).eq('patient_id', patientId).eq('is_active', true)
-
-  const { error } = await supabase.from('patient_insurance').insert({
-    clinic_id: staff.clinicId,
-    patient_id: patientId,
-    insurer_id: insurerId,
-    policy_number: policyNumber,
-    policyholder_name: policyholderName || null,
-    created_by: staff.staffId,
+  const { error } = await supabase.rpc('enroll_patient_insurance_policy', {
+    p_patient_id: patientId,
+    p_insurer_id: insurerId,
+    p_policy_number: policyNumber,
+    p_policyholder_name: policyholderName || null,
+    p_contract_plan_id: contractPlanId,
+    p_coverage_start_date: coverageStartDate,
+    p_coverage_end_date: coverageEndDate,
   })
 
-  if (error) return friendlyError('addPatientInsurance', 'Impossible d\'enregistrer cette couverture.', error)
-
+  if (error) return friendlyError('enroll_patient_insurance_policy', 'Unable to save this insurance policy.', error)
   revalidatePath('/billing')
+  revalidatePath(`/patients/${patientId}`)
   return { success: true }
 }
 
