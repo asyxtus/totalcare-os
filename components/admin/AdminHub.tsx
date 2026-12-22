@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Users, Tags, FlaskConical, ScanLine, BedDouble, ScrollText, CalendarClock, type LucideIcon } from 'lucide-react'
+import { Users, Tags, FlaskConical, ScanLine, BedDouble, ScrollText, CalendarClock, ShieldCheck, type LucideIcon } from 'lucide-react'
 import { TabBar } from '@/components/ui'
 import StaffDirectory from './StaffDirectory'
 import type { StaffMember } from './StaffRow'
@@ -13,18 +13,21 @@ import InpatientPricingSection from './pricing/InpatientPricingSection'
 import ConsultationFollowupPricingSection from './pricing/ConsultationFollowupPricingSection'
 import AuditLogViewer from './AuditLogViewer'
 import type { AuditLogEntry } from '@/lib/actions/auditLog'
+import InsuranceContractsPanel from './InsuranceContractsPanel'
 
-type Tab = 'users' | 'services' | 'lab' | 'imaging' | 'inpatient' | 'followup' | 'audit'
+type Tab = 'users' | 'services' | 'lab' | 'imaging' | 'inpatient' | 'followup' | 'insurance' | 'audit'
 interface ServicePrice { id: string; service_name: string; category: string; price_xaf: number; direct_cost_xaf: number | null; is_active: boolean }
 interface ClinicTest { id: string; price_xaf: number; direct_cost_xaf: number | null; is_active: boolean; lab_test_catalog: any }
 interface ClinicPanel { id: string; price_xaf: number; direct_cost_xaf: number | null; is_active: boolean; lab_panels: any }
 interface CatalogTest { id: string; name_fr: string; name_en: string; category: string }
 interface Ward { id: string; name: string; code: string | null; daily_rate_xaf: number | null; is_active: boolean }
 
-export default function AdminHub({ role, staff, currentStaffId, services, clinicTests, clinicPanels, fullCatalog, imagingCatalog, wards, nursingRate, auditEntries, lang }: {
+export default function AdminHub({ role, staff, currentStaffId, services, clinicTests, clinicPanels, fullCatalog, imagingCatalog, wards, nursingRate, insurers, insuranceContracts, insurancePlans, insuranceRules, auditEntries, lang }: {
   role: 'admin' | 'auditor'; staff: StaffMember[]; currentStaffId: string
   services: ServicePrice[]; clinicTests: ClinicTest[]; clinicPanels: ClinicPanel[]; fullCatalog: CatalogTest[]
-  imagingCatalog: ImagingCatalogItem[]; wards: Ward[]; nursingRate: number | null; auditEntries: AuditLogEntry[]; lang: 'fr' | 'en'
+  imagingCatalog: ImagingCatalogItem[]; wards: Ward[]; nursingRate: number | null;
+  insurers: { id: string; name: string }[]; insuranceContracts: any[]; insurancePlans: any[]; insuranceRules: any[];
+  auditEntries: AuditLogEntry[]; lang: 'fr' | 'en'
 }) {
   const [tab, setTab] = useState<Tab>(role === 'auditor' ? 'audit' : 'users')
   const activeStaffCount = useMemo(() => staff.filter(s => s.is_active).length, [staff])
@@ -40,6 +43,7 @@ export default function AdminHub({ role, staff, currentStaffId, services, clinic
     { id: 'imaging', label: lang === 'fr' ? 'Imagerie' : 'Imaging', stat: activeImagingCount, statLabel: lang === 'fr' ? 'actifs' : 'active', icon: ScanLine },
     { id: 'inpatient', label: lang === 'fr' ? 'Hospitalisation' : 'Inpatient', stat: activeWardCount, statLabel: lang === 'fr' ? 'tarifés' : 'priced', icon: BedDouble },
     { id: 'followup', label: lang === 'fr' ? 'Suivi' : 'Follow-up', stat: 0, statLabel: lang === 'fr' ? 'règles' : 'rules', icon: CalendarClock },
+    { id: 'insurance', label: lang === 'fr' ? 'Contrats assurance' : 'Insurance contracts', stat: insuranceContracts.filter(c => c.status === 'active').length, statLabel: lang === 'fr' ? 'actifs' : 'active', icon: ShieldCheck },
     { id: 'audit', label: lang === 'fr' ? "Journal d'audit" : 'Audit Log', stat: auditEntries.length, statLabel: lang === 'fr' ? 'récentes' : 'recent', icon: ScrollText },
   ]
   const tabs = role === 'auditor' ? allTabs.filter(t => t.id === 'audit') : allTabs
@@ -54,6 +58,7 @@ export default function AdminHub({ role, staff, currentStaffId, services, clinic
     {tab === 'imaging' && <ImagingSection items={imagingCatalog} lang={lang} />}
     {tab === 'inpatient' && <InpatientPricingSection wards={wards} nursingRate={nursingRate} lang={lang} />}
     {tab === 'followup' && <ConsultationFollowupPricingSection lang={lang} />}
+    {tab === 'insurance' && <InsuranceContractsPanel insurers={insurers} contracts={insuranceContracts} plans={insurancePlans} rules={insuranceRules} lang={lang} />}
     {tab === 'audit' && <AuditLogViewer initialEntries={auditEntries} />}
   </div>
 }
