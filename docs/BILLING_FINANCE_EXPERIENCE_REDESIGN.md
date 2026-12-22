@@ -1,6 +1,6 @@
 # TotalCare OS Billing & Finance Experience Redesign
 
-Status: Phase 1 navigation accepted by Test Clinic user. Phase 2 insurance contract schema foundation added to staging; coverage adjudication and operational UI remain pending.
+Status: Phase 1 navigation accepted by Test Clinic user. Phase 2 contract/plan/rule administration UI and configuration lifecycle guard implemented on the feature branch and staging; coverage adjudication remains pending.
 Branch: `feature/billing-finance-experience`
 Scope: Test/Preview and existing staging project only. No Production database or deployment changes.
 
@@ -53,6 +53,22 @@ Security foundation:
 - Existing policies and financial records were not backfilled or altered.
 
 **Important:** this is a configuration data foundation only. It does not yet calculate coverage, alter service-charge payer splits, change invoices, or affect claims. Existing patient policies remain unlinked until a clinic administrator deliberately assigns a plan.
+
+### Contract administration UI and lifecycle guard implemented
+
+- Administration now includes an **Insurance contracts** workspace for clinic administrators.
+- Create insurer contracts as drafts, edit draft metadata and effective dates, and view contract status and reference details.
+- Define and edit named plans, including default coverage, per-visit deductible, annual/per-visit ceilings, percentage/fixed co-pay and member-card requirement.
+- Define contract-wide or plan-specific rules by service category and optional exact service code. Rules support exclusion, coverage percentage, co-pay, deductible, limits, priority, effective dates and pre-authorisation.
+- End a draft rule with an effective-to date rather than deleting it.
+- Review the contract, its effective dates, active plans and coverage rules before activation.
+- Activation is blocked unless at least one active plan exists.
+- Database triggers enforce draft-first creation, activation prerequisites and immutable active contract versions. Active contracts may be suspended or terminated; plan/rule changes require a new contract version.
+- Server actions derive the clinic and staff identity from the authenticated session and require the clinic administrator role. RLS remains clinic-scoped.
+
+Migration source: `supabase/migrations/20261222120000_insurance_contract_configuration_guard.sql`.
+
+**Scope boundary:** the UI configures rules but does not yet adjudicate a patient charge, update payer portions or change claims. Existing patient policies remain unchanged. Contract activation does not automatically link patients to a plan.
 
 ### Audit findings that drive the next implementation steps
 
