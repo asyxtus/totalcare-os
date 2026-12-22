@@ -154,6 +154,9 @@ as $function$
 declare
   v_pos record;
   v_pos_sales_count integer := 0;
+  v_pos_expected_cash numeric(14,2) := 0;
+  v_pos_expected_momo numeric(14,2) := 0;
+  v_pos_expected_orange numeric(14,2) := 0;
   v_pos_reconciliation record;
   v_pos_summary jsonb;
 begin
@@ -196,37 +199,63 @@ begin
       coalesce(sum(pos.total_amount_xaf) filter (where pos.payment_method::text = 'cash'),0),
       coalesce(sum(pos.total_amount_xaf) filter (where pos.payment_method::text = 'momo'),0),
       coalesce(sum(pos.total_amount_xaf) filter (where pos.payment_method::text = 'orange_money'),0)
-    into v_pos_sales_count, v_pos
+    into v_pos_sales_count, v_pos_expected_cash, v_pos_expected_momo, v_pos_expected_orange
     from public.pos_sales pos
     where pos.clinic_id = new.clinic_id
       and pos.status = 'completed'
       and (pos.created_at at time zone 'Africa/Douala')::date = new.business_date;
 
-    if v_pos_sales_count > 0 then
-      select * into v_pos_reconciliation
-      from public.pos_daily_reconciliations r
-      where r.clinic_id = new.clinic_id
-        and r.reconciliation_date = new.business_date;
+    select * into v_pos_reconciliation
+    from public.pos_daily_reconciliations r
+    where r.clinic_id = new.clinic_id
+      and r.reconciliation_date = new.business_date;
 
-      if v_pos_reconciliation.id is null then
-        raise exception 'Cannot finalize: pharmacy POS sales have not been reconciled';
-      end if;
+    if v_pos_sales_count > 0 and v_pos_reconciliation.id is null then
+      raise exception 'Cannot finalize: pharmacy POS sales have not been reconciled';
+    end if;
+
+    if v_pos_reconciliation.id is not null then
       if v_pos_reconciliation.expected_cash_xaf is null
          or v_pos_reconciliation.expected_momo_xaf is null
          or v_pos_reconciliation.expected_orange_money_xaf is null then
         raise exception 'Cannot finalize: POS reconciliation must be refreshed with tender-level expected amounts';
       end if;
-      if v_pos_reconciliation.expected_cash_xaf <> v_pos.coalesce
-         then null; end if;
+      if v_pos_reconciliation.expected_cash_xaf <> v_pos_expected_cash
+         or v_pos_reconciliation.expected_momo_xaf <> v_pos_expected_momo
+         or v_pos_reconciliation.expected_orange_money_xaf <> v_pos_expected_orange then
+        raise exception 'Cannot finalize: POS sales changed after reconciliation; reconcile POS again';
+      end if;
+      if v_pos_reconciliation.requires_review = true then
+        raise exception 'Cannot finalize: POS tender variances remain unreviewed';
+      end if;
+      if (coalesce(v_pos_reconciliation.cash_variance_xaf,0) <> 0
+          or coalesce(v_pos_reconciliation.momo_variance_xaf,0) <> 0
+          or coalesce(v_pos_reconciliation.orange_money_variance_xaf,0) <> 0)
+         and nullif(trim(v_pos_reconciliation.notes),'') is null then
+        raise exception 'Cannot finalize: explain POS tender variances before sign-off';
+      end if;
     end if;
 
     v_pos_summary := jsonb_build_object(
       'sales_count', v_pos_sales_count,
       'expected', jsonb_build_object(
-        'cash', coalesce(v_pos.sum,0),
-        'momo', coalesce(v_pos.sum_1,0),
-        'orange_money', coalesce(v_pos.sum_2,0)
+        'cash', v_pos_expected_cash,
+        'momo', v_pos_expected_momo,
+        'orange_money', v_pos_expected_orange
       ),
+      'counted', case when v_pos_reconciliation.id is null then '{}'::jsonb else jsonb_build_object(
+        'cash',v_pos_reconciliation.cash_counted_xaf,
+        'momo',v_pos_reconciliation.momo_counted_xaf,
+        'orange_money',v_pos_reconciliation.orange_money_counted_xaf
+      ) end,
+      'variance', case when v_pos_reconciliation.id is null then '{}'::jsonb else jsonb_build_object(
+        'cash',v_pos_reconciliation.cash_variance_xaf,
+        'momo',v_pos_reconciliation.momo_variance_xaf,
+        'orange_money',v_pos_reconciliation.orange_money_variance_xaf
+      ) end,
+      'notes', v_pos_reconciliation.notes,
+      'reconciled_by', v_pos_reconciliation.reconciled_by,
+      'reconciled_at', v_pos_reconciliation.reconciled_at,
       'reconciled', v_pos_sales_count = 0 or v_pos_reconciliation.id is not null
     );
     new.summary := coalesce(new.summary,'{}'::jsonb) || jsonb_build_object('pos_reconciliation',v_pos_summary);
