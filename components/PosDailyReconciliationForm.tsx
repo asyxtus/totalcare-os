@@ -111,7 +111,7 @@ export default function PosDailyReconciliationForm({
         </div>
         <div>
           <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>{varianceLabel}</span>
-          <strong style={{ fontFamily: 'var(--font-mono)', color: variance === 0 ? 'var(--color-success-text)' : 'var(--color-critical-text)' }}>
+          <strong style={{ fontFamily: 'var(--font-mono)', color: hasVariance ? 'var(--color-critical-text)' : 'var(--color-success-text)' }}>
             {variance > 0 ? '+' : ''}{money(variance)} FCFA
           </strong>
         </div>
