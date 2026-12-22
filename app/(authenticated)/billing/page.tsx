@@ -68,7 +68,7 @@ export default async function BillingPage() {
   const [businessYear, businessMonth, businessDay] = businessDate.split('-').map(Number)
   const businessDayStart = new Date(Date.UTC(businessYear, businessMonth - 1, businessDay) - 60 * 60 * 1000)
   const businessDayEnd = new Date(businessDayStart.getTime() + 24 * 60 * 60 * 1000)
-  const [businessCloseResult, openShiftResult, varianceResult] = staff.role === 'admin'
+  const [businessCloseResult, openShiftResult, varianceResult, posSalesResult, posReconciliationResult] = staff.role === 'admin'
     ? await Promise.all([
         supabase.from('business_day_closings')
           .select('status, closed_at, summary')
@@ -87,11 +87,46 @@ export default async function BillingPage() {
           .is('reviewed_at', null)
           .gte('closed_at', businessDayStart.toISOString())
           .lt('closed_at', businessDayEnd.toISOString()),
+        supabase.from('pos_sales')
+          .select('payment_method, total_amount_xaf')
+          .eq('clinic_id', staff.clinicId)
+          .eq('status', 'completed')
+          .gte('created_at', businessDayStart.toISOString())
+          .lt('created_at', businessDayEnd.toISOString()),
+        supabase.from('pos_daily_reconciliations')
+          .select('expected_cash_xaf, expected_momo_xaf, expected_orange_money_xaf, cash_variance_xaf, momo_variance_xaf, orange_money_variance_xaf, requires_review, notes')
+          .eq('clinic_id', staff.clinicId)
+          .eq('reconciliation_date', businessDate)
+          .maybeSingle(),
       ])
-    : [{ data: null }, { data: [] }, { data: [] }]
+    : [{ data: null }, { data: [] }, { data: [] }, { data: [] }, { data: null }]
   const businessClose = businessCloseResult.data
   const openShiftCount = openShiftResult.data?.length ?? 0
   const unreviewedVarianceCount = varianceResult.data?.length ?? 0
+  const posSales = posSalesResult.data ?? []
+  const posExpected = { cash: 0, momo: 0, orange_money: 0 }
+  for (const sale of posSales as any[]) {
+    if (sale.payment_method in posExpected) {
+      posExpected[sale.payment_method as keyof typeof posExpected] += Number(sale.total_amount_xaf ?? 0)
+    }
+  }
+  const posReconciliation = posReconciliationResult.data
+  const posReconciliationComplete = posSales.length === 0 || Boolean(
+    posReconciliation
+    && posReconciliation.expected_cash_xaf !== null
+    && posReconciliation.expected_momo_xaf !== null
+    && posReconciliation.expected_orange_money_xaf !== null
+    && Number(posReconciliation.expected_cash_xaf) === posExpected.cash
+    && Number(posReconciliation.expected_momo_xaf) === posExpected.momo
+    && Number(posReconciliation.expected_orange_money_xaf) === posExpected.orange_money
+    && !posReconciliation.requires_review
+    && (
+      (Number(posReconciliation.cash_variance_xaf ?? 0) === 0
+        && Number(posReconciliation.momo_variance_xaf ?? 0) === 0
+        && Number(posReconciliation.orange_money_variance_xaf ?? 0) === 0)
+      || Boolean(posReconciliation.notes?.trim())
+    )
+  )
 
   const todayStart = new Date()
   todayStart.setUTCHours(-1, 0, 0, 0)
@@ -498,6 +533,8 @@ export default async function BillingPage() {
           isAdmin
           openShiftCount={openShiftCount}
           unreviewedVarianceCount={unreviewedVarianceCount}
+          posSalesCount={posSales.length}
+          posReconciliationComplete={posReconciliationComplete}
           existingClose={businessClose as any}
         />
       )}
