@@ -258,7 +258,7 @@ export async function closeShift(shiftId: string, formData: FormData) {
 export async function finalizeBusinessDayCloseAction(businessDate: string, notes: string) {
   const staff = await getCurrentStaff()
   if (staff.role !== 'admin') return { error: 'Seul un administrateur peut clôturer la journée de la clinique.' }
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(businessDate)) return { error: 'Date de clôture invalide.' }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) return { error: 'Date de clôture invalide.' }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('finalize_business_day_close', {
