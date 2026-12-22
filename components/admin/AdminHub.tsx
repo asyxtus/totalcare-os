@@ -49,7 +49,7 @@ export default function AdminHub({ role, staff, currentStaffId, services, clinic
   const tabs = role === 'auditor' ? allTabs.filter(t => t.id === 'audit') : allTabs
 
   return <div>
-    {tabs.length > 1 && <><div style={{ display: 'grid', gridTemplateColumns: `repeat(${tabs.length}, 1fr)`, gap: 10, marginBottom: '1.5rem' }}>
+    {tabs.length > 1 && <><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 10, marginBottom: '1.5rem' }}>
       {tabs.map(t => { const Icon = t.icon; const active = tab === t.id; return <button key={t.id} onClick={() => setTab(t.id)} className="card card-interactive" style={{ textAlign:'left', padding:'14px 16px', cursor:'pointer', background:active?'var(--color-accent)':'var(--color-surface)', borderColor:active?'var(--color-accent)':'var(--color-border)' }}><div style={{display:'flex',justifyContent:'space-between'}}><p style={{fontSize:20,fontWeight:700,margin:0,color:active?'var(--color-accent-text-on)':'var(--color-text-primary)'}}>{t.stat}</p><Icon size={16} aria-hidden style={{color:active?'var(--color-accent-text-on)':'var(--color-text-secondary)'}} /></div><p style={{fontSize:12,margin:'2px 0 0',color:active?'var(--color-accent-text-on)':'var(--color-text-secondary)'}}>{t.label} · {t.statLabel}</p></button> })}
     </div><TabBar tabs={tabs} active={tab} onChange={setTab} /></>}
     {tab === 'users' && <StaffDirectory staff={staff} currentStaffId={currentStaffId} lang={lang} />}
