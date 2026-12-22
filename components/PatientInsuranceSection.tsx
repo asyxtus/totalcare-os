@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { addPatientInsuranceAction } from '@/lib/actions/insurance'
 import { useLang } from '@/lib/i18n/LangContext'
 
@@ -28,6 +29,7 @@ export default function PatientInsuranceSection({
   onSuccess: () => void
 }) {
   const lang = useLang()
+  const router = useRouter()
   const fr = lang === 'fr'
   const PAYER_TYPE_LABELS: Record<string, string> = {
     private_insurance: fr ? 'Assurance privée' : 'Private insurance',
@@ -55,6 +57,7 @@ export default function PatientInsuranceSection({
       setOpen(false)
       setInsurerId('')
       onSuccess()
+      router.refresh()
     }
   }
 
