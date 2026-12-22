@@ -39,6 +39,7 @@ export default function InsuranceContractsPanel({ insurers, contracts, plans, ru
   const [showContractForm, setShowContractForm] = useState(false)
   const [editingContract, setEditingContract] = useState<Contract | null>(null)
   const [showPlanForm, setShowPlanForm] = useState(false)
+  const [editingPlan, setEditingPlan] = useState<Plan | null>(null)
   const [showRuleForm, setShowRuleForm] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -78,21 +79,21 @@ export default function InsuranceContractsPanel({ insurers, contracts, plans, ru
     </form>
   }
 
-  function PlanForm() {
-    return <form action={fd => run(() => saveInsurancePlanAction(selected!.id, null, fd))} style={{ ...panel, marginTop: 10 }}>
-      <strong style={{ fontSize: 12 }}>{fr ? 'Ajouter un plan' : 'Add a plan'}</strong>
+  function PlanForm({ value }: { value?: Plan | null }) {
+    return <form action={fd => run(() => saveInsurancePlanAction(selected!.id, value?.id ?? null, fd))} style={{ ...panel, marginTop: 10 }}>
+      <strong style={{ fontSize: 12 }}>{value ? (fr ? 'Modifier le plan' : 'Edit plan') : (fr ? 'Ajouter un plan' : 'Add a plan')}</strong>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 8, marginTop: 10 }}>
-        <label><span style={label}>Plan code *</span><input name="plan_code" required style={input} placeholder="STANDARD" /></label>
-        <label><span style={label}>{fr ? 'Nom du plan' : 'Plan name'} *</span><input name="name" required style={input} /></label>
-        <label><span style={label}>{fr ? 'Couverture par défaut (%)' : 'Default coverage (%)'}</span><input name="default_coverage_percentage" type="number" min="0" max="100" step="0.01" style={input} /></label>
-        <label><span style={label}>{fr ? 'Franchise / visite (XAF)' : 'Deductible / visit (XAF)'}</span><input name="deductible_per_visit_xaf" type="number" min="0" step="1" defaultValue="0" style={input} /></label>
-        <label><span style={label}>{fr ? 'Plafond annuel (XAF)' : 'Annual limit (XAF)'}</span><input name="annual_benefit_limit_xaf" type="number" min="0" step="1" style={input} /></label>
-        <label><span style={label}>{fr ? 'Plafond par visite (XAF)' : 'Per-visit limit (XAF)'}</span><input name="per_visit_limit_xaf" type="number" min="0" step="1" style={input} /></label>
-        <label><span style={label}>{fr ? 'Ticket modérateur (%)' : 'Co-pay (%)'}</span><input name="default_copay_percentage" type="number" min="0" max="100" step="0.01" defaultValue="0" style={input} /></label>
-        <label><span style={label}>{fr ? 'Ticket fixe (XAF)' : 'Fixed co-pay (XAF)'}</span><input name="default_copay_fixed_xaf" type="number" min="0" step="1" defaultValue="0" style={input} /></label>
+        <label><span style={label}>Plan code *</span><input name="plan_code" required style={input} defaultValue={value?.plan_code ?? ''} placeholder="STANDARD" /></label>
+        <label><span style={label}>{fr ? 'Nom du plan' : 'Plan name'} *</span><input name="name" required style={input} defaultValue={value?.name ?? ''} /></label>
+        <label><span style={label}>{fr ? 'Couverture par défaut (%)' : 'Default coverage (%)'}</span><input name="default_coverage_percentage" type="number" min="0" max="100" step="0.01" defaultValue={value?.default_coverage_percentage ?? ''} style={input} /></label>
+        <label><span style={label}>{fr ? 'Franchise / visite (XAF)' : 'Deductible / visit (XAF)'}</span><input name="deductible_per_visit_xaf" type="number" min="0" step="1" defaultValue={value?.deductible_per_visit_xaf ?? 0} style={input} /></label>
+        <label><span style={label}>{fr ? 'Plafond annuel (XAF)' : 'Annual limit (XAF)'}</span><input name="annual_benefit_limit_xaf" type="number" min="0" step="1" defaultValue={value?.annual_benefit_limit_xaf ?? ''} style={input} /></label>
+        <label><span style={label}>{fr ? 'Plafond par visite (XAF)' : 'Per-visit limit (XAF)'}</span><input name="per_visit_limit_xaf" type="number" min="0" step="1" defaultValue={value?.per_visit_limit_xaf ?? ''} style={input} /></label>
+        <label><span style={label}>{fr ? 'Ticket modérateur (%)' : 'Co-pay (%)'}</span><input name="default_copay_percentage" type="number" min="0" max="100" step="0.01" defaultValue={value?.default_copay_percentage ?? 0} style={input} /></label>
+        <label><span style={label}>{fr ? 'Ticket fixe (XAF)' : 'Fixed co-pay (XAF)'}</span><input name="default_copay_fixed_xaf" type="number" min="0" step="1" defaultValue={value?.default_copay_fixed_xaf ?? 0} style={input} /></label>
       </div>
-      <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, marginTop: 9 }}><input type="checkbox" name="requires_member_card" />{fr ? 'Carte de membre obligatoire' : 'Member card required'}</label>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 7, marginTop: 10 }}><button type="button" style={button} onClick={() => setShowPlanForm(false)}>{fr ? 'Annuler' : 'Cancel'}</button><button disabled={pending} type="submit" style={primary}>{fr ? 'Ajouter le plan' : 'Add plan'}</button></div>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, marginTop: 9 }}><input type="checkbox" name="requires_member_card" defaultChecked={value?.requires_member_card ?? false} />{fr ? 'Carte de membre obligatoire' : 'Member card required'}</label>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 7, marginTop: 10 }}><button type="button" style={button} onClick={() => { setShowPlanForm(false); setEditingPlan(null) }}>{fr ? 'Annuler' : 'Cancel'}</button><button disabled={pending} type="submit" style={primary}>{value ? (fr ? 'Enregistrer' : 'Save changes') : (fr ? 'Ajouter le plan' : 'Add plan')}</button></div>
     </form>
   }
 
@@ -134,7 +135,7 @@ export default function InsuranceContractsPanel({ insurers, contracts, plans, ru
     {editingContract && <ContractForm value={editingContract} />}
     {contracts.length === 0 ? <div style={{ ...panel, textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 12 }}>{fr ? 'Aucun contrat. Créez un brouillon pour commencer.' : 'No contracts yet. Create a draft to get started.'}</div> : <>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 8, marginBottom: 12 }}>
-        {contracts.map(c => <button key={c.id} onClick={() => { setSelectedId(c.id); setShowPlanForm(false); setShowRuleForm(false); setError(null) }} style={{ ...panel, textAlign: 'left', cursor: 'pointer', margin: 0, borderColor: (selected?.id === c.id) ? 'var(--color-accent)' : 'var(--color-border)' }}>
+        {contracts.map(c => <button key={c.id} onClick={() => { setSelectedId(c.id); setShowPlanForm(false); setEditingPlan(null); setShowRuleForm(false); setError(null) }} style={{ ...panel, textAlign: 'left', cursor: 'pointer', margin: 0, borderColor: (selected?.id === c.id) ? 'var(--color-accent)' : 'var(--color-border)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><strong style={{ fontSize: 12 }}>{c.name}</strong><span style={{ fontSize: 10, color: c.status === 'active' ? 'var(--color-success-text)' : 'var(--color-text-secondary)' }}>{c.status.toUpperCase()}</span></div>
           <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 5 }}>{insurerNames.get(c.insurer_id) ?? 'Insurer'} · {c.contract_code}</div>
           <div style={{ fontSize: 10, color: 'var(--color-text-secondary)', marginTop: 4 }}>{c.effective_from} → {c.effective_to ?? (fr ? 'Sans date de fin' : 'No end date')}</div>
@@ -151,10 +152,10 @@ export default function InsuranceContractsPanel({ insurers, contracts, plans, ru
         </div>
         {selected.status === 'draft' && <div style={{ marginTop: 12, padding: 10, borderRadius: 8, background: 'var(--color-bg)', fontSize: 11, color: 'var(--color-text-secondary)' }}>{fr ? 'Revue avant activation : vérifiez l’assureur, les dates, les plans actifs et les règles. Les contrats actifs deviennent non modifiables ; toute modification future doit être publiée dans une nouvelle version.' : 'Pre-activation review: verify insurer, dates, active plans and rules. Active contracts are locked; future changes must be published as a new version.'}</div>}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 8 }}><strong style={{ fontSize: 13 }}>{fr ? 'Plans' : 'Plans'} ({contractPlans.length})</strong>{selected.status === 'draft' && <button style={button} onClick={() => setShowPlanForm(!showPlanForm)}>+ {fr ? 'Ajouter un plan' : 'Add plan'}</button>}</div>
-        {showPlanForm && <PlanForm />}
+        {showPlanForm && <PlanForm />}{editingPlan && <PlanForm value={editingPlan} />}
         {contractPlans.length === 0 ? <p style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{fr ? 'Aucun plan défini.' : 'No plans defined yet.'}</p> : contractPlans.map(p => <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '9px 0', borderTop: '1px solid var(--color-border-subtle)', alignItems: 'center' }}>
           <div><strong style={{ fontSize: 12 }}>{p.plan_code} — {p.name}</strong><div style={{ fontSize: 10, color: 'var(--color-text-secondary)', marginTop: 3 }}>{p.default_coverage_percentage == null ? '—' : p.default_coverage_percentage + '%'} · {fr ? 'Franchise' : 'Deductible'}: {money(p.deductible_per_visit_xaf)} · {fr ? 'Plafond annuel' : 'Annual limit'}: {money(p.annual_benefit_limit_xaf)} · {fr ? 'Ticket' : 'Co-pay'}: {p.default_copay_percentage}%</div></div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span style={{ fontSize: 10, color: p.status === 'active' ? 'var(--color-success-text)' : 'var(--color-text-secondary)' }}>{p.status}</span>{selected.status === 'draft' && <button style={button} onClick={() => run(() => setInsurancePlanStatusAction(selected.id, p.id, p.status === 'active' ? 'inactive' : 'active'))}>{p.status === 'active' ? (fr ? 'Désactiver' : 'Deactivate') : (fr ? 'Activer' : 'Activate')}</button>}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ fontSize: 10, color: p.status === 'active' ? 'var(--color-success-text)' : 'var(--color-text-secondary)' }}>{p.status}</span>{selected.status === 'draft' && <><button style={button} onClick={() => { setEditingPlan(p); setShowPlanForm(false) }}>{fr ? 'Modifier' : 'Edit'}</button><button style={button} onClick={() => run(() => setInsurancePlanStatusAction(selected.id, p.id, p.status === 'active' ? 'inactive' : 'active'))}>{p.status === 'active' ? (fr ? 'Désactiver' : 'Deactivate') : (fr ? 'Activer' : 'Activate')}</button></>}</div>
         </div>)}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 8 }}><strong style={{ fontSize: 13 }}>{fr ? 'Règles de couverture' : 'Coverage rules'} ({contractRules.length})</strong>{selected.status === 'draft' && <button style={button} onClick={() => setShowRuleForm(!showRuleForm)}>+ {fr ? 'Ajouter une règle' : 'Add rule'}</button>}</div>
         {showRuleForm && <RuleForm />}
