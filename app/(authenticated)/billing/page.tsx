@@ -320,6 +320,43 @@ export default async function BillingPage() {
     }
   }
 
+  // Pre-authorisation requests are held outside insurer receivables until resolved.
+  const { data: pendingAuthorizationRows, error: authorizationQueueError } = await supabase
+    .from('insurance_authorizations')
+    .select('id, service_charge_id, insurer_id, policy_id, requested_amount_xaf')
+    .eq('clinic_id', staff.clinicId).eq('status', 'pending')
+    .order('requested_at', { ascending: true })
+  if (authorizationQueueError) rpcErrors.push(`insurance_authorizations: ${authorizationQueueError.message}`)
+  const authorizationChargeIds = (pendingAuthorizationRows ?? []).map(a => a.service_charge_id)
+  const authorizationPatientIds = new Set<string>()
+  const authorizationInsurerIds = [...new Set((pendingAuthorizationRows ?? []).map(a => a.insurer_id))]
+  const authorizationPolicyIds = [...new Set((pendingAuthorizationRows ?? []).map(a => a.policy_id).filter(Boolean))]
+  const { data: authorizationCharges } = authorizationChargeIds.length
+    ? await supabase.from('service_charges').select('id, description, patient_id').eq('clinic_id', staff.clinicId).in('id', authorizationChargeIds)
+    : { data: [] as any[] }
+  for (const charge of authorizationCharges ?? []) authorizationPatientIds.add(charge.patient_id)
+  const { data: authorizationPatients } = authorizationPatientIds.size
+    ? await supabase.from('patients').select('id, full_name, patient_code').eq('clinic_id', staff.clinicId).in('id', [...authorizationPatientIds])
+    : { data: [] as any[] }
+  const { data: authorizationInsurers } = authorizationInsurerIds.length
+    ? await supabase.from('insurers').select('id, name').eq('clinic_id', staff.clinicId).in('id', authorizationInsurerIds)
+    : { data: [] as any[] }
+  const { data: authorizationPolicies } = authorizationPolicyIds.length
+    ? await supabase.from('patient_insurance').select('id, policy_number').eq('clinic_id', staff.clinicId).in('id', authorizationPolicyIds as string[])
+    : { data: [] as any[] }
+  const pendingAuthorizations = (pendingAuthorizationRows ?? []).map(a => {
+    const charge = (authorizationCharges ?? []).find(c => c.id === a.service_charge_id)
+    const patient = (authorizationPatients ?? []).find(p => p.id === charge?.patient_id)
+    const insurer = (authorizationInsurers ?? []).find(i => i.id === a.insurer_id)
+    const policy = (authorizationPolicies ?? []).find(p => p.id === a.policy_id)
+    return {
+      id: a.id, service_charge_id: a.service_charge_id, requested_amount_xaf: Number(a.requested_amount_xaf),
+      insurer_name: insurer?.name ?? '—', description: charge?.description ?? '—',
+      patient_name: patient?.full_name ?? '—', patient_code: patient?.patient_code ?? '—',
+      policy_number: policy?.policy_number ?? null,
+    }
+  })
+
   const insuranceContent = (
     <InsuranceTab
       insurers={insurersData ?? []}
