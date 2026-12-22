@@ -130,7 +130,7 @@ function IssueFromWardStockForm({
       : ['ward','emergency','pharmacy'].includes(location.location_type)
   )
 
-  if (!item.product_id || remaining <= 0) return null
+  if (!['admin','pharmacist','nurse'].includes(currentStaffRole) || !item.product_id || remaining <= 0) return null
   if (controlledBlocked) {
     return <p style={{ fontSize: '10px', color: 'var(--color-warning-text)', margin: '8px 0 0' }}>
       {lang === 'fr'
