@@ -42,17 +42,24 @@ export default async function EndOfDayReportPage({
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) notFound()
 
-  const [methodRes, cashierRes, categoryRes, shiftsRes, clinicRes] = await Promise.all([
+  const [year, month, day] = date.split('-').map(Number)
+  const dateStart = new Date(Date.UTC(year, month - 1, day) - 60 * 60 * 1000)
+  const dateEnd = new Date(dateStart.getTime() + 24 * 60 * 60 * 1000)
+  const startIso = dateStart.toISOString()
+  const endIso = dateEnd.toISOString()
+
+  const [methodRes, cashierRes, categoryRes, shiftsRes, clinicRes, businessCloseRes] = await Promise.all([
     supabase.rpc('eod_revenue_by_method', { p_clinic_id: staff.clinicId, p_date: date }),
     supabase.rpc('eod_revenue_by_cashier', { p_clinic_id: staff.clinicId, p_date: date }),
     supabase.rpc('eod_revenue_by_category', { p_clinic_id: staff.clinicId, p_date: date }),
     supabase
       .from('cashier_shifts')
-      .select('id, staff_id, opened_at, closed_at, opening_cash_xaf, expected_cash_xaf, closing_cash_xaf, variance_xaf, status')
+      .select('id, staff_id, closed_by, opened_at, closed_at, opening_cash_xaf, expected_cash_xaf, closing_cash_xaf, variance_xaf, status, requires_review, reviewed_at')
       .eq('clinic_id', staff.clinicId)
-      .gte('opened_at', `${date}T00:00:00Z`)
-      .lte('opened_at', `${date}T23:59:59Z`),
+      .or(`and(opened_at.gte.${startIso},opened_at.lt.${endIso}),and(closed_at.gte.${startIso},closed_at.lt.${endIso})`),
     supabase.from('clinics').select('name, city, quartier, phone').eq('id', staff.clinicId).maybeSingle(),
+    supabase.from('business_day_closings').select('status, closed_at, closed_by, summary, notes')
+      .eq('clinic_id', staff.clinicId).eq('business_date', date).maybeSingle(),
   ])
 
   const byMethod = methodRes.data ?? []
@@ -66,6 +73,23 @@ export default async function EndOfDayReportPage({
     ? await supabase.from('staff').select('id, full_name').in('id', shiftStaffIds)
     : { data: [] }
   const staffNameById = new Map((shiftStaffRows ?? []).map((s: any) => [s.id, s.full_name]))
+  const shiftIds = shifts.map((shift: any) => shift.id)
+  const { data: tenderRows } = shiftIds.length
+    ? await supabase.from('cashier_shift_tender_reconciliations')
+        .select('shift_id, tender_code, expected_amount_xaf, declared_amount_xaf, variance_xaf, transaction_count, provider_reference, notes')
+        .in('shift_id', shiftIds)
+    : { data: [] }
+  const tenderRowsByShift = new Map<string, any[]>()
+  for (const row of tenderRows ?? []) {
+    const rows = tenderRowsByShift.get(row.shift_id) ?? []
+    rows.push(row)
+    tenderRowsByShift.set(row.shift_id, rows)
+  }
+  const closeActorIds = [businessCloseRes.data?.closed_by].filter(Boolean)
+  const { data: closeActorRows } = closeActorIds.length
+    ? await supabase.from('staff').select('id, full_name').in('id', closeActorIds)
+    : { data: [] }
+  const closeActorName = closeActorRows?.[0]?.full_name ?? '—'
 
   const grandTotal = byMethod.reduce((sum: number, m: any) => sum + Number(m.total_xaf), 0)
   const cashTotal = Number(byMethod.find((m: any) => m.method === 'cash')?.total_xaf ?? 0)
@@ -82,7 +106,7 @@ export default async function EndOfDayReportPage({
   const L = {
     reportTitle: lang === 'fr' ? 'RAPPORT DE FIN DE JOURNÉE' : 'END-OF-DAY CASH REPORT',
     totalCollected: lang === 'fr' ? 'Total encaissé' : 'Total collected',
-    cashExpected: lang === 'fr' ? '💵 Espèces attendues en caisse' : '💵 Cash expected in drawer',
+    cashExpected: lang === 'fr' ? '💵 Encaissements en espèces (hors fonds initial)' : '💵 Cash collections (excluding opening float)',
     byMethod: lang === 'fr' ? 'Par mode de paiement' : 'By payment method',
     method: lang === 'fr' ? 'Mode' : 'Method',
     transactions: 'Transactions',
@@ -94,6 +118,10 @@ export default async function EndOfDayReportPage({
     byCategory: lang === 'fr' ? 'Par catégorie' : 'By category',
     category: lang === 'fr' ? 'Catégorie' : 'Category',
     reconciliation: lang === 'fr' ? 'Clôtures de caisse' : 'Shift reconciliation',
+    tenderReconciliation: lang === 'fr' ? 'Rapprochement par mode de paiement' : 'Tender-by-tender reconciliation',
+    businessDay: lang === 'fr' ? 'Validation de la journée clinique' : 'Clinic business-day sign-off',
+    finalized: lang === 'fr' ? 'Journée clôturée' : 'Business day finalized',
+    pendingClose: lang === 'fr' ? 'Clôture finale en attente' : 'Final close pending',
     openingFloat: lang === 'fr' ? 'Fond de caisse' : 'Opening float',
     expected: lang === 'fr' ? 'Attendu' : 'Expected',
     counted: lang === 'fr' ? 'Compté' : 'Counted',
@@ -200,7 +228,7 @@ export default async function EndOfDayReportPage({
       {shifts.length > 0 && (
         <>
           <h2 style={{ fontSize: '14px', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>{L.reconciliation}</h2>
-          <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '24px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '18px' }}>
             <thead>
               <tr>
                 <th style={th}>{L.cashier}</th>
@@ -216,9 +244,9 @@ export default async function EndOfDayReportPage({
                 return (
                   <tr key={s.id}>
                     <td style={td}>{staffNameById.get(s.staff_id) ?? '—'}{s.status !== 'closed' ? L.open : ''}</td>
-                    <td style={tdRight}>{s.opening_cash_xaf != null ? `${fmt(Number(s.opening_cash_xaf))}` : '—'}</td>
-                    <td style={tdRight}>{s.expected_cash_xaf != null ? `${fmt(Number(s.expected_cash_xaf))}` : '—'}</td>
-                    <td style={tdRight}>{s.closing_cash_xaf != null ? `${fmt(Number(s.closing_cash_xaf))}` : '—'}</td>
+                    <td style={tdRight}>{s.opening_cash_xaf != null ? fmt(Number(s.opening_cash_xaf)) : '—'}</td>
+                    <td style={tdRight}>{s.expected_cash_xaf != null ? fmt(Number(s.expected_cash_xaf)) : '—'}</td>
+                    <td style={tdRight}>{s.closing_cash_xaf != null ? fmt(Number(s.closing_cash_xaf)) : '—'}</td>
                     <td style={{ ...tdRight, fontWeight: 700, color: variance === 0 ? '#166534' : '#b91c1c' }}>
                       {s.variance_xaf != null ? `${variance > 0 ? '+' : ''}${fmt(variance)}` : '—'}
                     </td>
@@ -227,8 +255,44 @@ export default async function EndOfDayReportPage({
               })}
             </tbody>
           </table>
+
+          <h2 style={{ fontSize: '14px', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>{L.tenderReconciliation}</h2>
+          <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '24px' }}>
+            <thead><tr>
+              <th style={th}>{L.cashier}</th><th style={th}>{L.method}</th>
+              <th style={{ ...th, textAlign: 'right' }}>{L.expected}</th>
+              <th style={{ ...th, textAlign: 'right' }}>{L.counted}</th>
+              <th style={{ ...th, textAlign: 'right' }}>{L.variance}</th>
+            </tr></thead>
+            <tbody>
+              {shifts.flatMap((s: any) => (tenderRowsByShift.get(s.id) ?? []).map((t: any) => (
+                <tr key={`${s.id}-${t.tender_code}`}>
+                  <td style={td}>{staffNameById.get(s.staff_id) ?? '—'}</td>
+                  <td style={td}>{METHOD_LABELS[t.tender_code]?.[lang] ?? t.tender_code}</td>
+                  <td style={tdRight}>{fmt(Number(t.expected_amount_xaf))}</td>
+                  <td style={tdRight}>{fmt(Number(t.declared_amount_xaf))}</td>
+                  <td style={{ ...tdRight, fontWeight: 700, color: Number(t.variance_xaf) === 0 ? '#166534' : '#b91c1c' }}>
+                    {Number(t.variance_xaf) > 0 ? '+' : ''}{fmt(Number(t.variance_xaf))}
+                  </td>
+                </tr>
+              )))}
+            </tbody>
+          </table>
         </>
       )}
+
+      <section style={{ border: '1px solid #999', padding: '10px 12px', marginBottom: '22px', pageBreakInside: 'avoid' }}>
+        <h2 style={{ fontSize: '13px', margin: '0 0 6px', textTransform: 'uppercase' }}>{L.businessDay}</h2>
+        <p style={{ fontSize: '12px', margin: 0, fontWeight: 700, color: businessCloseRes.data?.status === 'finalized' ? '#166534' : '#92400e' }}>
+          {businessCloseRes.data?.status === 'finalized' ? L.finalized : L.pendingClose}
+        </p>
+        {businessCloseRes.data?.status === 'finalized' && (
+          <p style={{ fontSize: '11px', margin: '5px 0 0' }}>
+            {lang === 'fr' ? 'Validé par' : 'Signed off by'}: {closeActorName} · {new Date(businessCloseRes.data.closed_at).toLocaleString(locale)}
+          </p>
+        )}
+        {businessCloseRes.data?.notes && <p style={{ fontSize: '11px', margin: '5px 0 0' }}>{businessCloseRes.data.notes}</p>}
+      </section>
 
       <div style={{ display: 'flex', gap: '32px', marginTop: '40px', pageBreakInside: 'avoid' }}>
         <div style={{ flex: 1 }}>
