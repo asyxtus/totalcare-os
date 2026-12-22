@@ -192,7 +192,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
     {patient.allergies && <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', fontSize: '13px', fontWeight: 500 }}>⚠ Allergies : {patient.allergies}</div>}
     <CheckInPanel patientId={id} activeVisit={activeVisit ?? null} pendingCharge={pendingCharge} chargeLookupError={chargeLookupError} pendingInvoiceId={pendingInvoiceId} consultationTypes={consultationTypes} doctors={doctors} statusLabel={activeVisit ? (VISIT_STATUS_LABELS_FR[activeVisit.status] ?? activeVisit.status) : ''} appointment={appointmentForCheckIn} />
     <PatientTimeline patientId={id} />
-    <PatientInsuranceSection patientId={id} activeInsurance={activeInsuranceDisplay} allInsurers={(insurersForPolicy ?? [])} plans={policyPlanOptions} onSuccess={() => {}} />
+    {['admin', 'receptionist', 'billing_clerk'].includes(staff.role) && <PatientInsuranceSection patientId={id} activeInsurance={activeInsuranceDisplay} allInsurers={(insurersForPolicy ?? [])} plans={policyPlanOptions} onSuccess={() => {}} />}
     <AnthropometrySummary measurements={(anthropometryRows ?? []) as any[]} patientAge={patientAge} lang={lang} />
     <PatientFollowUps patientId={id} />
     <PatientCareMetrics
