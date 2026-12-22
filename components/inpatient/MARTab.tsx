@@ -4,12 +4,19 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { recordMedicationAdministrationAction } from '@/lib/actions/inpatientCare'
+import { issueInpatientMedicationAction, recordMedicationAdministrationAction } from '@/lib/actions/inpatientCare'
 import { useLang } from '@/lib/i18n/LangContext'
 
 interface Administration { id: string; status: string; administered_at?: string | null; notes?: string | null; staff_name?: string | null }
+interface LocationStock { id: string; name: string; location_type: string; allow_nurse_issue: boolean; available_quantity: number }
+interface StaffOption { id: string; full_name: string }
 interface PrescriptionItem {
   id: string
+  product_id: string | null
+  quantity_prescribed: number
+  quantity_dispensed: number
+  is_controlled: boolean
+  locations: LocationStock[]
   drug_display_name: string
   dose: string | null
   route: string | null
@@ -102,7 +109,104 @@ function LogAdministrationForm({
   )
 }
 
-export default function MARTab({ admissionId, items }: { admissionId: string; items: PrescriptionItem[] }) {
+function IssueFromWardStockForm({
+  admissionId, item, currentStaffRole, witnessOptions,
+}: {
+  admissionId: string
+  item: PrescriptionItem
+  currentStaffRole: string
+  witnessOptions: StaffOption[]
+}) {
+  const lang = useLang()
+  const router = useRouter()
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const remaining = Math.max(0, item.quantity_prescribed - item.quantity_dispensed)
+  const isNurse = currentStaffRole === 'nurse'
+  const controlledBlocked = item.is_controlled && isNurse
+  const locations = item.locations.filter(location =>
+    isNurse
+      ? location.allow_nurse_issue && ['ward','emergency'].includes(location.location_type)
+      : ['ward','emergency','pharmacy'].includes(location.location_type)
+  )
+
+  if (!item.product_id || remaining <= 0) return null
+  if (controlledBlocked) {
+    return <p style={{ fontSize: '10px', color: 'var(--color-warning-text)', margin: '8px 0 0' }}>
+      {lang === 'fr'
+        ? 'Médicament contrôlé : délivrance réservée au pharmacien ou à l’administrateur avec témoin.'
+        : 'Controlled medicine: issue is restricted to a pharmacist or administrator with a witness.'}
+    </p>
+  }
+  if (locations.length === 0) {
+    return <p style={{ fontSize: '10px', color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>
+      {lang === 'fr' ? 'Aucun stock disponible dans un emplacement autorisé.' : 'No stock is available in an authorized location.'}
+    </p>
+  }
+
+  async function handleSubmit(formData: FormData) {
+    setError(null)
+    setSubmitting(true)
+    const result = await issueInpatientMedicationAction(admissionId, item.id, formData)
+    if (result && 'error' in result && result.error) {
+      setError(result.error)
+      setSubmitting(false)
+      return
+    }
+    setSubmitting(false)
+    router.refresh()
+  }
+
+  return (
+    <form action={handleSubmit} style={{
+      display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 90px auto',
+      gap: '6px', alignItems: 'end', marginTop: '9px',
+      paddingTop: '9px', borderTop: '1px dashed var(--color-border)',
+    }}>
+      <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+        {lang === 'fr' ? 'Délivrer depuis' : 'Issue from'}
+        <select name="location_id" required defaultValue="" style={{ display: 'block', width: '100%', marginTop: '3px', padding: '6px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: '11px' }}>
+          <option value="" disabled>{lang === 'fr' ? 'Choisir le stock' : 'Select stock'}</option>
+          {locations.map(location => <option key={location.id} value={location.id}>
+            {location.name} · {location.available_quantity} {lang === 'fr' ? 'disponible(s)' : 'available'}
+          </option>)}
+        </select>
+      </label>
+      <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+        {lang === 'fr' ? 'Quantité' : 'Quantity'}
+        <input name="quantity" type="number" min="1" max={remaining} required style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: '3px', padding: '6px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: '11px' }} />
+      </label>
+      <button type="submit" disabled={submitting} style={{ padding: '7px 9px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-text-primary)', fontSize: '10px', cursor: 'pointer' }}>
+        {submitting ? '…' : (lang === 'fr' ? 'Délivrer' : 'Issue')}
+      </button>
+      <input name="reason" placeholder={lang === 'fr' ? 'Motif / contexte (optionnel)' : 'Reason / context (optional)'} style={{ gridColumn: '1 / -1', width: '100%', boxSizing: 'border-box', padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: '10px' }} />
+      {item.is_controlled && (
+        <label style={{ gridColumn: '1 / -1', fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+          {lang === 'fr' ? 'Témoin obligatoire' : 'Required witness'}
+          <select name="witness_id" required defaultValue="" style={{ display: 'block', width: '100%', marginTop: '3px', padding: '6px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: '11px' }}>
+            <option value="" disabled>{lang === 'fr' ? 'Sélectionner un témoin' : 'Select witness'}</option>
+            {witnessOptions.map(person => <option key={person.id} value={person.id}>{person.full_name}</option>)}
+          </select>
+        </label>
+      )}
+      {error && <p style={{ gridColumn: '1 / -1', fontSize: '10px', color: 'var(--color-critical-text)', margin: 0 }}>{error}</p>}
+      <p style={{ gridColumn: '1 / -1', fontSize: '10px', color: 'var(--color-text-secondary)', margin: 0 }}>
+        {lang === 'fr'
+          ? 'La délivrance déduit le lot, crée une seule charge patient et rend la dose disponible dans le dossier d’administration.'
+          : 'Issuing deducts the batch, creates one patient charge and makes the supply available in the medication administration record.'}
+      </p>
+    </form>
+  )
+}
+
+export default function MARTab({
+  admissionId, items, currentStaffRole, witnessOptions = [],
+}: {
+  admissionId: string
+  items: PrescriptionItem[]
+  currentStaffRole: string
+  witnessOptions?: StaffOption[]
+}) {
   const lang = useLang()
   const t = STR[lang]
   const [loggingFor, setLoggingFor] = useState<string | null>(null)
@@ -137,6 +241,8 @@ export default function MARTab({ admissionId, items }: { admissionId: string; it
               {t.logAdministration}
             </button>
           </div>
+
+          <IssueFromWardStockForm admissionId={admissionId} item={item} currentStaffRole={currentStaffRole} witnessOptions={witnessOptions} />
 
           {loggingFor === item.id && (
             <LogAdministrationForm admissionId={admissionId} itemId={item.id} onDone={() => setLoggingFor(null)} canLogAdministered={canLogAdministered} />
