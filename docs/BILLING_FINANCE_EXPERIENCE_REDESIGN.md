@@ -1,8 +1,8 @@
 # TotalCare OS Billing & Finance Experience Redesign
 
-Status: Phase 1 UX foundation implemented on a feature branch; later phases are specifications, not yet implemented.
+Status: Phase 1 navigation accepted by Test Clinic user. Phase 2 insurance contract schema foundation added to staging; coverage adjudication and operational UI remain pending.
 Branch: `feature/billing-finance-experience`
-Scope: Test/Preview only. No Production database or deployment changes.
+Scope: Test/Preview and existing staging project only. No Production database or deployment changes.
 
 ## Product objective
 
@@ -30,20 +30,49 @@ The existing page components, server actions, RPCs, payment allocation rules, pe
 - Navigation changes do not bypass existing role permissions or server-side checks.
 - English and French labels are provided.
 
-## Phase 2 — insurance contract and coverage engine (not yet implemented)
+## Phase 2 — insurance contract and coverage engine
 
-Introduce a versioned, effective-dated insurance contract model:
+### Staging schema foundation implemented
 
-- Insurer and contract identity, status, start/end dates.
-- Plans and policy-level eligibility.
-- Service/category-specific coverage rules.
-- Exclusions and non-covered items.
-- Co-payments, deductibles and per-visit limits.
-- Annual/period ceilings and remaining-benefit tracking.
-- Multiple active policies where allowed.
-- Coordination-of-benefits rules and explicit payer priority.
-- Pre-authorisation requirements and reference tracking.
-- Coverage calculation explanation stored with each charge.
+Migration source: `supabase/migrations/20261222110000_insurance_contract_foundation.sql`.
+
+New tables:
+
+- `insurance_contracts`: insurer-linked contract identity, contract code, status, effective dates, currency and default coverage percentage.
+- `insurance_contract_plans`: named plans under a contract, default coverage, visit deductible, annual/per-visit benefit ceilings, default co-pay and member-card requirement.
+- `insurance_contract_rules`: contract- or plan-level service-category/service-code rules, exclusion, coverage percentage, co-pay, deductible, per-visit/annual limits and pre-authorisation requirement.
+- `patient_insurance.contract_plan_id`: optional tenant-safe link from a member policy to a plan.
+
+Security foundation:
+
+- RLS enabled on all three new tables.
+- Clinic-scoped SELECT for authenticated clinic staff.
+- INSERT/UPDATE restricted to clinic administrators and billing clerks.
+- No DELETE privilege; anonymous/public access revoked.
+- Composite foreign keys enforce that insurer, contract, plan and policy links belong to the same clinic.
+- Existing policies and financial records were not backfilled or altered.
+
+**Important:** this is a configuration data foundation only. It does not yet calculate coverage, alter service-charge payer splits, change invoices, or affect claims. Existing patient policies remain unlinked until a clinic administrator deliberately assigns a plan.
+
+### Audit findings that drive the next implementation steps
+
+The current legacy model has one `insurers.coverage_percentage` per insurer. The `apply_insurance_split` trigger uses that single percentage when a patient has an active policy; it does not evaluate service-specific exclusions, deductibles, ceilings or pre-authorisation.
+
+The current `patient_insurance` table has a partial unique index allowing only one active policy per patient. The contract foundation intentionally does not remove this restriction. Multiple active policies and coordination-of-benefits require a separate, explicit design and payer-priority workflow; they must not be enabled by simply dropping the index.
+
+Existing claim status values are limited to `draft`, `submitted`, `under_review`, `approved`, `partially_approved`, `denied`, and `paid`. The richer claims lifecycle remains a later phase.
+
+The legacy create/submit/status RPCs accept caller-supplied staff IDs. Before those workflows are expanded, their actor identity and role checks must be hardened to derive the actor from the authenticated session. The insurer remittance RPC already has stronger session-derived actor and idempotency checks; preserve those safeguards.
+
+### Next Phase 2 implementation
+
+1. Build contract/plan/rule administration screens with draft-first editing and controlled activation.
+2. Add a deterministic coverage evaluator with precedence: exact service rule → category rule → plan default → contract default → legacy insurer percentage fallback.
+3. Evaluate exclusions, co-pay, deductible, per-visit limit, annual limit and pre-authorisation before posting a charge.
+4. Require a human-readable explanation of the calculation and a documented override workflow.
+5. Persist an immutable coverage decision snapshot against each service charge, including contract/plan/rule versions and the patient/insurer split at the time of service.
+6. Only then integrate the evaluator into new service-charge creation. Never silently recalculate already-posted charges.
+7. Add benefit accumulator accounting and multi-policy coordination only after the single-policy workflow is verified.
 
 ### Financial invariants
 
@@ -121,5 +150,5 @@ These require insurer agreements, supported formats/APIs and security review. Do
 - Work on the existing feature branch and existing staging project.
 - Do not run broad financial RPCs or seed synthetic financial transactions against shared clinic data.
 - Do not alter Production database or deploy to Production without explicit approval.
-- Before Phase 2 schema changes, audit existing insurance constraints, claims, charge snapshots, payment allocations and RPC callers.
-- Test coverage edge cases and cross-clinic isolation before accepting contract-engine changes.
+- Verify contract rules and coverage calculation with synthetic, isolated test fixtures before integrating with live staging charges.
+- Test coverage edge cases, authenticated actor binding and cross-clinic isolation before accepting contract-engine changes.
