@@ -14,6 +14,7 @@ import PatientAccountTab from '@/components/PatientAccountTab'
 import InsuranceTab from '@/components/InsuranceTab'
 import InsuranceAgingReport from '@/components/InsuranceAgingReport'
 import LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliation'
+import BusinessDayClosePanel from '@/components/BusinessDayClosePanel'
 
 export default async function BillingPage() {
   const staff = await getCurrentStaff()
@@ -37,6 +38,59 @@ export default async function BillingPage() {
     .eq('status', 'open')
     .maybeSingle()
   if (shiftError) rpcErrors.push(`cashier_shifts lookup: ${shiftError.message}`)
+
+  // Expected amounts are calculated from completed payment splits, not from
+  // the payment header's method (which may be mixed or funded by a deposit).
+  const expectedTenders = {
+    cash: Number(currentShift?.opening_cash_xaf ?? 0),
+    momo: 0,
+    orange_money: 0,
+  }
+  if (currentShift) {
+    const { data: shiftPayments, error: shiftPaymentsError } = await supabase
+      .from('payments')
+      .select('payment_splits(method, amount_xaf)')
+      .eq('clinic_id', staff.clinicId)
+      .eq('cashier_shift_id', currentShift.id)
+      .eq('status', 'completed')
+    if (shiftPaymentsError) rpcErrors.push(`shift tender totals: ${shiftPaymentsError.message}`)
+    for (const payment of shiftPayments ?? []) {
+      for (const split of (payment as any).payment_splits ?? []) {
+        if (split.method === 'cash' || split.method === 'momo' || split.method === 'orange_money') {
+          expectedTenders[split.method] += Number(split.amount_xaf ?? 0)
+        }
+      }
+    }
+  }
+
+  const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Douala' }).format(new Date())
+  const [businessYear, businessMonth, businessDay] = businessDate.split('-').map(Number)
+  const businessDayStart = new Date(Date.UTC(businessYear, businessMonth - 1, businessDay) - 60 * 60 * 1000)
+  const businessDayEnd = new Date(businessDayStart.getTime() + 24 * 60 * 60 * 1000)
+  const [businessCloseResult, openShiftResult, varianceResult] = staff.role === 'admin'
+    ? await Promise.all([
+        supabase.from('business_day_closings')
+          .select('status, closed_at, summary')
+          .eq('clinic_id', staff.clinicId)
+          .eq('business_date', businessDate)
+          .maybeSingle(),
+        supabase.from('cashier_shifts')
+          .select('id')
+          .eq('clinic_id', staff.clinicId)
+          .eq('status', 'open'),
+        supabase.from('cashier_shifts')
+          .select('id')
+          .eq('clinic_id', staff.clinicId)
+          .eq('status', 'closed')
+          .eq('requires_review', true)
+          .is('reviewed_at', null)
+          .gte('closed_at', businessDayStart.toISOString())
+          .lt('closed_at', businessDayEnd.toISOString()),
+      ])
+    : [{ data: null }, { data: [] }, { data: [] }]
+  const businessClose = businessCloseResult.data
+  const openShiftCount = openShiftResult.data?.length ?? 0
+  const unreviewedVarianceCount = varianceResult.data?.length ?? 0
 
   const todayStart = new Date()
   todayStart.setUTCHours(-1, 0, 0, 0)
@@ -407,7 +461,7 @@ export default async function BillingPage() {
             📄 {lang==='fr'?'Rapport de fin de journée':'End-of-day report'}
           </a>
           {currentShift ? (
-            <CloseShiftForm shiftId={currentShift.id} openingCash={currentShift.opening_cash_xaf} />
+            <CloseShiftForm shiftId={currentShift.id} openingCash={currentShift.opening_cash_xaf} expectedTenders={expectedTenders} />
           ) : (
             <OpenShiftForm />
           )}
@@ -437,6 +491,15 @@ export default async function BillingPage() {
         <StatCard label={lang==='fr'?'Dû par assureurs':'Insurer balances'} value={`${totalOutstandingInsurer.toLocaleString(locale)} FCFA`} accent={totalOutstandingInsurer > 0 ? 'warning' : undefined} />
       </StatCardRow>
 
+      {staff.role === 'admin' && (
+        <BusinessDayClosePanel
+          businessDate={businessDate}
+          isAdmin
+          openShiftCount={openShiftCount}
+          unreviewedVarianceCount={unreviewedVarianceCount}
+          existingClose={businessClose as any}
+        />
+      )}
       <BillingTabs
         lang={staff.preferredLanguage}
         queueContent={<QueueTable rows={queueRows ?? []} insuranceByPatient={insuranceByPatient} lang={lang} />}
