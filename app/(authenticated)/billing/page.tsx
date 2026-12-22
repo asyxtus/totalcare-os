@@ -377,7 +377,7 @@ export default async function BillingPage() {
         </div>
       </div>
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
-        {lang==='fr'?"Grand livre patient, file d'attente caisse, reçus et contrôle de caisse":'Patient ledger, cashier queue, receipts and cash control'}
+        {lang==='fr'?"Encaisser les patients, gérer les réclamations d'assurance, contrôler la caisse et suivre les recettes dans un seul espace.":'Collect patient payments, manage insurer claims, control cash and monitor revenue in one workspace.'}
       </p>
 
       {rpcErrors.length > 0 && (
