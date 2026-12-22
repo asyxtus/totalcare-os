@@ -25,7 +25,7 @@ export default function PatientInsuranceSection({
   patientId: string
   activeInsurance: Insurance | null
   allInsurers: InsurerOption[]
-  plans: PlanOption[]
+  plans?: PlanOption[]
   onSuccess: () => void
 }) {
   const lang = useLang()
@@ -91,7 +91,7 @@ export default function PatientInsuranceSection({
         <input name="policyholder_name" placeholder={fr ? 'Titulaire (si différent)' : 'Policyholder (if different)'} style={inputStyle} />
         <select name="contract_plan_id" style={inputStyle} defaultValue="">
           <option value="">{fr ? 'Plan contractuel (facultatif — ancien tarif sinon)' : 'Contract plan (optional — legacy cover otherwise)'}</option>
-          {plans.filter(p => p.insurer_id === insurerId).map(p => <option key={p.id} value={p.id}>{p.contract_name} · {p.plan_code} — {p.name}</option>)}
+          {(plans ?? []).filter(p => p.insurer_id === insurerId).map(p => <option key={p.id} value={p.id}>{p.contract_name} · {p.plan_code} — {p.name}</option>)}
         </select>
         <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{fr ? 'Début de couverture' : 'Coverage starts'}<input name="coverage_start_date" type="date" required defaultValue={new Date().toISOString().slice(0,10)} style={{ ...inputStyle, display: 'block', width: '100%' }} /></label>
         <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{fr ? 'Fin de couverture (facultatif)' : 'Coverage ends (optional)'}<input name="coverage_end_date" type="date" style={{ ...inputStyle, display: 'block', width: '100%' }} /></label>
