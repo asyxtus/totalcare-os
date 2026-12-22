@@ -107,9 +107,10 @@ export default async function BillingPage() {
   const posSales = posSalesResult.data ?? []
   const posExpected = { cash: 0, momo: 0, orange_money: 0 }
   for (const sale of posSales as any[]) {
-    if (sale.payment_method in posExpected) {
-      posExpected[sale.payment_method as keyof typeof posExpected] += Number(sale.total_amount_xaf ?? 0)
-    }
+    const amount = Number(sale.total_amount_xaf ?? 0)
+    if (sale.payment_method === 'cash') posExpected.cash += amount
+    else if (sale.payment_method === 'momo') posExpected.momo += amount
+    else if (sale.payment_method === 'orange_money') posExpected.orange_money += amount
   }
   const posReconciliation = posReconciliationResult.data
   const posReconciliationComplete = posSales.length === 0 || Boolean(
