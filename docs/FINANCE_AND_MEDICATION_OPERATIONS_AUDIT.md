@@ -1,6 +1,6 @@
 # TotalCareOS Finance Control and Medication Operations Programme
 
-Status: discovery audit completed; implementation not yet started.
+Status: initial financial-close and ward/emergency medication-supply foundations implemented on the feature branch and applied to staging. Preview build and user acceptance are pending.
 
 ## Programme objective
 
@@ -196,3 +196,67 @@ The inspected stock model is batch-centred and does not yet expose a first-class
 - Do not make pharmacy closure a hard block to urgent clinical care.
 - Do not let a ward stock transfer automatically charge the patient.
 - Do not deploy to production without explicit authorization.
+
+## Implementation record — 22 December 2026
+
+### Delivered in the first implementation slice
+
+#### Financial close
+- Extended cashier shift closing to reconcile cash, MTN MoMo and Orange Money separately.
+- Expected tender amounts are calculated from completed payment splits attached to the shift. Cash expected includes the opening float; patient-deposit funding remains represented by its original payment split and is not double-counted when a deposit is later applied.
+- Each shift stores expected, declared and variance amounts plus transaction counts and optional provider references.
+- Any non-cash mismatch is flagged; cash variance uses the clinic's configured review threshold.
+- Legacy cash-only close RPC execution was revoked for authenticated clients. The new authenticated RPC checks the active staff identity, clinic, shift owner/admin authority and shift state.
+- Added a separate clinic business-day close restricted to administrators. It blocks on open cashier shifts, missing tender reconciliation rows, unreviewed cashier variances and unreconciled POS sales.
+- The printable end-of-day report now shows tender-level cashier reconciliation, clinic sign-off and POS tender reconciliation.
+- POS reconciliation now stores server-calculated expected totals and per-method variances. An explanation is required for any POS tender variance. A later POS sale invalidates the saved expected totals and requires reconciliation again before day sign-off.
+
+#### Ward and emergency medication supply
+- Added central pharmacy, per-ward and emergency stock locations.
+- Historic stock movements and clinic-supplied dispensing records were attributed to central pharmacy without changing existing total stock quantities.
+- Batch balances by location are derived from the existing stock movement ledger; no second editable stock balance was introduced.
+- Pharmacist/admin can dispatch batch stock from central pharmacy to a ward or emergency location. The receiving nurse/pharmacist/admin must confirm receipt before the stock becomes available at the destination.
+- The inpatient medication chart can issue a prescribed quantity from an authorized ward/emergency location. The issue creates a patient-specific dispensing record and a single service charge, and the existing MAR can then record administration.
+- Nurse issue is restricted to authorized ward/emergency locations; ward stock must match the patient's admitted ward.
+- Controlled medication issue is restricted to pharmacist/admin authority and requires a different active staff witness. Nursing staff cannot issue controlled medicines through this pathway.
+- Stock movement guards serialize batch movements, prevent negative location stock, and block recalled, expired or inactive batches from being issued/received.
+- Historical patient-supplied dispensing remains outside clinic inventory.
+
+### Staging migrations applied
+- `20261222220000_cashier_tender_and_business_day_close.sql`
+- `20261222230000_location_aware_ward_medication_supply.sql`
+- `20261222240000_stock_location_batch_lookup.sql`
+- `20261222250000_stock_location_movement_guard.sql`
+- `20261222260000_dispensing_location_and_recall_filters.sql`
+- `20261222270000_business_day_close_hardening.sql`
+- `20261222280000_expired_batch_location_guard.sql`
+- `20261222290000_pos_reconciliation_day_close.sql`
+
+### Rollback-only staging verification completed
+- Cashier shift close with exact cash/MTN MoMo/Orange Money counts created three tender reconciliation records and no variance.
+- Central pharmacy → ward transfer deducted from the source location; nurse receipt added stock to the ward.
+- Nurse issue from ward stock created a dispensing record and a patient service charge, and reduced ward stock once.
+- The existing MAR accepted the ward-issued supply; administration did not deduct stock a second time.
+- POS sales without a daily reconciliation blocked business-day close.
+- A POS reconciliation with exact tender totals allowed final close and preserved POS totals in the day-close snapshot.
+- An unexplained POS tender variance was rejected; a documented variance was preserved in the final close snapshot.
+- Sensitive close and medication issue RPCs are executable by authenticated staff but not anonymous users.
+- Current staging audit found zero stock movements without a location and zero clinic-supplied dispensing records without a location.
+- These functional tests ran inside transactions and were rolled back; they did not leave test stock movements, charges, cashier shifts or POS sales in staging.
+
+### Not yet complete / next work
+
+1. Vercel preview build and TypeScript/lint verification are still pending. No production deployment has been made.
+2. Cashier closing still needs denomination counting, safe drops, authorized cash paid-outs, float movements, cashier handover and supervisor sign-off UX.
+3. Banking/mobile-money statement imports, bank reconciliation and bank account management are not yet implemented.
+4. The first business-day close snapshot covers cashier tender reconciliations and POS. Accounting journals, deposits/receivables, insurer remittances, supplier payables and full department-level reconciliation will be added with the accounting foundation.
+5. Ward stock needs par levels, automated replenishment requests, cycle counts, sealed emergency-kit checks, transfer cancellation/return, waste/return reconciliation and downtime paper capture.
+6. A real user acceptance pass is still required for cashier, owner, pharmacist and nurse roles before these workflows are considered accepted.
+
+### Compatibility and release boundaries
+- Existing insurance adjudication and claims workflows were not changed.
+- Existing patient payments, deposits, invoices and inpatient daily accruals were not rewritten.
+- Historical stock quantities were not changed; historic stock movements were mapped to central pharmacy as the existing stock source.
+- New stock balances are derived from the existing movement ledger.
+- All schema changes are forward-only.
+- Production deployment remains out of scope until explicitly authorized.
