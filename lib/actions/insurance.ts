@@ -44,7 +44,7 @@ export async function createInsurerAction(formData: FormData) {
 }
 
 export async function addPatientInsuranceAction(patientId: string, formData: FormData) {
-  const staff = await getCurrentStaff()
+  await getCurrentStaff()
   const supabase = await createClient()
 
   const insurerId = String(formData.get('insurer_id') ?? '').trim()
