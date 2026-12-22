@@ -34,6 +34,7 @@ export default async function BillingPage() {
   const { data: currentShift, error: shiftError } = await supabase
     .from('cashier_shifts')
     .select('id, opening_cash_xaf, opened_at')
+    .eq('clinic_id', staff.clinicId)
     .eq('staff_id', staff.staffId)
     .eq('status', 'open')
     .maybeSingle()
