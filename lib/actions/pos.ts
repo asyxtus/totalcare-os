@@ -219,7 +219,7 @@ export async function savePosDailyReconciliation(date: string, formData: FormDat
     return { error: 'Seul un administrateur peut enregistrer le rapprochement POS.' }
   }
 
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return { error: 'Date de rapprochement invalide.' }
   }
 
