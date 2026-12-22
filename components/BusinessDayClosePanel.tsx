@@ -22,6 +22,7 @@ export default function BusinessDayClosePanel({
   existingClose,
   posSalesCount,
   posReconciliationComplete,
+  unassignedReceiptCount,
 }: {
   businessDate: string
   isAdmin: boolean
@@ -30,6 +31,7 @@ export default function BusinessDayClosePanel({
   existingClose: { status: string; closed_at: string; summary: any } | null
   posSalesCount: number
   posReconciliationComplete: boolean
+  unassignedReceiptCount: number
 }) {
   const lang = useLang()
   const router = useRouter()
@@ -39,7 +41,7 @@ export default function BusinessDayClosePanel({
   const [expanded, setExpanded] = useState(false)
 
   const finalized = existingClose?.status === 'finalized'
-  const canFinalize = isAdmin && !finalized && openShiftCount === 0 && unreviewedVarianceCount === 0 && posReconciliationComplete
+  const canFinalize = isAdmin && !finalized && openShiftCount === 0 && unreviewedVarianceCount === 0 && posReconciliationComplete && unassignedReceiptCount === 0
   const tenders = (existingClose?.summary?.tenders ?? []) as TenderSummary[]
   const money = (value: number) => Number(value ?? 0).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')
 
@@ -102,6 +104,10 @@ export default function BusinessDayClosePanel({
               <strong style={{ fontSize: '18px', color: posReconciliationComplete ? 'var(--color-success-text)' : 'var(--color-warning-text)' }}>{posSalesCount}</strong>
               <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{posReconciliationComplete ? (lang === 'fr' ? 'Rapprochées' : 'Reconciled') : (lang === 'fr' ? 'Rapprochement requis' : 'Reconciliation required')}</div>
             </div>
+            <div style={{ padding: '9px 10px', background: 'var(--color-bg)', borderRadius: 'var(--radius-sm)' }}>
+              <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Encaissements sans caisse' : 'Unassigned receipts'}</div>
+              <strong style={{ fontSize: '18px', color: unassignedReceiptCount ? 'var(--color-critical-text)' : 'var(--color-success-text)' }}>{unassignedReceiptCount}</strong>
+            </div>
           </div>
 
           {finalized && (
@@ -141,6 +147,10 @@ export default function BusinessDayClosePanel({
               {!posReconciliationComplete && <p style={{ fontSize: '12px', color: 'var(--color-warning-text)', margin: '0 0 5px' }}>
                 • {lang === 'fr' ? 'Les ventes POS doivent être rapprochées par mode de paiement.' : 'POS sales must be reconciled by payment method.'}
                 {' '}<Link href={`/pharmacy/pos/sales?date=${businessDate}`} style={{ color: 'var(--color-accent)' }}>{lang === 'fr' ? 'Ouvrir le rapprochement POS' : 'Open POS reconciliation'}</Link>
+              </p>}
+              {unassignedReceiptCount > 0 && <p style={{ fontSize: '12px', color: 'var(--color-critical-text)', margin: '0 0 5px' }}>
+                • {lang === 'fr' ? 'Des encaissements patient ne sont rattachés à aucune session de caisse. Ils doivent être examinés avant la clôture.' : 'Patient cash/mobile receipts are not attached to a cashier shift. Review them before final close.'}
+                {' '}<Link href="/billing" style={{ color: 'var(--color-accent)' }}>{lang === 'fr' ? 'Ouvrir la facturation' : 'Open billing'}</Link>
               </p>}
               <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2}
                 placeholder={lang === 'fr' ? 'Note de clôture (facultatif)' : 'Closing note (optional)'}
