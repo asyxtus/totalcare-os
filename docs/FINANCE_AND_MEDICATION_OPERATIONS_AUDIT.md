@@ -209,6 +209,7 @@ The inspected stock model is batch-centred and does not yet expose a first-class
 - Legacy cash-only close RPC execution was revoked for authenticated clients. The new authenticated RPC checks the active staff identity, clinic, shift owner/admin authority and shift state.
 - Added a separate clinic business-day close restricted to administrators. It blocks on open cashier shifts, missing tender reconciliation rows, unreviewed cashier variances and unreconciled POS sales.
 - The printable end-of-day report now shows tender-level cashier reconciliation, clinic sign-off and POS tender reconciliation.
+- Pharmacy POS daily reconciliation now calculates expected cash, MTN MoMo and Orange Money totals on the server, records each tender variance, requires an explanation for any variance and prevents direct authenticated table writes. Final business-day sign-off is blocked if POS sales are unreconciled or sales changed after the reconciliation.
 - POS reconciliation now stores server-calculated expected totals and per-method variances. An explanation is required for any POS tender variance. A later POS sale invalidates the saved expected totals and requires reconciliation again before day sign-off.
 
 #### Ward and emergency medication supply
@@ -240,6 +241,7 @@ The inspected stock model is batch-centred and does not yet expose a first-class
 - POS sales without a daily reconciliation blocked business-day close.
 - A POS reconciliation with exact tender totals allowed final close and preserved POS totals in the day-close snapshot.
 - An unexplained POS tender variance was rejected; a documented variance was preserved in the final close snapshot.
+- POS reconciliation variance tests verified that tender variances which cancel out in the overall total are still individually flagged, and that a documented shortfall is retained in the final close snapshot.
 - Sensitive close and medication issue RPCs are executable by authenticated staff but not anonymous users.
 - Current staging audit found zero stock movements without a location and zero clinic-supplied dispensing records without a location.
 - These functional tests ran inside transactions and were rolled back; they did not leave test stock movements, charges, cashier shifts or POS sales in staging.
