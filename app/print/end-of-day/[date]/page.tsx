@@ -294,6 +294,43 @@ export default async function EndOfDayReportPage({
         {businessCloseRes.data?.notes && <p style={{ fontSize: '11px', margin: '5px 0 0' }}>{businessCloseRes.data.notes}</p>}
       </section>
 
+      {businessCloseRes.data?.summary?.pos_reconciliation && (
+        <section style={{ marginBottom: '20px', pageBreakInside: 'avoid' }}>
+          <h2 style={{ fontSize: '14px', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+            {lang === 'fr' ? 'Rapprochement des ventes POS' : 'POS sales reconciliation'}
+          </h2>
+          <p style={{ fontSize: '11px', color: '#555', margin: '0 0 7px' }}>
+            {lang === 'fr' ? 'Nombre de ventes' : 'Number of sales'}: {businessCloseRes.data.summary.pos_reconciliation.sales_count ?? 0}
+          </p>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead><tr>
+              <th style={th}>{L.method}</th>
+              <th style={{ ...th, textAlign: 'right' }}>{L.expected}</th>
+              <th style={{ ...th, textAlign: 'right' }}>{L.counted}</th>
+              <th style={{ ...th, textAlign: 'right' }}>{L.variance}</th>
+            </tr></thead>
+            <tbody>
+              {(['cash','momo','orange_money'] as const).map(method => {
+                const expected = Number(businessCloseRes.data.summary.pos_reconciliation.expected?.[method] ?? 0)
+                const counted = Number(businessCloseRes.data.summary.pos_reconciliation.counted?.[method] ?? 0)
+                const variance = Number(businessCloseRes.data.summary.pos_reconciliation.variance?.[method] ?? 0)
+                return <tr key={method}>
+                  <td style={td}>{METHOD_LABELS[method]?.[lang] ?? method}</td>
+                  <td style={tdRight}>{fmt(expected)} FCFA</td>
+                  <td style={tdRight}>{businessCloseRes.data.summary.pos_reconciliation.counted?.[method] == null ? '—' : `${fmt(counted)} FCFA`}</td>
+                  <td style={{ ...tdRight, color: variance === 0 ? '#166534' : '#b91c1c', fontWeight: 700 }}>{businessCloseRes.data.summary.pos_reconciliation.variance?.[method] == null ? '—' : `${variance > 0 ? '+' : ''}${fmt(variance)} FCFA`}</td>
+                </tr>
+              })}
+            </tbody>
+          </table>
+          {businessCloseRes.data.summary.pos_reconciliation.notes && (
+            <p style={{ fontSize: '11px', margin: '7px 0 0' }}>
+              {lang === 'fr' ? 'Explication des écarts' : 'Variance explanation'}: {businessCloseRes.data.summary.pos_reconciliation.notes}
+            </p>
+          )}
+        </section>
+      )}
+
       <div style={{ display: 'flex', gap: '32px', marginTop: '40px', pageBreakInside: 'avoid' }}>
         <div style={{ flex: 1 }}>
           <p style={{ fontSize: '12px', margin: '0 0 40px', color: '#555' }}>{L.cashierSig}</p>
