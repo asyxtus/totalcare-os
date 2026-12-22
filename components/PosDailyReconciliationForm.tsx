@@ -40,7 +40,12 @@ export default function PosDailyReconciliationForm({
   const actualOrange = Number(orange || 0)
   const expectedTotal = expectedCash + expectedMomo + expectedOrange
   const actualTotal = actualCash + actualMomo + actualOrange
-  const variance = actualTotal - expectedTotal
+  const cashVariance = actualCash - expectedCash
+  const momoVariance = actualMomo - expectedMomo
+  const orangeVariance = actualOrange - expectedOrange
+  const tenderVariances = [cashVariance, momoVariance, orangeVariance]
+  const hasVariance = tenderVariances.some(value => value !== 0)
+  const variance = tenderVariances.reduce((sum, value) => sum + value, 0)
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -61,11 +66,9 @@ export default function PosDailyReconciliationForm({
   }
 
   const money = (value: number) => value.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')
-  const varianceLabel = variance === 0
+  const varianceLabel = !hasVariance
     ? (lang === 'fr' ? 'Équilibré' : 'Balanced')
-    : variance > 0
-      ? (lang === 'fr' ? 'Excédent' : 'Over')
-      : (lang === 'fr' ? 'Manquant' : 'Short')
+    : (lang === 'fr' ? 'Écarts par mode à expliquer' : 'Tender variances to explain')
 
   return (
     <form onSubmit={handleSubmit} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1.25rem' }}>
@@ -89,6 +92,9 @@ export default function PosDailyReconciliationForm({
             />
             <span style={{ display: 'block', marginTop: '4px', fontSize: '10px' }}>
               {lang === 'fr' ? 'Attendu' : 'Expected'}: {money(expected as number)} FCFA
+            </span>
+            <span style={{ display: 'block', marginTop: '2px', fontSize: '10px', color: Number(value) - Number(expected) === 0 ? 'var(--color-success-text)' : 'var(--color-critical-text)' }}>
+              {lang === 'fr' ? 'Écart' : 'Variance'}: {Number(value) - Number(expected) > 0 ? '+' : ''}{money(Number(value) - Number(expected))} FCFA
             </span>
           </label>
         ))}
@@ -115,11 +121,19 @@ export default function PosDailyReconciliationForm({
         name="notes"
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
-        placeholder={lang === 'fr' ? 'Notes de rapprochement (optionnel)' : 'Reconciliation notes (optional)'}
+        placeholder={hasVariance
+          ? (lang === 'fr' ? 'Expliquez les écarts par mode de paiement (obligatoire)' : 'Explain the variance for each payment method (required)')
+          : (lang === 'fr' ? 'Notes de rapprochement (optionnel)' : 'Reconciliation notes (optional)')}
+        required={hasVariance}
         rows={2}
         style={{ width: '100%', boxSizing: 'border-box', padding: '9px 10px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', marginBottom: '10px', resize: 'vertical' }}
       />
 
+      {hasVariance && <p style={{ fontSize: '11px', color: 'var(--color-warning-text)', margin: '0 0 8px' }}>
+        {lang === 'fr'
+          ? 'Chaque écart doit être expliqué, même si les écarts entre modes se compensent au total.'
+          : 'Explain each tender variance, even when differences between payment methods cancel out in the overall total.'}
+      </p>}
       {error && <p style={{ fontSize: '12px', color: 'var(--color-critical-text)', background: 'var(--color-critical-bg)', padding: '8px 10px', borderRadius: 'var(--radius-sm)', margin: '0 0 10px' }}>{error}</p>}
       {success && <p style={{ fontSize: '12px', color: 'var(--color-success-text)', background: 'var(--color-success-bg)', padding: '8px 10px', borderRadius: 'var(--radius-sm)', margin: '0 0 10px' }}>{lang === 'fr' ? 'Rapprochement enregistré.' : 'Reconciliation saved.'}</p>}
 
