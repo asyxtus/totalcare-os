@@ -4,7 +4,7 @@
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createInsurerAction, createClaimAction, submitClaimAction, updateClaimStatusAction, recordClaimPaymentAction } from '@/lib/actions/insurance'
+import { createInsurerAction, createClaimAction, submitClaimAction, updateClaimStatusAction, recordClaimPaymentAction, resolveInsuranceAuthorizationAction } from '@/lib/actions/insurance'
 import { useLang } from '@/lib/i18n/LangContext'
 
 interface Insurer { id: string; name: string; payer_type: string; coverage_percentage: number }
@@ -212,7 +212,57 @@ function ClaimRow({ claim }: { claim: Claim }) {
   )
 }
 
-export default function InsuranceTab({ insurers, claims, outstandingInsurers }: {
+
+interface PendingAuthorization {
+  id: string
+  service_charge_id: string
+  requested_amount_xaf: number
+  insurer_name: string
+  description: string
+  patient_name: string
+  patient_code: string
+  policy_number: string | null
+}
+
+function AuthorizationRow({ item }: { item: PendingAuthorization }) {
+  const lang = useLang()
+  const router = useRouter()
+  const [amount, setAmount] = useState(String(item.requested_amount_xaf))
+  const [reference, setReference] = useState('')
+  const [notes, setNotes] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function resolve(decision: 'approved' | 'partially_approved' | 'denied') {
+    setBusy(true); setError(null)
+    const value = decision === 'denied' ? 0 : Number(amount)
+    const result = await resolveInsuranceAuthorizationAction(item.service_charge_id, decision, value, reference, notes)
+    if (result && 'error' in result && result.error) setError(result.error)
+    else router.refresh()
+    setBusy(false)
+  }
+  return <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--color-border-subtle)' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      <div>
+        <strong style={{ fontSize: 12 }}>{item.patient_name} <span style={{ color: 'var(--color-text-secondary)', fontWeight: 400 }}>({item.patient_code})</span></strong>
+        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 3 }}>{item.insurer_name} · {item.description}{item.policy_number ? ` · ${lang === 'fr' ? 'Police' : 'Policy'} ${item.policy_number}` : ''}</div>
+        <div style={{ fontSize: 12, fontWeight: 600, marginTop: 5 }}>{lang === 'fr' ? 'Demandé' : 'Requested'}: {Number(item.requested_amount_xaf).toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA</div>
+      </div>
+      <span style={{ fontSize: 10, color: 'var(--color-warning-text)', fontWeight: 600 }}>{lang === 'fr' ? 'EN ATTENTE' : 'PENDING'}</span>
+    </div>
+    <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 9, alignItems: 'center' }}>
+      <input aria-label="Authorized amount" type="number" min="0" max={item.requested_amount_xaf} step="1" value={amount} onChange={e => setAmount(e.target.value)} style={{ width: 130, padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 12 }} />
+      <input aria-label="Insurer reference" placeholder={lang === 'fr' ? 'Référence assureur' : 'Insurer reference'} value={reference} onChange={e => setReference(e.target.value)} style={{ minWidth: 150, padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 12 }} />
+      <input aria-label="Authorization notes" placeholder={lang === 'fr' ? 'Note (facultatif)' : 'Note (optional)'} value={notes} onChange={e => setNotes(e.target.value)} style={{ minWidth: 150, padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 12 }} />
+      <button type="button" disabled={busy} onClick={() => resolve('approved')} style={{ fontSize: 11, padding: '6px 10px', border: 0, borderRadius: 5, background: 'var(--color-success-bg)', color: 'var(--color-success-text)', cursor: 'pointer' }}>{lang === 'fr' ? 'Approuver' : 'Approve'}</button>
+      <button type="button" disabled={busy} onClick={() => resolve('partially_approved')} style={{ fontSize: 11, padding: '6px 10px', border: '1px solid var(--color-border)', borderRadius: 5, background: 'var(--color-surface)', color: 'var(--color-text-primary)', cursor: 'pointer' }}>{lang === 'fr' ? 'Partiel' : 'Partial'}</button>
+      <button type="button" disabled={busy} onClick={() => resolve('denied')} style={{ fontSize: 11, padding: '6px 10px', border: 0, borderRadius: 5, background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', cursor: 'pointer' }}>{lang === 'fr' ? 'Refuser' : 'Deny'}</button>
+      {busy && <span style={{ fontSize: 11 }}>…</span>}
+      {error && <span role="alert" style={{ width: '100%', fontSize: 11, color: 'var(--color-critical-text)' }}>{error}</span>}
+    </div>
+  </div>
+}
+
+export default function InsuranceTab({ insurers, claims, outstandingInsurers, pendingAuthorizations }: {
   insurers: Insurer[];
   claims: Claim[];
   outstandingInsurers?: { insurer_id: string; name: string; total: number }[]
@@ -297,6 +347,15 @@ export default function InsuranceTab({ insurers, claims, outstandingInsurers }: 
       )}
 
       {claimError && <p style={{ fontSize: '12px', color: 'var(--color-critical-text)', marginBottom: '1rem' }}>{claimError}</p>}
+
+      <p style={{ fontSize: '14px', fontWeight: 600, margin: '1rem 0 10px' }}>{lang === 'fr' ? 'Préautorisations en attente' : 'Pending pre-authorisations'}</p>
+      {(pendingAuthorizations ?? []).length === 0 ? (
+        <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginBottom: 16 }}>{lang === 'fr' ? 'Aucune demande en attente.' : 'No pre-authorisation requests are pending.'}</p>
+      ) : (
+        <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', marginBottom: 16 }}>
+          {(pendingAuthorizations ?? []).map(item => <AuthorizationRow key={item.id} item={item} />)}
+        </div>
+      )}
 
       {/* Insurers */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
