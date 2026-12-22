@@ -26,12 +26,6 @@ function optionalNumber(value: FormDataEntryValue | null, label: string, max?: n
   return n
 }
 
-function positiveNumber(value: FormDataEntryValue | null, label: string): number {
-  const n = optionalNumber(value, label)
-  if (n == null) throw new Error(`${label} is required.`)
-  return n
-}
-
 function fail(error: unknown): Result {
   return { error: error instanceof Error ? error.message : 'Unable to save insurance contract configuration.' }
 }
