@@ -1,6 +1,6 @@
 # Insurance contract adjudication and billing integration
 
-Status: implementation specification; no production data or existing billing behavior changed.
+Status: implementation delivered to the feature branch and existing staging project; production deployment has not been performed.
 
 ## Why this is the next priority
 
@@ -62,3 +62,33 @@ Connect patient enrollment, contract rules, service-charge adjudication, invoice
 5. Exclusions and pre-authorization requirements cannot accidentally enter payable claims.
 6. Existing historical balances and claims remain unchanged.
 7. Existing billing, claim, and payment regression tests pass before the feature is enabled in staging.
+
+
+## Implementation delivery record
+
+The seven delivery phases have been implemented on `feature/billing-finance-experience`:
+
+1. **Policy enrollment:** the patient chart now supports insurer, optional contract plan, policy number, policyholder and coverage dates. Enrollment is performed by an atomic database function. A replacement policy is activated only after all validations pass; failed enrollment leaves the prior active policy untouched.
+2. **Adjudication:** the service-charge insert trigger now resolves the effective policy, contract, plan and matching rule using the service date. Exact service-code rules outrank category rules; plan-specific rules outrank contract-wide rules; lower priority numbers win; exclusions win ties. The charge stores a calculation snapshot. Legacy policies without a contract plan retain flat-percentage behavior.
+3. **Billing:** patient and insurer portions remain separate. Pre-authorisation amounts are held in `insurer_pending_xaf`, not included in insurer receivables or cashier collections. Invoice payer totals are recalculated when authorization is resolved.
+4. **Pre-authorisation:** pending requests are created automatically and shown in the Billing → Insurance queue. Authorized, partially authorized and denied decisions are recorded with reference/notes and audited.
+5. **Claims:** claim creation now explicitly excludes pending, denied, excluded, non-covered and reconciliation-held balances. It continues to use the existing one-service-charge-per-claim protection.
+6. **Insurer remittances:** the existing approved-claim payment RPC and idempotency mechanism are preserved. Remittances remain insurer payer payments and update insurer allocations, service charges, invoices and claim status.
+7. **Verification:** rollback-only regression tests are stored at `supabase/tests/insurance_contract_adjudication_regression.sql`. Staging execution covered exact/plan precedence, exclusion tie-breaks, inherited plan deductible/co-pay, pre-authorisation approval/partial approval/denial, invoice payer-total synchronization, atomic policy replacement, invalid-date safety, legacy flat coverage, claim eligibility, insurer ledger separation and duplicate remittance replay.
+
+### Database migrations applied to staging
+
+- `insurance_policy_enrollment`
+- `insurance_contract_adjudication`
+- `insurance_invoice_sync_and_rule_inheritance`
+- `insurance_claim_eligibility`
+- `insurance_trigger_security`
+
+The contract foundation and configuration-guard tables/functions were already present in the staging schema when this implementation began. Historical service charges, invoices, payments, claim items and patient policies were not bulk-rewritten.
+
+### Verification boundaries and remaining release checks
+
+- The SQL regression scenarios above were executed inside transactions and rolled back; no synthetic patient, insurer, claim or payment rows were retained.
+- Vercel preview builds are being used for TypeScript/production-build verification. A failed intermediate build exposed a missing TypeScript prop declaration for the pre-authorisation queue; that declaration has been corrected and a new build is pending.
+- Supabase security-advisor findings include pre-existing project-wide SECURITY DEFINER and RLS warnings. The new public RPC functions require authenticated execution and perform explicit staff/clinic/role checks; internal trigger functions have direct execution revoked. Review the final advisor output before release.
+- No production deployment, contract activation, or real patient policy migration was performed.
