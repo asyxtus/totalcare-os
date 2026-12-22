@@ -1,31 +1,17 @@
 'use client'
 
-// components/BillingTabs.tsx
+// Billing is organised around staff jobs, not database features.
+// Keep the underlying workflows and props stable while making navigation predictable.
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   ListOrdered, Siren, UserSearch, ShieldPlus, BadgeCheck,
-  Scale, TrendingUp, ReceiptText, Clock,
+  Scale, TrendingUp, ReceiptText, Clock, Wallet, Settings2,
 } from 'lucide-react'
 import { TabBar, type TabDef } from './ui'
 
 type BillingTab = 'queue' | 'emergency' | 'account' | 'insurance' | 'aging' | 'approvals' | 'reconciliation' | 'legacyReconciliation' | 'revenue' | 'receipts'
-
-function billingTabs(lang: 'fr' | 'en', showLegacyReconciliation: boolean): TabDef<BillingTab>[] {
-  const fr = lang === 'fr'
-  return [
-    { id: 'queue', label: fr ? "File d'attente caisse" : 'Cashier queue', icon: ListOrdered },
-    { id: 'emergency', label: fr ? 'Urgences' : 'Emergency', icon: Siren },
-    { id: 'account', label: fr ? 'Compte patient' : 'Patient account', icon: UserSearch },
-    { id: 'insurance', label: fr ? 'Assurance' : 'Insurance', icon: ShieldPlus },
-    { id: 'aging', label: fr ? 'Créances assureurs' : 'Insurer aging', icon: Clock },
-    { id: 'approvals', label: fr ? 'Approbations' : 'Approvals', icon: BadgeCheck },
-    { id: 'reconciliation', label: fr ? 'Écarts de caisse' : 'Cash variances', icon: Scale },
-    ...(showLegacyReconciliation ? [{ id: 'legacyReconciliation' as const, label: fr ? 'Anciens paiements' : 'Legacy payments', icon: ReceiptText }] : []),
-    { id: 'revenue', label: fr ? 'Recettes' : 'Revenue', icon: TrendingUp },
-    { id: 'receipts', label: fr ? 'Reçus' : 'Receipts', icon: ReceiptText },
-  ]
-}
+type BillingArea = 'cashier' | 'insurance' | 'controls' | 'finance'
 
 interface Props {
   lang?: 'fr' | 'en'
@@ -43,10 +29,13 @@ interface Props {
 }
 
 export default function BillingTabs({
-  lang = 'fr', queueContent, emergencyContent, accountContent, insuranceContent, agingContent, approvalsContent, reconciliationContent, legacyReconciliationContent, revenueContent, receiptsContent, showLegacyReconciliation,
+  lang = 'fr', queueContent, emergencyContent, accountContent, insuranceContent, agingContent,
+  approvalsContent, reconciliationContent, legacyReconciliationContent, revenueContent,
+  receiptsContent, showLegacyReconciliation,
 }: Props) {
+  const fr = lang === 'fr'
+  const [activeArea, setActiveArea] = useState<BillingArea>('cashier')
   const [activeTab, setActiveTab] = useState<BillingTab>('queue')
-  const TABS = billingTabs(lang, Boolean(showLegacyReconciliation))
 
   const contentByTab: Record<BillingTab, React.ReactNode> = {
     queue: queueContent,
@@ -61,10 +50,133 @@ export default function BillingTabs({
     receipts: receiptsContent,
   }
 
+  const areas = useMemo(() => [
+    {
+      id: 'cashier' as const,
+      label: fr ? 'Caisse & patients' : 'Cashier & patients',
+      description: fr
+        ? 'Encaisser les patients, consulter leurs comptes et retrouver les reçus.'
+        : 'Collect patient payments, review accounts and retrieve receipts.',
+      icon: Wallet,
+      tabs: [
+        { id: 'queue' as const, label: fr ? 'File de caisse' : 'Payment queue', icon: ListOrdered },
+        { id: 'emergency' as const, label: fr ? 'Urgences' : 'Emergency', icon: Siren },
+        { id: 'account' as const, label: fr ? 'Comptes patients' : 'Patient accounts', icon: UserSearch },
+        { id: 'receipts' as const, label: fr ? 'Reçus' : 'Receipts', icon: ReceiptText },
+      ],
+    },
+    {
+      id: 'insurance' as const,
+      label: fr ? 'Assurances' : 'Insurance',
+      description: fr
+        ? 'Gérer les assureurs, les réclamations et les créances à recouvrer.'
+        : 'Manage insurers, claims and outstanding insurer receivables.',
+      icon: ShieldPlus,
+      tabs: [
+        { id: 'insurance' as const, label: fr ? 'Assureurs & réclamations' : 'Insurers & claims', icon: ShieldPlus },
+        { id: 'aging' as const, label: fr ? 'Créances & ancienneté' : 'Receivables ageing', icon: Clock },
+      ],
+    },
+    {
+      id: 'controls' as const,
+      label: fr ? 'Contrôles' : 'Controls',
+      description: fr
+        ? 'Superviser les approbations, les écarts de caisse et les rapprochements.'
+        : 'Review approvals, cashier variances and payment reconciliation.',
+      icon: Settings2,
+      tabs: [
+        { id: 'approvals' as const, label: fr ? 'Approbations' : 'Approvals', icon: BadgeCheck },
+        { id: 'reconciliation' as const, label: fr ? 'Écarts de caisse' : 'Cash variances', icon: Scale },
+        ...(showLegacyReconciliation
+          ? [{ id: 'legacyReconciliation' as const, label: fr ? 'Anciens paiements' : 'Legacy payments', icon: ReceiptText }]
+          : []),
+      ],
+    },
+    {
+      id: 'finance' as const,
+      label: fr ? 'Finances' : 'Finance',
+      description: fr
+        ? 'Consulter les recettes et les indicateurs financiers disponibles.'
+        : 'Review revenue and available financial performance information.',
+      icon: TrendingUp,
+      tabs: [
+        { id: 'revenue' as const, label: fr ? 'Recettes' : 'Revenue', icon: TrendingUp },
+      ],
+    },
+  ], [fr, showLegacyReconciliation])
+
+  const currentArea = areas.find((area) => area.id === activeArea) ?? areas[0]
+  const currentTab = currentArea.tabs.some((tab) => tab.id === activeTab)
+    ? activeTab
+    : currentArea.tabs[0].id
+
+  function selectArea(area: BillingArea) {
+    const next = areas.find((item) => item.id === area)
+    if (!next) return
+    setActiveArea(area)
+    setActiveTab(next.tabs[0].id)
+  }
+
+  function selectTab(tab: BillingTab) {
+    setActiveTab(tab)
+  }
+
   return (
-    <div>
-      <TabBar tabs={TABS} active={activeTab} onChange={setActiveTab} />
-      {contentByTab[activeTab]}
-    </div>
+    <section aria-label={fr ? 'Espace facturation et finances' : 'Billing and finance workspace'}>
+      <nav
+        aria-label={fr ? 'Domaines de facturation' : 'Billing areas'}
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '8px',
+          marginBottom: '12px',
+        }}
+      >
+        {areas.map((area) => {
+          const Icon = area.icon
+          const active = area.id === activeArea
+          return (
+            <button
+              key={area.id}
+              type="button"
+              onClick={() => selectArea(area.id)}
+              aria-current={active ? 'page' : undefined}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '9px',
+                minHeight: '54px',
+                padding: '10px 12px',
+                textAlign: 'left',
+                borderRadius: 'var(--radius-md)',
+                border: active ? '1px solid var(--color-accent)' : '1px solid var(--color-border)',
+                background: active ? 'var(--color-accent-subtle, var(--color-surface))' : 'var(--color-surface)',
+                color: 'var(--color-text-primary)',
+                cursor: 'pointer',
+                font: 'inherit',
+              }}
+            >
+              <Icon size={18} aria-hidden style={{ color: active ? 'var(--color-accent)' : 'var(--color-text-secondary)', flexShrink: 0 }} />
+              <span style={{ fontSize: '13px', fontWeight: active ? 650 : 500 }}>{area.label}</span>
+            </button>
+          )
+        })}
+      </nav>
+
+      <div style={{ marginBottom: '10px' }}>
+        <p style={{ fontSize: '14px', fontWeight: 650, margin: '0 0 3px' }}>{currentArea.label}</p>
+        <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: 0 }}>{currentArea.description}</p>
+      </div>
+
+      <TabBar
+        tabs={currentArea.tabs as TabDef<BillingTab>[]}
+        active={currentTab}
+        onChange={selectTab}
+      />
+
+      <div style={{ marginTop: '14px' }} key={currentTab}>
+        {contentByTab[currentTab]}
+      </div>
+    </section>
   )
 }
