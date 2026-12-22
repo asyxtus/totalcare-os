@@ -232,9 +232,11 @@ The inspected stock model is batch-centred and does not yet expose a first-class
 - `20261222270000_business_day_close_hardening.sql`
 - `20261222280000_expired_batch_location_guard.sql`
 - `20261222290000_pos_reconciliation_day_close.sql`
+- `20261222300000_cashier_shift_receipt_assignment.sql`
 
 ### Rollback-only staging verification completed
 - Cashier shift close with exact cash/MTN MoMo/Orange Money counts created three tender reconciliation records and no variance.
+- Mixed deposit-plus-cash payment testing confirmed that only the physical cash portion is counted in the cashier shift; a new physical receipt without an open shift was rejected.
 - Central pharmacy → ward transfer deducted from the source location; nurse receipt added stock to the ward.
 - Nurse issue from ward stock created a dispensing record and a patient service charge, and reduced ward stock once.
 - The existing MAR accepted the ward-issued supply; administration did not deduct stock a second time.
