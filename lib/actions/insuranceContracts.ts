@@ -123,7 +123,7 @@ export async function endInsuranceRuleAction(contractId: string, ruleId: string,
     const { staff, supabase } = await adminContext()
     const { data: contract } = await supabase.from('insurance_contracts').select('status').eq('id', contractId).eq('clinic_id', staff.clinicId).maybeSingle()
     if (!contract || contract.status !== 'draft') throw new Error('Rules can only be changed while the contract is in draft.')
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(effectiveTo)) throw new Error('A valid end date is required.')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveTo)) throw new Error('A valid end date is required.')
     const { error } = await supabase.from('insurance_contract_rules').update({ effective_to: effectiveTo, updated_by: staff.staffId }).eq('id', ruleId).eq('contract_id', contractId).eq('clinic_id', staff.clinicId)
     if (error) throw error
     revalidatePath('/admin')
