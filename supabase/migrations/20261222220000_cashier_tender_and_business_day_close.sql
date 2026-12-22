@@ -1,6 +1,9 @@
 -- Tender-level cashier reconciliation and clinic business-day close.
 -- Backwards-compatible: historical shifts and payments are not rewritten.
 
+create unique index if not exists cashier_shifts_id_clinic_uidx
+  on public.cashier_shifts(id, clinic_id);
+
 alter table public.cashier_shifts
   add column if not exists closed_by uuid references public.staff(id);
 
