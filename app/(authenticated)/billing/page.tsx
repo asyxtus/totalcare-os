@@ -102,6 +102,7 @@ export default async function BillingPage() {
         supabase.from('payments')
           .select('id, payment_splits!inner(method)')
           .eq('clinic_id', staff.clinicId)
+          .eq('payer_type', 'patient')
           .eq('status', 'completed')
           .is('cashier_shift_id', null)
           .gte('created_at', businessDayStart.toISOString())
