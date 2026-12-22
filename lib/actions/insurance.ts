@@ -150,3 +150,26 @@ export async function recordClaimPaymentAction(claimId: string, formData: FormDa
   revalidatePath('/billing')
   return { success: true, paymentId: data as string }
 }
+
+export async function resolveInsuranceAuthorizationAction(
+  serviceChargeId: string,
+  decision: 'approved' | 'partially_approved' | 'denied',
+  authorizedAmount: number,
+  insurerReference: string,
+  notes: string,
+) {
+  await getCurrentStaff()
+  const supabase = await createClient()
+  if (!serviceChargeId) return { error: 'Service charge is required.' }
+  if (!Number.isFinite(authorizedAmount) || authorizedAmount < 0) return { error: 'Authorized amount is invalid.' }
+  const { data, error } = await supabase.rpc('resolve_insurance_authorization', {
+    p_service_charge_id: serviceChargeId,
+    p_decision: decision,
+    p_authorized_amount_xaf: authorizedAmount,
+    p_insurer_reference: insurerReference.trim() || null,
+    p_notes: notes.trim() || null,
+  })
+  if (error) return friendlyError('resolve_insurance_authorization', 'Unable to resolve pre-authorisation.', error)
+  revalidatePath('/billing')
+  return { success: true, authorizationId: data as string }
+}
