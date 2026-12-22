@@ -69,7 +69,7 @@ export default async function BillingPage() {
   const [businessYear, businessMonth, businessDay] = businessDate.split('-').map(Number)
   const businessDayStart = new Date(Date.UTC(businessYear, businessMonth - 1, businessDay) - 60 * 60 * 1000)
   const businessDayEnd = new Date(businessDayStart.getTime() + 24 * 60 * 60 * 1000)
-  const [businessCloseResult, openShiftResult, varianceResult, posSalesResult, posReconciliationResult] = staff.role === 'admin'
+  const [businessCloseResult, openShiftResult, varianceResult, posSalesResult, posReconciliationResult, unassignedPaymentsResult] = staff.role === 'admin'
     ? await Promise.all([
         supabase.from('business_day_closings')
           .select('status, closed_at, summary')
@@ -99,8 +99,15 @@ export default async function BillingPage() {
           .eq('clinic_id', staff.clinicId)
           .eq('reconciliation_date', businessDate)
           .maybeSingle(),
+        supabase.from('payments')
+          .select('id, payment_splits!inner(method)')
+          .eq('clinic_id', staff.clinicId)
+          .eq('status', 'completed')
+          .is('cashier_shift_id', null)
+          .gte('created_at', businessDayStart.toISOString())
+          .lt('created_at', businessDayEnd.toISOString()),
       ])
-    : [{ data: null }, { data: [] }, { data: [] }, { data: [] }, { data: null }]
+    : [{ data: null }, { data: [] }, { data: [] }, { data: [] }, { data: null }, { data: [] }]
   const businessClose = businessCloseResult.data
   const openShiftCount = openShiftResult.data?.length ?? 0
   const unreviewedVarianceCount = varianceResult.data?.length ?? 0
@@ -113,6 +120,12 @@ export default async function BillingPage() {
     else if (sale.payment_method === 'orange_money') posExpected.orange_money += amount
   }
   const posReconciliation = posReconciliationResult.data
+  const unassignedReceiptRows = (unassignedPaymentsResult.data ?? []) as any[]
+  const unassignedReceiptCount = new Set(
+    unassignedReceiptRows
+      .filter(row => (row.payment_splits ?? []).some((split: any) => ['cash','momo','orange_money'].includes(split.method)))
+      .map(row => row.id)
+  ).size
   const posReconciliationComplete = posSales.length === 0 || Boolean(
     posReconciliation
     && posReconciliation.expected_cash_xaf !== null
@@ -537,6 +550,7 @@ export default async function BillingPage() {
           unreviewedVarianceCount={unreviewedVarianceCount}
           posSalesCount={posSales.length}
           posReconciliationComplete={posReconciliationComplete}
+          unassignedReceiptCount={unassignedReceiptCount}
           existingClose={businessClose as any}
         />
       )}
