@@ -90,9 +90,9 @@ export async function saveInsuranceRuleAction(contractId: string, formData: Form
     const serviceCode = String(formData.get('service_code') ?? '').trim() || null
     const ruleName = requiredText(formData.get('rule_name'), 'Rule name')
     const coverage = optionalNumber(formData.get('coverage_percentage'), 'Coverage percentage', 100)
-    const copayPct = optionalNumber(formData.get('copay_percentage'), 'Co-payment percentage', 100) ?? 0
-    const copayFixed = optionalNumber(formData.get('copay_fixed_xaf'), 'Fixed co-payment') ?? 0
-    const deductible = optionalNumber(formData.get('deductible_xaf'), 'Deductible') ?? 0
+    const copayPct = optionalNumber(formData.get('copay_percentage'), 'Co-payment percentage', 100)
+    const copayFixed = optionalNumber(formData.get('copay_fixed_xaf'), 'Fixed co-payment')
+    const deductible = optionalNumber(formData.get('deductible_xaf'), 'Deductible')
     const visitLimit = optionalNumber(formData.get('per_visit_limit_xaf'), 'Per-visit limit')
     const annualLimit = optionalNumber(formData.get('annual_limit_xaf'), 'Annual limit')
     const effectiveFrom = requiredText(formData.get('effective_from'), 'Rule effective-from date')
@@ -100,7 +100,7 @@ export async function saveInsuranceRuleAction(contractId: string, formData: Form
     if (effectiveTo && effectiveTo < effectiveFrom) throw new Error('Rule end date cannot precede its start date.')
     const priority = Number(formData.get('priority') || 100)
     if (!Number.isInteger(priority) || priority < 1 || priority > 10000) throw new Error('Rule priority must be an integer between 1 and 10000.')
-    if (formData.get('is_excluded') === 'on' && (coverage != null || copayPct > 0 || copayFixed > 0 || deductible > 0)) throw new Error('An excluded service cannot also have coverage or co-payment values.')
+    if (formData.get('is_excluded') === 'on' && (coverage != null || (copayPct ?? 0) > 0 || (copayFixed ?? 0) > 0 || (deductible ?? 0) > 0)) throw new Error('An excluded service cannot also have coverage or co-payment values.')
     const payload = { clinic_id: staff.clinicId, contract_id: contractId, plan_id: planId, service_category: serviceCategory, service_code: serviceCode, rule_name: ruleName, priority, is_excluded: formData.get('is_excluded') === 'on', coverage_percentage: coverage, copay_percentage: copayPct, copay_fixed_xaf: copayFixed, deductible_xaf: deductible, per_visit_limit_xaf: visitLimit, annual_limit_xaf: annualLimit, preauthorization_required: formData.get('preauthorization_required') === 'on', effective_from: effectiveFrom, effective_to: effectiveTo, notes: String(formData.get('notes') ?? '').trim() || null, created_by: staff.staffId, updated_by: staff.staffId }
     const { error } = await supabase.from('insurance_contract_rules').insert(payload)
     if (error) throw error
