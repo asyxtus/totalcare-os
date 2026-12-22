@@ -83,12 +83,15 @@ The seven delivery phases have been implemented on `feature/billing-finance-expe
 - `insurance_invoice_sync_and_rule_inheritance`
 - `insurance_claim_eligibility`
 - `insurance_trigger_security`
+- `insurance_adjudication_indexes`
+- `insurance_enrollment_context_guard`
+- `service_charge_billing_indexes`
 
-The contract foundation and configuration-guard tables/functions were already present in the staging schema when this implementation began. Historical service charges, invoices, payments, claim items and patient policies were not bulk-rewritten.
+The contract foundation and configuration-guard tables/functions were already present in the staging schema when this implementation began. The enrollment RPC is also bound to the selected clinic context; the authorization queue is read-only to clients, and its internal trigger functions cannot be executed directly. Historical service charges, invoices, payments, claim items and patient policies were not bulk-rewritten.
 
 ### Verification boundaries and remaining release checks
 
 - The SQL regression scenarios above were executed inside transactions and rolled back; no synthetic patient, insurer, claim or payment rows were retained.
-- Vercel preview builds are being used for TypeScript/production-build verification. A failed intermediate build exposed a missing TypeScript prop declaration for the pre-authorisation queue; that declaration has been corrected and a new build is pending.
+- Vercel preview builds are being used for TypeScript/production-build verification. The Vercel preview build for the latest application-code commit (`9749210`) completed successfully (Next.js production build, lint and TypeScript checks). Subsequent branch commits contain only database migrations and documentation/tests.
 - Supabase security-advisor findings include pre-existing project-wide SECURITY DEFINER and RLS warnings. The new public RPC functions require authenticated execution and perform explicit staff/clinic/role checks; internal trigger functions have direct execution revoked. Review the final advisor output before release.
 - No production deployment, contract activation, or real patient policy migration was performed.
