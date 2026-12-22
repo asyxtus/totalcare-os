@@ -57,9 +57,10 @@ export default async function BillingPage() {
     if (shiftPaymentsError) rpcErrors.push(`shift tender totals: ${shiftPaymentsError.message}`)
     for (const payment of shiftPayments ?? []) {
       for (const split of (payment as any).payment_splits ?? []) {
-        if (split.method === 'cash' || split.method === 'momo' || split.method === 'orange_money') {
-          expectedTenders[split.method] += Number(split.amount_xaf ?? 0)
-        }
+        const amount = Number(split.amount_xaf ?? 0)
+        if (split.method === 'cash') expectedTenders.cash += amount
+        else if (split.method === 'momo') expectedTenders.momo += amount
+        else if (split.method === 'orange_money') expectedTenders.orange_money += amount
       }
     }
   }
