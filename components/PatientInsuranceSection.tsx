@@ -20,12 +20,13 @@ interface InsurerOption { id: string; name: string; payer_type: string }
 interface PlanOption { id: string; insurer_id: string; name: string; plan_code: string; contract_name: string }
 
 export default function PatientInsuranceSection({
-  patientId, activeInsurance, allInsurers, plans,
+  patientId, activeInsurance, allInsurers, plans, onSuccess,
 }: {
   patientId: string
   activeInsurance: Insurance | null
   allInsurers: InsurerOption[]
   plans?: PlanOption[]
+  onSuccess?: () => void | Promise<void>
 }) {
   const lang = useLang()
   const router = useRouter()
@@ -55,6 +56,7 @@ export default function PatientInsuranceSection({
       setSubmitting(false)
       setOpen(false)
       setInsurerId('')
+      await onSuccess?.()
       router.refresh()
     }
   }
