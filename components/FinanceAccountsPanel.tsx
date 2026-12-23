@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { createFinancialAccountAction, transferFinancialFundsAction } from '@/lib/actions/finance'
+import { createFinancialAccountAction, transferFinancialFundsAction, setFinancialAccountDefaultAction, processPendingFinancePostingsAction } from '@/lib/actions/finance'
 
 type FinancialAccount = {
   financial_account_id: string
@@ -12,10 +12,12 @@ type FinancialAccount = {
   masked_identifier: string | null
   book_balance_xaf: number
   allow_negative_balance: boolean
+  is_default: boolean
 }
 
 type LedgerAccount = { id: string; account_code: string; account_name: string; system_key: string }
 type FinancialTransfer = { id: string; transfer_number: string; from_financial_account_id: string; to_financial_account_id: string; amount_xaf: number; transfer_date: string; reference: string | null; description: string; journal_entry_id: string; created_at: string; created_by_name?: string | null }
+type PostingQueueItem = { id: string; status: string; reason: string | null; payment_id: string; operation_type: string; created_at: string }
 
 const KIND_LABELS: Record<string, { en: string; fr: string }> = {
   bank: { en: 'Bank account', fr: 'Compte bancaire' },
@@ -30,12 +32,14 @@ export default function FinanceAccountsPanel({
   accounts,
   ledgerAccounts,
   transfers,
+  postingQueue,
   lang = 'fr',
   canManage = false,
 }: {
   accounts: FinancialAccount[]
   ledgerAccounts: LedgerAccount[]
   transfers: FinancialTransfer[]
+  postingQueue: PostingQueueItem[]
   lang?: 'fr' | 'en'
   canManage?: boolean
 }) {
@@ -45,6 +49,10 @@ export default function FinanceAccountsPanel({
   const [transferBusy, setTransferBusy] = useState(false)
   const [transferError, setTransferError] = useState<string | null>(null)
   const [expandedTransferId, setExpandedTransferId] = useState<string | null>(null)
+  const [defaultBusyId, setDefaultBusyId] = useState<string | null>(null)
+  const [postingBusy, setPostingBusy] = useState(false)
+  const [postingMessage, setPostingMessage] = useState<string | null>(null)
+  const [postingError, setPostingError] = useState<string | null>(null)
   const [accountKind, setAccountKind] = useState('bank')
   const [openingBalance, setOpeningBalance] = useState('0')
   const [busy, setBusy] = useState(false)
@@ -118,6 +126,36 @@ export default function FinanceAccountsPanel({
 
   const accountNameById = new Map(accounts.map(account => [account.financial_account_id, account.name]))
 
+  async function setDefaultAccount(accountId: string) {
+    setDefaultBusyId(accountId)
+    setPostingError(null)
+    const result = await setFinancialAccountDefaultAction(accountId)
+    setDefaultBusyId(null)
+    if (result && 'error' in result && result.error) {
+      setPostingError(result.error)
+      return
+    }
+    router.refresh()
+  }
+
+  async function retryPendingPostings() {
+    setPostingBusy(true)
+    setPostingError(null)
+    setPostingMessage(null)
+    const result = await processPendingFinancePostingsAction()
+    setPostingBusy(false)
+    if (result && 'error' in result && result.error) {
+      setPostingError(result.error)
+      return
+    }
+    if (result && 'processedCount' in result) {
+      setPostingMessage(fr
+        ? `${result.processedCount} écritures traitées ; ${result.stillPendingCount} encore en attente.`
+        : `${result.processedCount} postings processed; ${result.stillPendingCount} still pending.`)
+    }
+    router.refresh()
+  }
+
   const inputStyle: React.CSSProperties = {
     width: '100%', boxSizing: 'border-box', padding: '8px 10px',
     border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
@@ -142,10 +180,31 @@ export default function FinanceAccountsPanel({
 
       <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-secondary)', fontSize: '11px' }}>
         {fr
-          ? 'Ces montants sont des soldes comptables calculés à partir des écritures validées. Ils ne sont pas encore des soldes bancaires rapprochés. Les soldes initiaux doivent être justifiés par un relevé ou une preuve.'
-          : 'These are book balances calculated from posted journal entries, not yet bank-statement-reconciled balances. Opening balances must be supported by a statement or other evidence.'}
+          ? 'Soldes comptables issus des écritures validées, pas encore rapprochés des relevés bancaires. Les paiements historiques antérieurs à l’activation du grand livre ne sont pas recréés automatiquement : le solde initial doit refléter les fonds réels à la date de bascule. Les nouvelles collectes sont comptabilisées automatiquement lorsqu’un compte par défaut est configuré.'
+          : 'Book balances from posted journal entries; they are not yet reconciled to bank statements. Historical payments before ledger activation are not automatically back-posted: opening balances must reflect actual funds on the cutover date. New collections post automatically once a default account is configured.'}
       </div>
 
+      {(postingQueue.length > 0 || postingMessage || postingError) && (
+        <div style={{ padding: '11px 12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+            <strong style={{ fontSize: '11px' }}>{fr ? 'Collectes à comptabiliser / à vérifier' : 'Collections awaiting ledger posting / review'}</strong>
+            {canManage && postingQueue.some(item => item.status === 'pending') && <button type="button" onClick={retryPendingPostings} disabled={postingBusy} style={{ ...buttonStyle, opacity: postingBusy ? 0.55 : 1 }}>{postingBusy ? '…' : (fr ? 'Réessayer' : 'Retry pending')}</button>}
+          </div>
+          <p style={{ margin: 0, fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+            {fr
+              ? `${postingQueue.filter(item => item.status === 'pending').length} en attente · ${postingQueue.filter(item => item.status === 'held').length} bloquées pour vérification.`
+              : `${postingQueue.filter(item => item.status === 'pending').length} pending · ${postingQueue.filter(item => item.status === 'held').length} held for review.`}
+          </p>
+          {postingQueue.slice(0,5).map(item => (
+            <div key={item.id} style={{ fontSize: '10px', borderTop: '1px solid var(--color-border-subtle)', paddingTop: '6px' }}>
+              <strong>{item.status.toUpperCase()} · {item.operation_type}</strong>
+              <span style={{ display: 'block', color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>{item.reason ?? item.payment_id}</span>
+            </div>
+          ))}
+          {postingMessage && <p style={{ margin: 0, fontSize: '10px', color: 'var(--color-text-secondary)' }}>{postingMessage}</p>}
+          {postingError && <p role="alert" style={{ margin: 0, fontSize: '10px', color: 'var(--color-critical-text)' }}>{postingError}</p>}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
         <div>
           <h3 style={{ margin: 0, fontSize: '14px' }}>{fr ? 'Comptes financiers' : 'Financial accounts'}</h3>
@@ -226,9 +285,9 @@ export default function FinanceAccountsPanel({
       ) : (
         <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--color-surface)' }}>
           {accounts.map((account, index) => (
-            <div key={account.financial_account_id} style={{ display: 'grid', gridTemplateColumns: 'minmax(160px,1.4fr) minmax(100px,1fr) auto', gap: '10px', alignItems: 'center', padding: '11px 13px', borderBottom: index < accounts.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}>
+            <div key={account.financial_account_id} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px,1.4fr) minmax(100px,1fr) auto auto', gap: '10px', alignItems: 'center', padding: '11px 13px', borderBottom: index < accounts.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}>
               <div>
-                <strong style={{ display: 'block', fontSize: '12px' }}>{account.name}</strong>
+                <strong style={{ display: 'block', fontSize: '12px' }}>{account.name} {account.is_default && <span style={{ color: 'var(--color-accent)', fontSize: '9px' }}>· {fr ? 'PAR DÉFAUT' : 'DEFAULT'}</span>}</strong>
                 <span style={{ display: 'block', marginTop: '3px', fontSize: '10px', color: 'var(--color-text-secondary)' }}>
                   {KIND_LABELS[account.account_kind]?.[lang] ?? account.account_kind}
                   {account.institution_name ? ` · ${account.institution_name}` : ''}
@@ -237,6 +296,7 @@ export default function FinanceAccountsPanel({
               </div>
               <span style={{ textAlign: 'right', fontSize: '12px', fontFamily: 'var(--font-mono)', fontWeight: 650 }}>{money(Number(account.book_balance_xaf ?? 0))}</span>
               <span style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Solde comptable' : 'Book balance'}</span>
+              {canManage && !account.is_default && <button type="button" disabled={defaultBusyId === account.financial_account_id} onClick={() => setDefaultAccount(account.financial_account_id)} style={{ ...buttonStyle, padding: '5px 7px', opacity: defaultBusyId === account.financial_account_id ? 0.55 : 1 }}>{fr ? 'Définir par défaut' : 'Set default'}</button>}
             </div>
           ))}
         </div>
