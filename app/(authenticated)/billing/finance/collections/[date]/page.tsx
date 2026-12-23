@@ -7,7 +7,7 @@ import PaymentTransactionList from '@/components/PaymentTransactionList'
 export default async function DailyCollectionsPage({ params }: { params: { date: string } }) {
   const staff = await getCurrentStaff()
   const { date } = params
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) notFound()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) notFound()
 
   const [year, month, day] = date.split('-').map(Number)
   const parsed = new Date(Date.UTC(year, month - 1, day))
