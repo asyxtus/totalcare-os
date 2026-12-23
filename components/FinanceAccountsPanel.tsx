@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import { createFinancialAccountAction, transferFinancialFundsAction, setFinancialAccountDefaultAction, processPendingFinancePostingsAction } from '@/lib/actions/finance'
 
@@ -156,7 +156,7 @@ export default function FinanceAccountsPanel({
     router.refresh()
   }
 
-  const inputStyle: React.CSSProperties = {
+  const inputStyle: CSSProperties = {
     width: '100%', boxSizing: 'border-box', padding: '8px 10px',
     border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
     background: 'var(--color-bg)', color: 'var(--color-text-primary)', font: 'inherit', fontSize: '12px',
