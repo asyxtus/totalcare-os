@@ -161,6 +161,11 @@ export default function FinanceAccountsPanel({
     border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
     background: 'var(--color-bg)', color: 'var(--color-text-primary)', font: 'inherit', fontSize: '12px',
   }
+  const buttonStyle: CSSProperties = {
+    padding: '7px 10px', border: '1px solid var(--color-border)',
+    borderRadius: 'var(--radius-sm)', background: 'var(--color-surface)',
+    color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '11px',
+  }
 
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
