@@ -260,18 +260,28 @@ export default async function BillingPage() {
 
   const { data: financialTransferRows, error: financialTransfersError } = canViewFinance
     ? await supabase.from('financial_transfers')
-        .select('id, transfer_number, from_financial_account_id, to_financial_account_id, amount_xaf, transfer_date, reference, description, journal_entry_id, created_at')
+        .select('id, transfer_number, from_financial_account_id, to_financial_account_id, amount_xaf, transfer_date, reference, description, journal_entry_id, created_by, created_at')
         .eq('clinic_id', staff.clinicId)
         .order('transfer_date', { ascending: false })
         .limit(20)
     : { data: [], error: null }
   if (financialTransfersError) rpcErrors.push(`financial transfers: ${financialTransfersError.message}`)
 
+  const transferStaffIds = [...new Set((financialTransferRows ?? []).map((transfer: any) => transfer.created_by).filter(Boolean))]
+  const { data: transferStaffRows } = transferStaffIds.length
+    ? await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).in('id', transferStaffIds)
+    : { data: [] }
+  const transferStaffNameById = new Map((transferStaffRows ?? []).map((person: any) => [person.id, person.full_name]))
+  const financialTransfers = (financialTransferRows ?? []).map((transfer: any) => ({
+    ...transfer,
+    created_by_name: transferStaffNameById.get(transfer.created_by) ?? null,
+  }))
+
   const financialAccountsContent = (
     <FinanceAccountsPanel
       accounts={(financialAccountRows ?? []) as any[]}
       ledgerAccounts={(financeLedgerRows ?? []) as any[]}
-      transfers={(financialTransferRows ?? []) as any[]}
+      transfers={financialTransfers as any[]}
       lang={lang}
       canManage={staff.role === 'admin'}
     />
