@@ -241,7 +241,7 @@ export default async function BillingPage() {
   const canViewFinance = ['admin', 'billing_clerk', 'auditor'].includes(staff.role)
   const { data: financialAccountRows, error: financialAccountsError } = canViewFinance
     ? await supabase.from('financial_account_balances')
-        .select('financial_account_id, name, account_kind, institution_name, masked_identifier, book_balance_xaf, allow_negative_balance, opening_balance_journal_entry_id, is_active')
+        .select('financial_account_id, name, account_kind, institution_name, masked_identifier, book_balance_xaf, allow_negative_balance, opening_balance_journal_entry_id, is_active, is_default')
         .eq('clinic_id', staff.clinicId)
         .eq('is_active', true)
         .order('name')
@@ -268,6 +268,16 @@ export default async function BillingPage() {
     : { data: [], error: null }
   if (financialTransfersError) rpcErrors.push(`financial transfers: ${financialTransfersError.message}`)
 
+  const { data: financePostingRows, error: financePostingError } = canViewFinance
+    ? await supabase.from('finance_posting_queue')
+        .select('id, status, reason, payment_id, operation_type, created_at')
+        .eq('clinic_id', staff.clinicId)
+        .in('status', ['pending', 'held'])
+        .order('created_at', { ascending: false })
+        .limit(50)
+    : { data: [], error: null }
+  if (financePostingError) rpcErrors.push(`finance posting queue: ${financePostingError.message}`)
+
   const transferStaffIds = [...new Set((financialTransferRows ?? []).map((transfer: any) => transfer.created_by).filter(Boolean))]
   const { data: transferStaffRows } = transferStaffIds.length
     ? await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).in('id', transferStaffIds)
@@ -283,6 +293,7 @@ export default async function BillingPage() {
       accounts={(financialAccountRows ?? []) as any[]}
       ledgerAccounts={(financeLedgerRows ?? []) as any[]}
       transfers={financialTransfers as any[]}
+      postingQueue={(financePostingRows ?? []) as any[]}
       lang={lang}
       canManage={staff.role === 'admin'}
     />
