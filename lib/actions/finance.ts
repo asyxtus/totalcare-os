@@ -95,7 +95,7 @@ export async function transferFinancialFundsAction(formData: FormData, operation
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     return { error: 'Transfer amount must be a positive whole amount in FCFA.' }
   }
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(transferDate) || !description || description.length < 5 || description.length > 300) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(transferDate) || !description || description.length < 5 || description.length > 300) {
     return { error: 'Enter a valid transfer date and a clear description.' }
   }
   if (reference.length > 120 || !operationId || operationId.length > 80) {
@@ -140,7 +140,7 @@ export async function submitExpenseRequestAction(formData: FormData, operationId
   if (supplierName.length > 120 || supplierInvoiceReference.length > 120 || !operationId) {
     return { error: 'Supplier details or operation identifier are invalid.' }
   }
-  if (dueDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)) return { error: 'Due date is invalid.' }
+  if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return { error: 'Due date is invalid.' }
 
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('submit_expense_request', {
@@ -204,7 +204,7 @@ export async function payExpenseRequestAction(formData: FormData, operationId: s
   if (!expenseRequestId || !financialAccountId || !paidBy || !Number.isSafeInteger(amount) || amount <= 0) {
     return { error: 'Choose the expense, payment account and paying staff member, then enter a positive whole-XAF amount.' }
   }
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || (!reference && !proofReference)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || (!reference && !proofReference)) {
     return { error: 'Payment date and at least one payment or proof reference are required.' }
   }
   if (reference.length > 120 || proofReference.length > 180 || !operationId) {
