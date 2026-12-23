@@ -76,3 +76,48 @@ export async function createFinancialAccountAction(formData: FormData, operation
   revalidatePath('/billing')
   return { success: true, accountId: data as string }
 }
+
+
+export async function transferFinancialFundsAction(formData: FormData, operationId: string) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator can transfer hospital funds.' }
+
+  const fromAccountId = String(formData.get('from_financial_account_id') ?? '')
+  const toAccountId = String(formData.get('to_financial_account_id') ?? '')
+  const amount = Number(formData.get('amount_xaf') ?? 0)
+  const transferDate = String(formData.get('transfer_date') ?? '').trim()
+  const description = String(formData.get('description') ?? '').trim()
+  const reference = String(formData.get('reference') ?? '').trim()
+
+  if (!fromAccountId || !toAccountId || fromAccountId === toAccountId) {
+    return { error: 'Choose two different financial accounts.' }
+  }
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    return { error: 'Transfer amount must be a positive whole amount in FCFA.' }
+  }
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(transferDate) || !description || description.length < 5 || description.length > 300) {
+    return { error: 'Enter a valid transfer date and a clear description.' }
+  }
+  if (reference.length > 120 || !operationId || operationId.length > 80) {
+    return { error: 'Transfer reference or operation identifier is invalid.' }
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('transfer_financial_funds', {
+    p_from_financial_account_id: fromAccountId,
+    p_to_financial_account_id: toAccountId,
+    p_amount_xaf: amount,
+    p_transfer_date: transferDate,
+    p_description: description,
+    p_reference: reference || null,
+    p_operation_id: operationId || randomUUID(),
+  })
+
+  if (error || !data) {
+    console.error('transfer_financial_funds failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Transfer could not be completed. Check the source balance and account details.' : (error?.message ?? 'Transfer could not be completed.') }
+  }
+
+  revalidatePath('/billing')
+  return { success: true, transferId: data as string }
+}
