@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { TabBar, type TabDef } from './ui'
 
-type BillingTab = 'queue' | 'emergency' | 'account' | 'insurance' | 'aging' | 'approvals' | 'reconciliation' | 'legacyReconciliation' | 'accounts' | 'revenue' | 'receipts'
+type BillingTab = 'queue' | 'emergency' | 'account' | 'insurance' | 'aging' | 'approvals' | 'reconciliation' | 'legacyReconciliation' | 'accounts' | 'expenses' | 'revenue' | 'receipts'
 type BillingArea = 'cashier' | 'insurance' | 'controls' | 'finance'
 
 interface Props {
@@ -25,13 +25,14 @@ interface Props {
   legacyReconciliationContent?: React.ReactNode
   showLegacyReconciliation?: boolean
   financialAccountsContent: React.ReactNode
+  expensesContent: React.ReactNode
   revenueContent: React.ReactNode
   receiptsContent: React.ReactNode
 }
 
 export default function BillingTabs({
   lang = 'fr', queueContent, emergencyContent, accountContent, insuranceContent, agingContent,
-  approvalsContent, reconciliationContent, legacyReconciliationContent, financialAccountsContent, revenueContent,
+  approvalsContent, reconciliationContent, legacyReconciliationContent, financialAccountsContent, expensesContent, revenueContent,
   receiptsContent, showLegacyReconciliation,
 }: Props) {
   const fr = lang === 'fr'
@@ -48,6 +49,7 @@ export default function BillingTabs({
     reconciliation: reconciliationContent,
     legacyReconciliation: legacyReconciliationContent ?? null,
     accounts: financialAccountsContent,
+    expenses: expensesContent,
     revenue: revenueContent,
     receipts: receiptsContent,
   }
@@ -103,6 +105,7 @@ export default function BillingTabs({
       icon: TrendingUp,
       tabs: [
         { id: 'accounts' as const, label: fr ? 'Comptes & soldes' : 'Accounts & balances', icon: Wallet },
+        { id: 'expenses' as const, label: fr ? 'Dépenses' : 'Expenses', icon: Receipt },
         { id: 'revenue' as const, label: fr ? 'Encaissements' : 'Collections', icon: TrendingUp },
       ],
     },
