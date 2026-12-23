@@ -258,10 +258,20 @@ export default async function BillingPage() {
     : { data: [], error: null }
   if (financeLedgerError) rpcErrors.push(`finance chart of accounts: ${financeLedgerError.message}`)
 
+  const { data: financialTransferRows, error: financialTransfersError } = canViewFinance
+    ? await supabase.from('financial_transfers')
+        .select('id, transfer_number, from_financial_account_id, to_financial_account_id, amount_xaf, transfer_date, reference, description, journal_entry_id, created_at')
+        .eq('clinic_id', staff.clinicId)
+        .order('transfer_date', { ascending: false })
+        .limit(20)
+    : { data: [], error: null }
+  if (financialTransfersError) rpcErrors.push(`financial transfers: ${financialTransfersError.message}`)
+
   const financialAccountsContent = (
     <FinanceAccountsPanel
       accounts={(financialAccountRows ?? []) as any[]}
       ledgerAccounts={(financeLedgerRows ?? []) as any[]}
+      transfers={(financialTransferRows ?? []) as any[]}
       lang={lang}
       canManage={staff.role === 'admin'}
     />
