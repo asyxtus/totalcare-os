@@ -17,6 +17,7 @@ import LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliatio
 import BusinessDayClosePanel from '@/components/BusinessDayClosePanel'
 import PaymentTransactionList from '@/components/PaymentTransactionList'
 import FinanceAccountsPanel from '@/components/FinanceAccountsPanel'
+import FinanceExpensesPanel from '@/components/FinanceExpensesPanel'
 
 export default async function BillingPage() {
   const staff = await getCurrentStaff()
@@ -284,6 +285,78 @@ export default async function BillingPage() {
       transfers={financialTransfers as any[]}
       lang={lang}
       canManage={staff.role === 'admin'}
+    />
+  )
+
+  const { data: expenseRequestRows, error: expenseRequestsError } = canViewFinance
+    ? await supabase.from('expense_requests')
+        .select('id, expense_number, expense_account_id, description, supplier_name, supplier_invoice_reference, requested_amount_xaf, approved_amount_xaf, paid_amount_xaf, due_date, status, requested_by, approved_by, approval_note, created_at')
+        .eq('clinic_id', staff.clinicId)
+        .order('created_at', { ascending: false })
+        .limit(100)
+    : { data: [], error: null }
+  if (expenseRequestsError) rpcErrors.push(`expense requests: ${expenseRequestsError.message}`)
+
+  const expenseRequestIds = (expenseRequestRows ?? []).map((request: any) => request.id)
+  const { data: expensePaymentRows, error: expensePaymentsError } = canViewFinance && expenseRequestIds.length
+    ? await supabase.from('expense_payments')
+        .select('id, expense_request_id, financial_account_id, amount_xaf, payment_date, reference, proof_reference, paid_by, created_by, journal_entry_id')
+        .eq('clinic_id', staff.clinicId)
+        .in('expense_request_id', expenseRequestIds)
+        .order('payment_date', { ascending: false })
+    : { data: [], error: null }
+  if (expensePaymentsError) rpcErrors.push(`expense payments: ${expensePaymentsError.message}`)
+
+  const { data: expenseCategoryRows, error: expenseCategoriesError } = canViewFinance
+    ? await supabase.from('chart_of_accounts')
+        .select('id, account_code, account_name')
+        .eq('clinic_id', staff.clinicId)
+        .eq('account_type', 'expense')
+        .eq('is_active', true)
+        .eq('is_postable', true)
+        .order('account_code')
+    : { data: [], error: null }
+  if (expenseCategoriesError) rpcErrors.push(`expense categories: ${expenseCategoriesError.message}`)
+
+  const { data: financeStaffRows } = canViewFinance
+    ? await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).eq('is_active', true).order('full_name')
+    : { data: [] }
+  const financeStaffNameById = new Map((financeStaffRows ?? []).map((person: any) => [person.id, person.full_name]))
+  const expenseCategoryById = new Map((expenseCategoryRows ?? []).map((account: any) => [account.id, account]))
+  const expensePaymentsByRequestId = new Map<string, any[]>()
+  for (const payment of expensePaymentRows ?? []) {
+    const existing = expensePaymentsByRequestId.get((payment as any).expense_request_id) ?? []
+    existing.push({
+      ...payment,
+      paid_by_name: financeStaffNameById.get((payment as any).paid_by) ?? null,
+      created_by_name: financeStaffNameById.get((payment as any).created_by) ?? null,
+    })
+    expensePaymentsByRequestId.set((payment as any).expense_request_id, existing)
+  }
+
+  const expenseRequests = (expenseRequestRows ?? []).map((request: any) => {
+    const category: any = expenseCategoryById.get(request.expense_account_id)
+    return {
+      ...request,
+      expense_account_code: category?.account_code ?? '',
+      expense_account_name: category?.account_name ?? '',
+      requested_by_name: financeStaffNameById.get(request.requested_by) ?? null,
+      approved_by_name: financeStaffNameById.get(request.approved_by) ?? null,
+      payments: expensePaymentsByRequestId.get(request.id) ?? [],
+    }
+  })
+
+  const expensesContent = (
+    <FinanceExpensesPanel
+      expenses={expenseRequests as any[]}
+      expenseCategories={(expenseCategoryRows ?? []) as any[]}
+      financialAccounts={(financialAccountRows ?? []) as any[]}
+      staffOptions={(financeStaffRows ?? []) as any[]}
+      currentStaffId={staff.staffId}
+      lang={lang}
+      canRequest={['admin', 'billing_clerk'].includes(staff.role)}
+      canApprove={staff.role === 'admin'}
+      canPay={staff.role === 'admin'}
     />
   )
 
@@ -614,6 +687,7 @@ export default async function BillingPage() {
         legacyReconciliationContent={legacyReconciliationContent}
         showLegacyReconciliation={showLegacyReconciliation}
         financialAccountsContent={financialAccountsContent}
+        expensesContent={expensesContent}
         revenueContent={revenueContent}
         receiptsContent={receiptsContent}
       />
