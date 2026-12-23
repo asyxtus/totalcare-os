@@ -15,7 +15,7 @@ type FinancialAccount = {
 }
 
 type LedgerAccount = { id: string; account_code: string; account_name: string; system_key: string }
-type FinancialTransfer = { id: string; transfer_number: string; from_financial_account_id: string; to_financial_account_id: string; amount_xaf: number; transfer_date: string; reference: string | null; description: string; journal_entry_id: string; created_at: string }
+type FinancialTransfer = { id: string; transfer_number: string; from_financial_account_id: string; to_financial_account_id: string; amount_xaf: number; transfer_date: string; reference: string | null; description: string; journal_entry_id: string; created_at: string; created_by_name?: string | null }
 
 const KIND_LABELS: Record<string, { en: string; fr: string }> = {
   bank: { en: 'Bank account', fr: 'Compte bancaire' },
@@ -44,6 +44,7 @@ export default function FinanceAccountsPanel({
   const [transferOpen, setTransferOpen] = useState(false)
   const [transferBusy, setTransferBusy] = useState(false)
   const [transferError, setTransferError] = useState<string | null>(null)
+  const [expandedTransferId, setExpandedTransferId] = useState<string | null>(null)
   const [accountKind, setAccountKind] = useState('bank')
   const [openingBalance, setOpeningBalance] = useState('0')
   const [busy, setBusy] = useState(false)
@@ -303,16 +304,29 @@ export default function FinanceAccountsPanel({
           {transfers.length > 0 && (
             <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--color-surface)' }}>
               <div style={{ padding: '8px 12px', fontSize: '10px', textTransform: 'uppercase', color: 'var(--color-text-secondary)', borderBottom: '1px solid var(--color-border-subtle)' }}>{fr ? 'Transferts récents' : 'Recent transfers'}</div>
-              {transfers.map((transfer, index) => (
-                <div key={transfer.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px,1.5fr) auto', gap: '10px', padding: '9px 12px', alignItems: 'center', borderBottom: index < transfers.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}>
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '11px' }}>{accountNameById.get(transfer.from_financial_account_id) ?? '—'} → {accountNameById.get(transfer.to_financial_account_id) ?? '—'}</strong>
-                    <span style={{ display: 'block', marginTop: 2, fontSize: '10px', color: 'var(--color-text-secondary)' }}>{transfer.transfer_date} · {transfer.description} · {transfer.transfer_number}</span>
-                    {transfer.reference && <span style={{ display: 'block', marginTop: 2, fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Réf.' : 'Ref.'}: {transfer.reference}</span>}
+              {transfers.map((transfer, index) => {
+                const expanded = expandedTransferId === transfer.id
+                return (
+                  <div key={transfer.id} style={{ borderBottom: index < transfers.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}>
+                    <button type="button" aria-expanded={expanded} onClick={() => setExpandedTransferId(expanded ? null : transfer.id)} style={{ width: '100%', display: 'grid', gridTemplateColumns: 'minmax(150px,1.5fr) auto', gap: '10px', padding: '9px 12px', alignItems: 'center', border: 0, background: expanded ? 'var(--color-bg)' : 'transparent', color: 'var(--color-text-primary)', textAlign: 'left', cursor: 'pointer', font: 'inherit' }}>
+                      <div>
+                        <strong style={{ display: 'block', fontSize: '11px' }}>{accountNameById.get(transfer.from_financial_account_id) ?? '—'} → {accountNameById.get(transfer.to_financial_account_id) ?? '—'}</strong>
+                        <span style={{ display: 'block', marginTop: 2, fontSize: '10px', color: 'var(--color-text-secondary)' }}>{transfer.transfer_date} · {transfer.description} · {transfer.transfer_number}</span>
+                      </div>
+                      <strong style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>{money(Number(transfer.amount_xaf))} <span style={{ color: 'var(--color-accent)', fontSize: '10px' }}>{expanded ? '↑' : '↓'}</span></strong>
+                    </button>
+                    {expanded && (
+                      <div style={{ padding: '9px 12px 12px', background: 'var(--color-bg)', fontSize: '10px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '8px' }}>
+                        <div><span style={{ color: 'var(--color-text-secondary)' }}>{fr ? 'Identifiant du transfert' : 'Transfer ID'}</span><strong style={{ display: 'block', fontFamily: 'var(--font-mono)', overflowWrap: 'anywhere' }}>{transfer.id}</strong></div>
+                        <div><span style={{ color: 'var(--color-text-secondary)' }}>{fr ? 'Enregistré par' : 'Recorded by'}</span><strong style={{ display: 'block' }}>{transfer.created_by_name ?? '—'}</strong></div>
+                        <div><span style={{ color: 'var(--color-text-secondary)' }}>{fr ? 'Écriture comptable' : 'Journal entry'}</span><strong style={{ display: 'block', fontFamily: 'var(--font-mono)', overflowWrap: 'anywhere' }}>{transfer.journal_entry_id}</strong></div>
+                        <div><span style={{ color: 'var(--color-text-secondary)' }}>{fr ? 'Référence bancaire / reçu' : 'Bank / receipt reference'}</span><strong style={{ display: 'block' }}>{transfer.reference ?? '—'}</strong></div>
+                        <div><span style={{ color: 'var(--color-text-secondary)' }}>{fr ? 'Date et heure de saisie' : 'Recorded at'}</span><strong style={{ display: 'block' }}>{new Date(transfer.created_at).toLocaleString(locale)}</strong></div>
+                      </div>
+                    )}
                   </div>
-                  <strong style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>{money(Number(transfer.amount_xaf))}</strong>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
