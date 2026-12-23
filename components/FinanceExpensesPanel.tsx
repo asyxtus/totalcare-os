@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   submitExpenseRequestAction,
@@ -100,12 +100,12 @@ export default function FinanceExpensesPanel({
   const paymentOperationIds = useRef<Record<string, string>>({})
 
   const money = (amount: number) => `${Number(amount ?? 0).toLocaleString(locale)} FCFA`
-  const inputStyle: React.CSSProperties = {
+  const inputStyle: CSSProperties = {
     width: '100%', boxSizing: 'border-box', padding: '7px 9px',
     border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
     background: 'var(--color-bg)', color: 'var(--color-text-primary)', font: 'inherit', fontSize: '11px',
   }
-  const buttonStyle: React.CSSProperties = {
+  const buttonStyle: CSSProperties = {
     padding: '7px 10px', border: '1px solid var(--color-border)',
     borderRadius: 'var(--radius-sm)', background: 'var(--color-surface)',
     color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '11px',
@@ -147,6 +147,8 @@ export default function FinanceExpensesPanel({
       return
     }
     delete decisionOperationIds.current[expense.id]
+    setDecisionValues(current => { const next = { ...current }; delete next[expense.id]; return next })
+    setRequestErrors(current => { const next = { ...current }; delete next[expense.id]; return next })
     router.refresh()
   }
 
@@ -182,6 +184,8 @@ export default function FinanceExpensesPanel({
       return
     }
     delete paymentOperationIds.current[expense.id]
+    setPaymentValues(current => { const next = { ...current }; delete next[expense.id]; return next })
+    setRequestErrors(current => { const next = { ...current }; delete next[expense.id]; return next })
     router.refresh()
   }
 
