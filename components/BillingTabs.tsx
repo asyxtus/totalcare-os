@@ -105,7 +105,7 @@ export default function BillingTabs({
       icon: TrendingUp,
       tabs: [
         { id: 'accounts' as const, label: fr ? 'Comptes & soldes' : 'Accounts & balances', icon: Wallet },
-        { id: 'expenses' as const, label: fr ? 'Dépenses' : 'Expenses', icon: Receipt },
+        { id: 'expenses' as const, label: fr ? 'Dépenses' : 'Expenses', icon: ReceiptText },
         { id: 'revenue' as const, label: fr ? 'Encaissements' : 'Collections', icon: TrendingUp },
       ],
     },
