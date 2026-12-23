@@ -347,7 +347,7 @@ export default function FinanceExpensesPanel({
                           <div key={payment.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px,1fr) auto', gap: '10px', padding: '8px 9px', borderBottom: index < expense.payments.length - 1 ? '1px solid var(--color-border-subtle)' : 'none', fontSize: '10px' }}>
                             <div>
                               <strong>{financialAccounts.find(a => a.financial_account_id === payment.financial_account_id)?.name ?? '—'} · {payment.payment_date}</strong>
-                              <span style={{ display: 'block', color: 'var(--color-text-secondary)', marginTop: 2 }}>{fr ? 'Payé par' : 'Paid by'}: {payment.paid_by_name ?? '—'} · {payment.reference ?? payment.proof_reference ?? '—'}</span>
+                              <span style={{ display: 'block', color: 'var(--color-text-secondary)', marginTop: 2 }}>{fr ? 'Payé par' : 'Paid by'}: {payment.paid_by_name ?? '—'} · {fr ? 'Saisi par' : 'Recorded by'}: {payment.created_by_name ?? '—'} · {payment.reference ?? payment.proof_reference ?? '—'}</span>
                               <span style={{ display: 'block', color: 'var(--color-text-secondary)', marginTop: 2, fontFamily: 'var(--font-mono)' }}>{fr ? 'Écriture' : 'Journal'}: {payment.journal_entry_id}</span>
                             </div>
                             <strong style={{ fontFamily: 'var(--font-mono)' }}>{money(Number(payment.amount_xaf))}</strong>
