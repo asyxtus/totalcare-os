@@ -240,8 +240,9 @@ export default async function BillingPage() {
   const canViewFinance = ['admin', 'billing_clerk', 'auditor'].includes(staff.role)
   const { data: financialAccountRows, error: financialAccountsError } = canViewFinance
     ? await supabase.from('financial_account_balances')
-        .select('financial_account_id, name, account_kind, institution_name, masked_identifier, book_balance_xaf, allow_negative_balance, opening_balance_journal_entry_id')
+        .select('financial_account_id, name, account_kind, institution_name, masked_identifier, book_balance_xaf, allow_negative_balance, opening_balance_journal_entry_id, is_active')
         .eq('clinic_id', staff.clinicId)
+        .eq('is_active', true)
         .order('name')
     : { data: [], error: null }
   if (financialAccountsError) rpcErrors.push(`financial accounts: ${financialAccountsError.message}`)
