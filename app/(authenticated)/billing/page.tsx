@@ -305,7 +305,7 @@ export default async function BillingPage() {
   const revenueContent = (
     <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', padding: '8px 14px', fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', borderBottom: '1px solid var(--color-border)' }}>
-        <span>Date</span><span style={{ textAlign: 'right' }}>{lang==='fr'?'Recettes':'Revenue'}</span><span style={{ textAlign: 'right' }}>Transactions</span>
+        <span>Date</span><span style={{ textAlign: 'right' }}>{lang==='fr'?'Encaissements':'Collections'}</span><span style={{ textAlign: 'right' }}>Transactions</span>
       </div>
       {(dailyRevenue ?? []).map((d: any, i: number) => (
         <div key={d.report_date} style={{
@@ -313,7 +313,7 @@ export default async function BillingPage() {
           borderBottom: i < (dailyRevenue?.length ?? 0) - 1 ? '1px solid var(--color-border-subtle)' : 'none',
           opacity: Number(d.revenue_xaf) === 0 ? 0.5 : 1,
         }}>
-          <span>{d.report_date}</span>
+          <Link href={`/billing/finance/collections/${d.report_date}`} style={{ color: 'var(--color-accent)', textDecoration: 'none' }}>{d.report_date} <span style={{ fontSize: '10px' }}>→</span></Link>
           <span style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>{Number(d.revenue_xaf).toLocaleString(locale)} FCFA</span>
           <span style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>{d.transaction_count}</span>
         </div>
@@ -515,7 +515,7 @@ export default async function BillingPage() {
         </div>
       </div>
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
-        {lang==='fr'?"Encaisser les patients, gérer les réclamations d'assurance, contrôler la caisse et suivre les recettes dans un seul espace.":'Collect patient payments, manage insurer claims, control cash and monitor revenue in one workspace.'}
+        {lang==='fr'?"Encaisser les patients, gérer les réclamations d'assurance, contrôler la caisse et suivre les encaissements dans un seul espace.":'Collect patient payments, manage insurer claims, control cash and monitor collections in one workspace.'}
       </p>
 
       {rpcErrors.length > 0 && (
@@ -533,7 +533,7 @@ export default async function BillingPage() {
       <StatCardRow>
         <StatCard label={lang==='fr'?'En attente (file)':'Queue balance'} value={`${totalOutstanding.toLocaleString(locale)} FCFA`} accent={totalOutstanding > 0 ? 'warning' : undefined} />
         <StatCard label={lang==='fr'?'Patients en file':'Patients in queue'} value={patientsInQueue} />
-        <StatCard label={lang==='fr'?"Recettes aujourd'hui":'Revenue today'} value={`${totalRevenueToday.toLocaleString(locale)} FCFA`} />
+        <StatCard label={lang==='fr'?"Paiements reçus aujourd'hui":'Payments received today'} value={`${totalRevenueToday.toLocaleString(locale)} FCFA`} />
         <StatCard label={lang==='fr'?'Caisse (session)':'Shift cash'} value={currentShift ? `${Number(currentShift.opening_cash_xaf).toLocaleString(locale)} FCFA` : '—'} />
         <StatCard label={lang==='fr'?'Dû par assureurs':'Insurer balances'} value={`${totalOutstandingInsurer.toLocaleString(locale)} FCFA`} accent={totalOutstandingInsurer > 0 ? 'warning' : undefined} />
       </StatCardRow>
