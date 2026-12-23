@@ -121,3 +121,111 @@ export async function transferFinancialFundsAction(formData: FormData, operation
   revalidatePath('/billing')
   return { success: true, transferId: data as string }
 }
+
+
+export async function submitExpenseRequestAction(formData: FormData, operationId: string) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'billing_clerk'].includes(staff.role)) return { error: 'You are not authorized to submit finance expense requests.' }
+
+  const expenseAccountId = String(formData.get('expense_account_id') ?? '')
+  const description = String(formData.get('description') ?? '').trim()
+  const amount = Number(formData.get('requested_amount_xaf') ?? 0)
+  const supplierName = String(formData.get('supplier_name') ?? '').trim()
+  const supplierInvoiceReference = String(formData.get('supplier_invoice_reference') ?? '').trim()
+  const dueDate = String(formData.get('due_date') ?? '').trim()
+
+  if (!expenseAccountId || description.length < 5 || description.length > 500 || !Number.isSafeInteger(amount) || amount <= 0) {
+    return { error: 'Choose an expense category, enter a clear description and a positive whole-XAF amount.' }
+  }
+  if (supplierName.length > 120 || supplierInvoiceReference.length > 120 || !operationId) {
+    return { error: 'Supplier details or operation identifier are invalid.' }
+  }
+  if (dueDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)) return { error: 'Due date is invalid.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('submit_expense_request', {
+    p_expense_account_id: expenseAccountId,
+    p_description: description,
+    p_requested_amount_xaf: amount,
+    p_supplier_name: supplierName || null,
+    p_supplier_invoice_reference: supplierInvoiceReference || null,
+    p_due_date: dueDate || null,
+    p_operation_id: operationId,
+  })
+  if (error || !data) {
+    console.error('submit_expense_request failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Expense request could not be submitted.' : (error?.message ?? 'Expense request could not be submitted.') }
+  }
+  revalidatePath('/billing')
+  return { success: true, expenseRequestId: data as string }
+}
+
+export async function approveExpenseRequestAction(
+  expenseRequestId: string,
+  decision: 'approve' | 'reject',
+  approvedAmount: number,
+  approvalNote: string,
+  operationId: string,
+) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator can approve or reject expenses.' }
+  if (!expenseRequestId || !operationId || !['approve', 'reject'].includes(decision)) return { error: 'Expense approval details are invalid.' }
+  if (decision === 'approve' && (!Number.isSafeInteger(approvedAmount) || approvedAmount <= 0)) return { error: 'Approved amount must be a positive whole amount in FCFA.' }
+  if (decision === 'reject' && !approvalNote.trim()) return { error: 'A reason is required when rejecting an expense.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('approve_expense_request', {
+    p_expense_request_id: expenseRequestId,
+    p_decision: decision,
+    p_approved_amount_xaf: decision === 'approve' ? approvedAmount : 0,
+    p_approval_note: approvalNote.trim() || null,
+    p_operation_id: operationId,
+  })
+  if (error || !data) {
+    console.error('approve_expense_request failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Expense decision could not be saved.' : (error?.message ?? 'Expense decision could not be saved.') }
+  }
+  revalidatePath('/billing')
+  return { success: true }
+}
+
+export async function payExpenseRequestAction(formData: FormData, operationId: string) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator can execute expense payments.' }
+
+  const expenseRequestId = String(formData.get('expense_request_id') ?? '')
+  const financialAccountId = String(formData.get('financial_account_id') ?? '')
+  const amount = Number(formData.get('amount_xaf') ?? 0)
+  const paymentDate = String(formData.get('payment_date') ?? '').trim()
+  const reference = String(formData.get('reference') ?? '').trim()
+  const proofReference = String(formData.get('proof_reference') ?? '').trim()
+  const paidBy = String(formData.get('paid_by') ?? '')
+
+  if (!expenseRequestId || !financialAccountId || !paidBy || !Number.isSafeInteger(amount) || amount <= 0) {
+    return { error: 'Choose the expense, payment account and paying staff member, then enter a positive whole-XAF amount.' }
+  }
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || (!reference && !proofReference)) {
+    return { error: 'Payment date and at least one payment or proof reference are required.' }
+  }
+  if (reference.length > 120 || proofReference.length > 180 || !operationId) {
+    return { error: 'Payment reference or operation identifier is invalid.' }
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('pay_expense_request', {
+    p_expense_request_id: expenseRequestId,
+    p_financial_account_id: financialAccountId,
+    p_amount_xaf: amount,
+    p_payment_date: paymentDate,
+    p_reference: reference || null,
+    p_proof_reference: proofReference || null,
+    p_paid_by: paidBy,
+    p_operation_id: operationId,
+  })
+  if (error || !data) {
+    console.error('pay_expense_request failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Expense payment could not be posted. Check the approved balance and selected account.' : (error?.message ?? 'Expense payment could not be posted.') }
+  }
+  revalidatePath('/billing')
+  return { success: true, expensePaymentId: data as string }
+}
