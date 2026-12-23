@@ -15,6 +15,7 @@ import InsuranceTab from '@/components/InsuranceTab'
 import InsuranceAgingReport from '@/components/InsuranceAgingReport'
 import LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliation'
 import BusinessDayClosePanel from '@/components/BusinessDayClosePanel'
+import PaymentTransactionList from '@/components/PaymentTransactionList'
 
 export default async function BillingPage() {
   const staff = await getCurrentStaff()
@@ -210,11 +211,29 @@ export default async function BillingPage() {
   // Receipts: recent payments, printable.
   const { data: recentPayments, error: paymentsListError } = await supabase
     .from('payments')
-    .select('id, total_amount_xaf, status, created_at, patients(full_name, patient_code)')
+    .select('id, total_amount_xaf, status, created_at, received_by, cashier_shift_id, payer_type, insurer_id, reversed_reason, reversed_at, patients(full_name, patient_code), payment_splits(method, amount_xaf, provider_transaction_ref), payment_allocations(amount_xaf, payer_type, service_charges(description, service_date, patients(full_name, patient_code)))')
     .eq('clinic_id', staff.clinicId)
     .order('created_at', { ascending: false })
     .limit(100)
   if (paymentsListError) rpcErrors.push(`payments (receipts): ${paymentsListError.message}`)
+
+  const receiverIds = [...new Set((recentPayments ?? []).map((p: any) => p.received_by).filter(Boolean))]
+  const { data: paymentReceivers } = receiverIds.length
+    ? await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).in('id', receiverIds)
+    : { data: [] }
+  const receiverNameById = new Map((paymentReceivers ?? []).map((person: any) => [person.id, person.full_name]))
+
+  const insurerIds = [...new Set((recentPayments ?? []).map((p: any) => p.insurer_id).filter(Boolean))]
+  const { data: paymentInsurers } = insurerIds.length
+    ? await supabase.from('insurers').select('id, name').eq('clinic_id', staff.clinicId).in('id', insurerIds)
+    : { data: [] }
+  const insurerNameById = new Map((paymentInsurers ?? []).map((insurer: any) => [insurer.id, insurer.name]))
+
+  const paymentTransactions = (recentPayments ?? []).map((payment: any) => ({
+    ...payment,
+    received_by_name: receiverNameById.get(payment.received_by) ?? null,
+    insurer_name: insurerNameById.get(payment.insurer_id) ?? null,
+  }))
 
   const approvalsContent = (
     <div>
@@ -303,31 +322,7 @@ export default async function BillingPage() {
   )
 
   const receiptsContent = (
-    <div>
-      {(!recentPayments || recentPayments.length === 0) ? (
-        <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Aucun paiement enregistré.':'No payments recorded.'}</p>
-      ) : (
-        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-          {recentPayments.map((p: any, i: number) => (
-            <div key={p.id} style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', fontSize: '13px',
-              borderBottom: i < recentPayments.length - 1 ? '1px solid var(--color-border-subtle)' : 'none',
-              opacity: p.status === 'reversed' ? 0.5 : 1,
-            }}>
-              <span>
-                {p.patients?.full_name} <span style={{ color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono)' }}>({p.patients?.patient_code})</span>
-                {' · '}{new Date(p.created_at).toLocaleDateString(locale)}
-                {p.status === 'reversed' && <span style={{ marginLeft: '6px', fontSize: '10px', color: 'var(--color-critical-text)' }}>{lang==='fr'?'ANNULÉ':'CANCELLED'}</span>}
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontFamily: 'var(--font-mono)' }}>{Number(p.total_amount_xaf).toLocaleString(locale)} FCFA</span>
-                <a href={`/print/payments/${p.id}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: '12px', color: 'var(--color-accent)' }}>{lang==='fr'?'Imprimer →':'Print →'}</a>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <PaymentTransactionList payments={paymentTransactions as any[]} lang={lang} />
   )
 
   // For the cashier queue: find which patients have active insurance
