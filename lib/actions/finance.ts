@@ -229,3 +229,38 @@ export async function payExpenseRequestAction(formData: FormData, operationId: s
   revalidatePath('/billing')
   return { success: true, expensePaymentId: data as string }
 }
+
+
+export async function setFinancialAccountDefaultAction(financialAccountId: string) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator can change the default account.' }
+  if (!financialAccountId) return { error: 'Select a financial account.' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('set_financial_account_default', {
+    p_financial_account_id: financialAccountId,
+  })
+  if (error) {
+    console.error('set_financial_account_default failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Default account could not be changed.' : error.message }
+  }
+  revalidatePath('/billing')
+  return { success: true }
+}
+
+export async function processPendingFinancePostingsAction() {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator can retry finance postings.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('process_pending_finance_postings', { p_limit: 200 })
+  if (error) {
+    console.error('process_pending_finance_postings failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Pending finance postings could not be processed.' : error.message }
+  }
+  revalidatePath('/billing')
+  const row = Array.isArray(data) ? data[0] : data
+  return {
+    success: true,
+    processedCount: Number(row?.processed_count ?? 0),
+    stillPendingCount: Number(row?.still_pending_count ?? 0),
+  }
+}
