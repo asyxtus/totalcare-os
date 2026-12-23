@@ -1,0 +1,214 @@
+'use client'
+
+import { useRef, useState, type FormEvent } from 'react'
+import { useRouter } from 'next/navigation'
+import { createFinancialAccountAction } from '@/lib/actions/finance'
+
+type FinancialAccount = {
+  financial_account_id: string
+  name: string
+  account_kind: string
+  institution_name: string | null
+  masked_identifier: string | null
+  book_balance_xaf: number
+  allow_negative_balance: boolean
+}
+
+type LedgerAccount = { id: string; account_code: string; account_name: string; system_key: string }
+
+const KIND_LABELS: Record<string, { en: string; fr: string }> = {
+  bank: { en: 'Bank account', fr: 'Compte bancaire' },
+  cash_drawer: { en: 'Cash drawer', fr: 'Caisse' },
+  petty_cash: { en: 'Petty cash', fr: 'Petite caisse' },
+  mtn_momo: { en: 'MTN Mobile Money', fr: 'MTN Mobile Money' },
+  orange_money: { en: 'Orange Money', fr: 'Orange Money' },
+  other_wallet: { en: 'Other wallet', fr: 'Autre portefeuille' },
+}
+
+export default function FinanceAccountsPanel({
+  accounts,
+  ledgerAccounts,
+  lang = 'fr',
+  canManage = false,
+}: {
+  accounts: FinancialAccount[]
+  ledgerAccounts: LedgerAccount[]
+  lang?: 'fr' | 'en'
+  canManage?: boolean
+}) {
+  const router = useRouter()
+  const [formOpen, setFormOpen] = useState(accounts.length === 0 && canManage)
+  const [accountKind, setAccountKind] = useState('bank')
+  const [openingBalance, setOpeningBalance] = useState('0')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const operationId = useRef<string | null>(null)
+  const fr = lang === 'fr'
+  const locale = fr ? 'fr-FR' : 'en-US'
+
+  const ledgerKeyByKind: Record<string, string> = {
+    cash_drawer: 'cash_on_hand',
+    petty_cash: 'cash_on_hand',
+    bank: 'bank_accounts',
+    mtn_momo: 'mtn_momo',
+    orange_money: 'orange_money',
+    other_wallet: 'other_wallets',
+  }
+  const selectedLedger = ledgerAccounts.find(account => account.system_key === ledgerKeyByKind[accountKind])
+
+  const bankTotal = accounts.filter(a => a.account_kind === 'bank').reduce((sum, a) => sum + Number(a.book_balance_xaf ?? 0), 0)
+  const cashTotal = accounts.filter(a => ['cash_drawer', 'petty_cash'].includes(a.account_kind)).reduce((sum, a) => sum + Number(a.book_balance_xaf ?? 0), 0)
+  const mobileTotal = accounts.filter(a => ['mtn_momo', 'orange_money', 'other_wallet'].includes(a.account_kind)).reduce((sum, a) => sum + Number(a.book_balance_xaf ?? 0), 0)
+  const total = bankTotal + cashTotal + mobileTotal
+  const money = (amount: number) => `${amount.toLocaleString(locale)} FCFA`
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    setError(null)
+    if (!selectedLedger) {
+      setError(fr ? 'Le compte du grand livre correspondant est introuvable.' : 'The matching general-ledger account is unavailable.')
+      return
+    }
+    if (!operationId.current) operationId.current = crypto.randomUUID()
+    setBusy(true)
+    const result = await createFinancialAccountAction(new FormData(form), operationId.current)
+    setBusy(false)
+    if (result && 'error' in result && result.error) {
+      setError(result.error)
+      return
+    }
+    operationId.current = null
+    form.reset()
+    setOpeningBalance('0')
+    setAccountKind('bank')
+    setFormOpen(false)
+    router.refresh()
+  }
+
+  const inputStyle: React.CSSProperties = {
+    width: '100%', boxSizing: 'border-box', padding: '8px 10px',
+    border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
+    background: 'var(--color-bg)', color: 'var(--color-text-primary)', font: 'inherit', fontSize: '12px',
+  }
+
+  return (
+    <section style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: '9px' }}>
+        {[
+          { label: fr ? 'Banques' : 'Bank book balance', value: bankTotal },
+          { label: fr ? 'Caisses' : 'Cash book balance', value: cashTotal },
+          { label: fr ? 'Mobile Money' : 'Mobile money balance', value: mobileTotal },
+          { label: fr ? 'Total des comptes' : 'Total book balance', value: total },
+        ].map((item, index) => (
+          <div key={item.label} style={{ padding: '12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)' }}>
+            <p style={{ margin: 0, fontSize: '10px', color: 'var(--color-text-secondary)' }}>{item.label}</p>
+            <p style={{ margin: '5px 0 0', fontSize: '17px', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{money(item.value)}</p>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ padding: '10px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-secondary)', fontSize: '11px' }}>
+        {fr
+          ? 'Ces montants sont des soldes comptables calculés à partir des écritures validées. Ils ne sont pas encore des soldes bancaires rapprochés. Les soldes initiaux doivent être justifiés par un relevé ou une preuve.'
+          : 'These are book balances calculated from posted journal entries, not yet bank-statement-reconciled balances. Opening balances must be supported by a statement or other evidence.'}
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+        <div>
+          <h3 style={{ margin: 0, fontSize: '14px' }}>{fr ? 'Comptes financiers' : 'Financial accounts'}</h3>
+          <p style={{ margin: '3px 0 0', fontSize: '11px', color: 'var(--color-text-secondary)' }}>{fr ? 'Banques, caisses et portefeuilles mobiles.' : 'Bank accounts, cash drawers and mobile wallets.'}</p>
+        </div>
+        {canManage && <button type="button" onClick={() => setFormOpen(!formOpen)} style={{ padding: '7px 11px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-surface)', color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '11px' }}>{formOpen ? (fr ? 'Fermer' : 'Close') : (fr ? 'Ajouter un compte' : 'Add account')}</button>}
+      </div>
+
+      {formOpen && canManage && (
+        <form onSubmit={submit} style={{ padding: '13px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <strong style={{ fontSize: '13px' }}>{fr ? 'Nouveau compte financier' : 'New financial account'}</strong>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: '9px' }}>
+            <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+              {fr ? 'Nom du compte *' : 'Account name *'}
+              <input name="name" required minLength={2} maxLength={100} placeholder={fr ? 'Ex. Compte bancaire principal' : 'e.g. Main bank account'} style={inputStyle} />
+            </label>
+            <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+              {fr ? 'Type de compte *' : 'Account type *'}
+              <select name="account_kind" value={accountKind} onChange={e => setAccountKind(e.target.value)} style={inputStyle}>
+                <option value="bank">{fr ? 'Compte bancaire' : 'Bank account'}</option>
+                <option value="cash_drawer">{fr ? 'Caisse' : 'Cash drawer'}</option>
+                <option value="petty_cash">{fr ? 'Petite caisse' : 'Petty cash'}</option>
+                <option value="mtn_momo">MTN Mobile Money</option>
+                <option value="orange_money">Orange Money</option>
+                <option value="other_wallet">{fr ? 'Autre portefeuille' : 'Other wallet'}</option>
+              </select>
+            </label>
+            {accountKind === 'bank' && (
+              <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                {fr ? 'Banque *' : 'Bank *'}
+                <input name="institution_name" required maxLength={100} placeholder="Ex. Afriland First Bank" style={inputStyle} />
+              </label>
+            )}
+            <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+              {fr ? 'Titulaire du compte' : 'Account holder'}
+              <input name="account_holder_name" maxLength={100} style={inputStyle} />
+            </label>
+            <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+              {fr ? 'Identifiant masqué (4 derniers chiffres)' : 'Masked identifier (last 4 digits)'}
+              <input name="masked_identifier" maxLength={40} placeholder="••••1234" style={inputStyle} />
+            </label>
+            <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+              {fr ? 'Solde initial (FCFA)' : 'Opening balance (FCFA)'}
+              <input name="opening_balance_xaf" type="number" min="0" step="1" value={openingBalance} onChange={e => setOpeningBalance(e.target.value)} required style={inputStyle} />
+            </label>
+            {Number(openingBalance) > 0 && (
+              <>
+                <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                  {fr ? 'Date du solde initial *' : 'Opening balance date *'}
+                  <input name="opening_balance_date" type="date" required style={inputStyle} />
+                </label>
+                <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                  {fr ? 'Référence / preuve *' : 'Statement / evidence reference *'}
+                  <input name="opening_balance_reference" required maxLength={180} placeholder={fr ? 'Référence du relevé bancaire' : 'Bank statement reference'} style={inputStyle} />
+                </label>
+              </>
+            )}
+          </div>
+          <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+            {fr ? 'Notes' : 'Notes'}
+            <textarea name="notes" rows={2} maxLength={500} style={inputStyle} />
+          </label>
+          <p style={{ margin: 0, fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+            {fr ? 'Seuls les quatre derniers chiffres de l’identifiant seront conservés. Le solde initial génère une écriture d’ouverture traçable.' : 'Only the last four identifier digits are stored. An opening balance creates a traceable opening journal entry.'}
+          </p>
+          {error && <p role="alert" style={{ margin: 0, color: 'var(--color-critical-text)', fontSize: '11px' }}>{error}</p>}
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+            <button type="button" onClick={() => { setFormOpen(false); setError(null) }} disabled={busy} style={{ padding: '8px 12px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '11px' }}>{fr ? 'Annuler' : 'Cancel'}</button>
+            <button type="submit" disabled={busy || !selectedLedger} style={{ padding: '8px 12px', border: 0, borderRadius: 'var(--radius-sm)', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer', opacity: busy || !selectedLedger ? 0.55 : 1, fontSize: '11px' }}>{busy ? '…' : (fr ? 'Créer le compte' : 'Create account')}</button>
+          </div>
+        </form>
+      )}
+
+      {accounts.length === 0 ? (
+        <div style={{ padding: '22px', textAlign: 'center', border: '1px dashed var(--color-border)', borderRadius: 'var(--radius-md)', color: 'var(--color-text-secondary)', fontSize: '12px' }}>
+          {fr ? 'Aucun compte financier configuré. Ajoutez les comptes réels du centre et vérifiez chaque solde initial.' : 'No financial accounts configured. Add the clinic’s actual accounts and verify each opening balance.'}
+        </div>
+      ) : (
+        <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--color-surface)' }}>
+          {accounts.map((account, index) => (
+            <div key={account.financial_account_id} style={{ display: 'grid', gridTemplateColumns: 'minmax(160px,1.4fr) minmax(100px,1fr) auto', gap: '10px', alignItems: 'center', padding: '11px 13px', borderBottom: index < accounts.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}>
+              <div>
+                <strong style={{ display: 'block', fontSize: '12px' }}>{account.name}</strong>
+                <span style={{ display: 'block', marginTop: '3px', fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+                  {KIND_LABELS[account.account_kind]?.[lang] ?? account.account_kind}
+                  {account.institution_name ? ` · ${account.institution_name}` : ''}
+                  {account.masked_identifier ? ` · ${account.masked_identifier}` : ''}
+                </span>
+              </div>
+              <span style={{ textAlign: 'right', fontSize: '12px', fontFamily: 'var(--font-mono)', fontWeight: 650 }}>{money(Number(account.book_balance_xaf ?? 0))}</span>
+              <span style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Solde comptable' : 'Book balance'}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
