@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { createFinancialAccountAction } from '@/lib/actions/finance'
+import { createFinancialAccountAction, transferFinancialFundsAction } from '@/lib/actions/finance'
 
 type FinancialAccount = {
   financial_account_id: string
@@ -15,6 +15,7 @@ type FinancialAccount = {
 }
 
 type LedgerAccount = { id: string; account_code: string; account_name: string; system_key: string }
+type FinancialTransfer = { id: string; transfer_number: string; from_financial_account_id: string; to_financial_account_id: string; amount_xaf: number; transfer_date: string; reference: string | null; description: string; journal_entry_id: string; created_at: string }
 
 const KIND_LABELS: Record<string, { en: string; fr: string }> = {
   bank: { en: 'Bank account', fr: 'Compte bancaire' },
@@ -28,21 +29,27 @@ const KIND_LABELS: Record<string, { en: string; fr: string }> = {
 export default function FinanceAccountsPanel({
   accounts,
   ledgerAccounts,
+  transfers,
   lang = 'fr',
   canManage = false,
 }: {
   accounts: FinancialAccount[]
   ledgerAccounts: LedgerAccount[]
+  transfers: FinancialTransfer[]
   lang?: 'fr' | 'en'
   canManage?: boolean
 }) {
   const router = useRouter()
   const [formOpen, setFormOpen] = useState(accounts.length === 0 && canManage)
+  const [transferOpen, setTransferOpen] = useState(false)
+  const [transferBusy, setTransferBusy] = useState(false)
+  const [transferError, setTransferError] = useState<string | null>(null)
   const [accountKind, setAccountKind] = useState('bank')
   const [openingBalance, setOpeningBalance] = useState('0')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const operationId = useRef<string | null>(null)
+  const transferOperationId = useRef<string | null>(null)
   const fr = lang === 'fr'
   const locale = fr ? 'fr-FR' : 'en-US'
 
@@ -85,6 +92,30 @@ export default function FinanceAccountsPanel({
     setFormOpen(false)
     router.refresh()
   }
+
+  async function submitTransfer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    setTransferError(null)
+    if (accounts.length < 2) {
+      setTransferError(fr ? 'Ajoutez au moins deux comptes financiers.' : 'Add at least two financial accounts first.')
+      return
+    }
+    if (!transferOperationId.current) transferOperationId.current = crypto.randomUUID()
+    setTransferBusy(true)
+    const result = await transferFinancialFundsAction(new FormData(form), transferOperationId.current)
+    setTransferBusy(false)
+    if (result && 'error' in result && result.error) {
+      setTransferError(result.error)
+      return
+    }
+    transferOperationId.current = null
+    form.reset()
+    setTransferOpen(false)
+    router.refresh()
+  }
+
+  const accountNameById = new Map(accounts.map(account => [account.financial_account_id, account.name]))
 
   const inputStyle: React.CSSProperties = {
     width: '100%', boxSizing: 'border-box', padding: '8px 10px',
@@ -207,6 +238,83 @@ export default function FinanceAccountsPanel({
               <span style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Solde comptable' : 'Book balance'}</span>
             </div>
           ))}
+        </div>
+      )}
+
+      {canManage && accounts.length >= 2 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '14px' }}>{fr ? 'Transferts entre comptes' : 'Transfers between accounts'}</h3>
+              <p style={{ margin: '3px 0 0', fontSize: '11px', color: 'var(--color-text-secondary)' }}>{fr ? 'Dépôts en banque, retraits vers la caisse et transferts Mobile Money.' : 'Bank deposits, withdrawals to cashiers and mobile-money transfers.'}</p>
+            </div>
+            <button type="button" onClick={() => setTransferOpen(!transferOpen)} style={{ padding: '7px 11px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-surface)', color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '11px' }}>
+              {transferOpen ? (fr ? 'Fermer' : 'Close') : (fr ? 'Nouveau transfert' : 'New transfer')}
+            </button>
+          </div>
+
+          {transferOpen && (
+            <form onSubmit={submitTransfer} style={{ padding: '13px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <strong style={{ fontSize: '13px' }}>{fr ? 'Enregistrer un mouvement de fonds' : 'Record a funds movement'}</strong>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: '9px' }}>
+                <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                  {fr ? 'Compte source *' : 'From account *'}
+                  <select name="from_financial_account_id" required style={inputStyle} defaultValue="">
+                    <option value="" disabled>{fr ? 'Choisir le compte source' : 'Select source account'}</option>
+                    {accounts.map(account => <option key={account.financial_account_id} value={account.financial_account_id}>{account.name} · {KIND_LABELS[account.account_kind]?.[lang] ?? account.account_kind}</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                  {fr ? 'Compte destinataire *' : 'To account *'}
+                  <select name="to_financial_account_id" required style={inputStyle} defaultValue="">
+                    <option value="" disabled>{fr ? 'Choisir le compte destinataire' : 'Select destination account'}</option>
+                    {accounts.map(account => <option key={account.financial_account_id} value={account.financial_account_id}>{account.name} · {KIND_LABELS[account.account_kind]?.[lang] ?? account.account_kind}</option>)}
+                  </select>
+                </label>
+                <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                  {fr ? 'Montant (FCFA) *' : 'Amount (FCFA) *'}
+                  <input name="amount_xaf" type="number" min="1" step="1" required style={inputStyle} />
+                </label>
+                <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                  {fr ? 'Date du transfert *' : 'Transfer date *'}
+                  <input name="transfer_date" type="date" required style={inputStyle} />
+                </label>
+                <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                  {fr ? 'Référence (bordereau / reçu)' : 'Reference (deposit slip / receipt)'}
+                  <input name="reference" maxLength={120} style={inputStyle} />
+                </label>
+              </div>
+              <label style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                {fr ? 'Motif du transfert *' : 'Transfer description *'}
+                <input name="description" required minLength={5} maxLength={300} placeholder={fr ? 'Ex. Dépôt des recettes du 23/12' : 'e.g. Deposit of 23 Dec collections'} style={inputStyle} />
+              </label>
+              <p style={{ margin: 0, fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+                {fr ? 'Le compte source doit disposer du solde nécessaire. Le transfert débite un compte et crédite l’autre sans créer de recette ni de dépense.' : 'The source account must have sufficient funds. A transfer debits one account and credits the other; it does not create income or an expense.'}
+              </p>
+              {transferError && <p role="alert" style={{ margin: 0, color: 'var(--color-critical-text)', fontSize: '11px' }}>{transferError}</p>}
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" disabled={transferBusy} style={{ padding: '8px 12px', border: 0, borderRadius: 'var(--radius-sm)', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer', fontSize: '11px', opacity: transferBusy ? 0.55 : 1 }}>
+                  {transferBusy ? '…' : (fr ? 'Enregistrer le transfert' : 'Record transfer')}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {transfers.length > 0 && (
+            <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--color-surface)' }}>
+              <div style={{ padding: '8px 12px', fontSize: '10px', textTransform: 'uppercase', color: 'var(--color-text-secondary)', borderBottom: '1px solid var(--color-border-subtle)' }}>{fr ? 'Transferts récents' : 'Recent transfers'}</div>
+              {transfers.map((transfer, index) => (
+                <div key={transfer.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px,1.5fr) auto', gap: '10px', padding: '9px 12px', alignItems: 'center', borderBottom: index < transfers.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}>
+                  <div>
+                    <strong style={{ display: 'block', fontSize: '11px' }}>{accountNameById.get(transfer.from_financial_account_id) ?? '—'} → {accountNameById.get(transfer.to_financial_account_id) ?? '—'}</strong>
+                    <span style={{ display: 'block', marginTop: 2, fontSize: '10px', color: 'var(--color-text-secondary)' }}>{transfer.transfer_date} · {transfer.description} · {transfer.transfer_number}</span>
+                    {transfer.reference && <span style={{ display: 'block', marginTop: 2, fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Réf.' : 'Ref.'}: {transfer.reference}</span>}
+                  </div>
+                  <strong style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>{money(Number(transfer.amount_xaf))}</strong>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </section>
