@@ -16,6 +16,7 @@ import InsuranceAgingReport from '@/components/InsuranceAgingReport'
 import LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliation'
 import BusinessDayClosePanel from '@/components/BusinessDayClosePanel'
 import PaymentTransactionList from '@/components/PaymentTransactionList'
+import FinanceAccountsPanel from '@/components/FinanceAccountsPanel'
 
 export default async function BillingPage() {
   const staff = await getCurrentStaff()
@@ -234,6 +235,36 @@ export default async function BillingPage() {
     received_by_name: receiverNameById.get(payment.received_by) ?? null,
     insurer_name: insurerNameById.get(payment.insurer_id) ?? null,
   }))
+
+  // Bank, cash and mobile-money book balances are derived from posted ledger lines.
+  const canViewFinance = ['admin', 'billing_clerk', 'auditor'].includes(staff.role)
+  const { data: financialAccountRows, error: financialAccountsError } = canViewFinance
+    ? await supabase.from('financial_account_balances')
+        .select('financial_account_id, name, account_kind, institution_name, masked_identifier, book_balance_xaf, allow_negative_balance, opening_balance_journal_entry_id')
+        .eq('clinic_id', staff.clinicId)
+        .order('name')
+    : { data: [], error: null }
+  if (financialAccountsError) rpcErrors.push(`financial accounts: ${financialAccountsError.message}`)
+
+  const { data: financeLedgerRows, error: financeLedgerError } = canViewFinance
+    ? await supabase.from('chart_of_accounts')
+        .select('id, account_code, account_name, system_key')
+        .eq('clinic_id', staff.clinicId)
+        .eq('is_active', true)
+        .eq('is_postable', true)
+        .eq('requires_financial_account', true)
+        .order('account_code')
+    : { data: [], error: null }
+  if (financeLedgerError) rpcErrors.push(`finance chart of accounts: ${financeLedgerError.message}`)
+
+  const financialAccountsContent = (
+    <FinanceAccountsPanel
+      accounts={(financialAccountRows ?? []) as any[]}
+      ledgerAccounts={(financeLedgerRows ?? []) as any[]}
+      lang={lang}
+      canManage={staff.role === 'admin'}
+    />
+  )
 
   const approvalsContent = (
     <div>
@@ -561,6 +592,7 @@ export default async function BillingPage() {
         reconciliationContent={reconciliationContent}
         legacyReconciliationContent={legacyReconciliationContent}
         showLegacyReconciliation={showLegacyReconciliation}
+        financialAccountsContent={financialAccountsContent}
         revenueContent={revenueContent}
         receiptsContent={receiptsContent}
       />
