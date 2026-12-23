@@ -96,11 +96,11 @@ export default function BillingTabs({
       id: 'finance' as const,
       label: fr ? 'Finances' : 'Finance',
       description: fr
-        ? 'Consulter les recettes et les indicateurs financiers disponibles.'
-        : 'Review revenue and available financial performance information.',
+        ? 'Consulter les encaissements quotidiens et les transactions.'
+        : 'Review daily collections and payment activity.',
       icon: TrendingUp,
       tabs: [
-        { id: 'revenue' as const, label: fr ? 'Recettes' : 'Revenue', icon: TrendingUp },
+        { id: 'revenue' as const, label: fr ? 'Encaissements' : 'Collections', icon: TrendingUp },
       ],
     },
   ], [fr, showLegacyReconciliation])
