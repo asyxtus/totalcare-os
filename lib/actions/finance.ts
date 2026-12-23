@@ -31,7 +31,7 @@ export async function createFinancialAccountAction(formData: FormData, operation
   if (!name || name.length > 100 || !ledgerKey) return { error: 'Enter an account name and select a supported account type.' }
   if (accountKind === 'bank' && !institutionName) return { error: 'Bank name is required.' }
   if (!Number.isSafeInteger(openingBalance) || openingBalance < 0) return { error: 'Opening balance must be a non-negative whole amount in FCFA.' }
-  if (openingBalance > 0 && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(openingDate) || !openingReference)) {
+  if (openingBalance > 0 && (!/^\d{4}-\d{2}-\d{2}$/.test(openingDate) || !openingReference)) {
     return { error: 'An opening balance requires its effective date and a statement, receipt or other evidence reference.' }
   }
   if (!operationId || operationId.length > 80) return { error: 'The account operation could not be validated. Please try again.' }
@@ -51,7 +51,7 @@ export async function createFinancialAccountAction(formData: FormData, operation
     return { error: 'The matching financial ledger account is not configured. Contact the system administrator.' }
   }
 
-  const digits = identifierInput.replace(/\\D/g, '')
+  const digits = identifierInput.replace(/\D/g, '')
   const maskedIdentifier = digits ? `••••${digits.slice(-4)}` : null
 
   const { data, error } = await supabase.rpc('create_financial_account_with_opening_balance', {
