@@ -242,19 +242,19 @@ export default function FinanceAccountsPanel({
         </div>
       )}
 
-      {canManage && accounts.length >= 2 && (
+      {accounts.length >= 2 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: '14px' }}>{fr ? 'Transferts entre comptes' : 'Transfers between accounts'}</h3>
               <p style={{ margin: '3px 0 0', fontSize: '11px', color: 'var(--color-text-secondary)' }}>{fr ? 'Dépôts en banque, retraits vers la caisse et transferts Mobile Money.' : 'Bank deposits, withdrawals to cashiers and mobile-money transfers.'}</p>
             </div>
-            <button type="button" onClick={() => setTransferOpen(!transferOpen)} style={{ padding: '7px 11px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-surface)', color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '11px' }}>
+            {canManage && <button type="button" onClick={() => setTransferOpen(!transferOpen)} style={{ padding: '7px 11px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-surface)', color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: '11px' }}>
               {transferOpen ? (fr ? 'Fermer' : 'Close') : (fr ? 'Nouveau transfert' : 'New transfer')}
-            </button>
+            </button>}
           </div>
 
-          {transferOpen && (
+          {canManage && transferOpen && (
             <form onSubmit={submitTransfer} style={{ padding: '13px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <strong style={{ fontSize: '13px' }}>{fr ? 'Enregistrer un mouvement de fonds' : 'Record a funds movement'}</strong>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: '9px' }}>
