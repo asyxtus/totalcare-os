@@ -689,7 +689,7 @@ export default async function BillingPage() {
       )}
       <BillingTabs
         lang={staff.preferredLanguage}
-        queueContent={<QueueTable rows={queueRows ?? []} insuranceByPatient={insuranceByPatient} lang={lang} />}
+        queueContent={<QueueTable rows={queueRows ?? []} insuranceByPatient={insuranceByPatient} lang={lang} cashierShiftOpen={Boolean(currentShift)} />}
         emergencyContent={<QueueTable rows={emergencyRows} emptyLabel={lang==='fr'?"Aucune visite d'urgence impayée.":'No unpaid emergency visits.'} insuranceByPatient={insuranceByPatient} lang={lang} />}
         accountContent={<PatientAccountTab />}
         insuranceContent={insuranceContent}
@@ -707,7 +707,7 @@ export default async function BillingPage() {
   )
 }
 
-function QueueTable({ rows, emptyLabel, insuranceByPatient, lang = 'fr' }: { rows: any[]; emptyLabel?: string; insuranceByPatient?: Map<string, any>; lang?: 'fr' | 'en' }) {
+function QueueTable({ rows, emptyLabel, insuranceByPatient, lang = 'fr', cashierShiftOpen }: { rows: any[]; emptyLabel?: string; insuranceByPatient?: Map<string, any>; lang?: 'fr' | 'en'; cashierShiftOpen: boolean }) {
   const locale = lang === 'fr' ? 'fr-FR' : 'en-US'
   const resolvedEmptyLabel = emptyLabel ?? (lang === 'fr' ? 'Aucun patient en attente de paiement.' : 'No patients waiting for payment.')
   if (rows.length === 0) {
@@ -836,6 +836,7 @@ function QueueTable({ rows, emptyLabel, insuranceByPatient, lang = 'fr' }: { row
                   .map((c: any) => ({ id: c.id, invoice_id: c.invoice_id ?? null, balance: Number(c.balance) }))}
                 balanceXaf={balance}
                 patientId={r.patient_id}
+                cashierShiftOpen={cashierShiftOpen}
               />
             </div>
           </div>
