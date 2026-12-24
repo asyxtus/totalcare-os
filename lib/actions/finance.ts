@@ -191,7 +191,7 @@ export async function approveExpenseRequestAction(
 
 export async function payExpenseRequestAction(formData: FormData, operationId: string) {
   const staff = await getCurrentStaff()
-  if (staff.role !== 'admin') return { error: 'Only a clinic administrator can execute expense payments.' }
+  if (!['admin', 'billing_clerk'].includes(staff.role)) return { error: 'Only the clinic administrator or cashier can execute approved expense payments.' }
 
   const expenseRequestId = String(formData.get('expense_request_id') ?? '')
   const financialAccountId = String(formData.get('financial_account_id') ?? '')
@@ -199,7 +199,7 @@ export async function payExpenseRequestAction(formData: FormData, operationId: s
   const paymentDate = String(formData.get('payment_date') ?? '').trim()
   const reference = String(formData.get('reference') ?? '').trim()
   const proofReference = String(formData.get('proof_reference') ?? '').trim()
-  const paidBy = String(formData.get('paid_by') ?? '')
+  const paidBy = staff.role === 'billing_clerk' ? staff.staffId : String(formData.get('paid_by') ?? '')
 
   if (!expenseRequestId || !financialAccountId || !paidBy || !Number.isSafeInteger(amount) || amount <= 0) {
     return { error: 'Choose the expense, payment account and paying staff member, then enter a positive whole-XAF amount.' }
