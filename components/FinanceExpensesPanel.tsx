@@ -74,6 +74,7 @@ export default function FinanceExpensesPanel({
   canRequest = false,
   canApprove = false,
   canPay = false,
+  canChoosePayer = false,
 }: {
   expenses: ExpenseRequest[]
   expenseCategories: ExpenseCategory[]
@@ -84,6 +85,7 @@ export default function FinanceExpensesPanel({
   canRequest?: boolean
   canApprove?: boolean
   canPay?: boolean
+  canChoosePayer?: boolean
 }) {
   const router = useRouter()
   const fr = lang === 'fr'
@@ -160,7 +162,7 @@ export default function FinanceExpensesPanel({
       date: '',
       reference: '',
       proof: '',
-      paidBy: defaultPayer,
+      paidBy: canChoosePayer ? defaultPayer : currentStaffId,
     }
     if (!values.accountId || !values.paidBy) {
       setRequestErrors(current => ({ ...current, [expense.id]: fr ? 'Choisissez un compte et un payeur.' : 'Choose a payment account and payer.' }))
@@ -250,7 +252,7 @@ export default function FinanceExpensesPanel({
               date: '',
               reference: '',
               proof: '',
-              paidBy: staffOptions.find(person => person.id !== expense.requested_by)?.id ?? '',
+              paidBy: canChoosePayer ? (staffOptions.find(person => person.id !== expense.requested_by)?.id ?? '') : currentStaffId,
             }
             const decision = decisionValues[expense.id] ?? { amount: String(expense.requested_amount_xaf), note: '' }
             const canDecideThis = canApprove && expense.status === 'submitted' && expense.requested_by !== currentStaffId
@@ -316,12 +318,16 @@ export default function FinanceExpensesPanel({
                         <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Date de paiement *' : 'Payment date *'}
                           <input type="date" value={values.date} onChange={e => setPaymentValues(current => ({ ...current, [expense.id]: { ...values, date: e.target.value } }))} style={inputStyle} />
                         </label>
-                        <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Payé par *' : 'Paid by *'}
-                          <select value={values.paidBy} onChange={e => setPaymentValues(current => ({ ...current, [expense.id]: { ...values, paidBy: e.target.value } }))} style={inputStyle}>
-                            <option value="">{fr ? 'Choisir un payeur' : 'Select payer'}</option>
-                            {staffOptions.filter(person => person.id !== expense.requested_by).map(person => <option key={person.id} value={person.id}>{person.full_name}</option>)}
-                          </select>
-                        </label>
+                        {canChoosePayer ? (
+                          <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Payé par *' : 'Paid by *'}
+                            <select value={values.paidBy} onChange={e => setPaymentValues(current => ({ ...current, [expense.id]: { ...values, paidBy: e.target.value } }))} style={inputStyle}>
+                              <option value="">{fr ? 'Choisir un payeur' : 'Select payer'}</option>
+                              {staffOptions.filter(person => person.id !== expense.requested_by).map(person => <option key={person.id} value={person.id}>{person.full_name}</option>)}
+                            </select>
+                          </label>
+                        ) : (
+                          <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Payé par (vous)' : 'Paid by (you)'}<strong style={{ display: 'block', color: 'var(--color-text-primary)' }}>{staffOptions.find(person => person.id === currentStaffId)?.full_name ?? '—'}</strong></div>
+                        )}
                         <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{fr ? 'Référence paiement' : 'Payment reference'}
                           <input value={values.reference} onChange={e => setPaymentValues(current => ({ ...current, [expense.id]: { ...values, reference: e.target.value } }))} maxLength={120} style={inputStyle} />
                         </label>
