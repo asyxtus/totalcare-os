@@ -138,7 +138,7 @@ export async function collectPatientPaymentAction(
     .eq('status', 'open')
     .maybeSingle()
   if (shiftLookupError) return friendlyError('cashier shift lookup', 'Impossible de vérifier votre session de caisse.', shiftLookupError)
-  if (!openShift) return { error: 'Open your cashier shift at the top of the Billing page before collecting cash, MTN MoMo or Orange Money. / Ouvrez votre session de caisse en haut de la page Facturation avant tout encaissement.' }
+  if (!openShift) return { error: staff.preferredLanguage === 'fr' ? 'Ouvrez votre session de caisse en haut de la page Facturation avant tout encaissement.' : 'Open your cashier shift at the top of the Billing page before collecting cash, MTN MoMo or Orange Money.' }
 
   const splits = [{ method, amount, provider_transaction_ref: reference?.trim() || null }]
   const { data, error } = await supabase.rpc('collect_patient_payment', {
