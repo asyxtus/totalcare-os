@@ -367,7 +367,8 @@ export default async function BillingPage() {
       lang={lang}
       canRequest={['admin', 'billing_clerk'].includes(staff.role)}
       canApprove={staff.role === 'admin'}
-      canPay={staff.role === 'admin'}
+      canPay={['admin', 'billing_clerk'].includes(staff.role)}
+      canChoosePayer={staff.role === 'admin'}
     />
   )
 
