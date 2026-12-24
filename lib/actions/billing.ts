@@ -127,6 +127,19 @@ export async function collectPatientPaymentAction(
   if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
   if (!allowedMethods.has(method)) return { error: 'Mode de paiement non pris en charge.' }
 
+  // Physical patient receipts must belong to the receiving staff member's
+  // open cashier shift. Check before calling the RPC so the cashier receives
+  // an actionable message instead of the database trigger's generic failure.
+  const { data: openShift, error: shiftLookupError } = await supabase
+    .from('cashier_shifts')
+    .select('id')
+    .eq('clinic_id', staff.clinicId)
+    .eq('staff_id', staff.staffId)
+    .eq('status', 'open')
+    .maybeSingle()
+  if (shiftLookupError) return friendlyError('cashier shift lookup', 'Impossible de vérifier votre session de caisse.', shiftLookupError)
+  if (!openShift) return { error: 'Open your cashier shift at the top of the Billing page before collecting cash, MTN MoMo or Orange Money. / Ouvrez votre session de caisse en haut de la page Facturation avant tout encaissement.' }
+
   const splits = [{ method, amount, provider_transaction_ref: reference?.trim() || null }]
   const { data, error } = await supabase.rpc('collect_patient_payment', {
     p_patient_id: patientId,
