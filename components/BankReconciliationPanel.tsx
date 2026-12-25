@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { approveBankStatementAction, classifyBankChargeAction, importBankStatementAction, matchBankStatementLineAction } from '@/lib/actions/finance'
 
 type Account={financial_account_id:string;name:string;account_kind:string}
-type Statement={id:string;financial_account_id:string;statement_number:string;period_start:string;period_end:string;opening_balance_xaf:number;closing_balance_xaf:number;status:string;line_count:number}
+type Statement={id:string;financial_account_id:string;statement_number:string;period_start:string;period_end:string;opening_balance_xaf:number;closing_balance_xaf:number;ledger_closing_balance_xaf:number|null;reconciliation_difference_xaf:number|null;approval_note:string|null;status:string;line_count:number}
 type Line={id:string;statement_id:string;line_number:number;transaction_date:string;description:string;bank_reference:string|null;amount_xaf:number;status:string;match_note:string|null}
 type Candidate={id:string;transaction_date:string;description:string;amount_xaf:number;financial_account_id:string}
 
@@ -33,7 +33,7 @@ export default function BankReconciliationPanel({accounts,statements,lines,candi
  const button={padding:'7px 10px',border:'1px solid var(--color-border)',borderRadius:'var(--radius-sm)',background:'var(--color-surface)',color:'var(--color-text-primary)',cursor:'pointer',fontSize:11}
  async function readFile(f:File|null){
   setError('');setFile(f);setRows([]);if(!f)return
-  if(f.size>8*1024*1024){setError('File exceeds 8 MB.');return}
+  if(f.size>700*1024){setError('CSV exceeds 700 KB. Split the statement into smaller date ranges.');return}
   const data=csvRows(await f.text());if(data.length<2){setError('CSV has no transaction rows.');return}
   const h=data[0].map(x=>x.toLowerCase().replace(/[ _-]/g,''))
   const idx=(names:string[])=>h.findIndex(x=>names.includes(x))
@@ -77,7 +77,7 @@ export default function BankReconciliationPanel({accounts,statements,lines,candi
    const ls=lines.filter(l=>l.statement_id===s.id),unmatched=ls.filter(l=>l.status==='unmatched'),matched=ls.filter(l=>l.status==='matched').length,fees=ls.filter(l=>l.status==='bank_charge').length
    return <div key={s.id} style={{padding:11,border:'1px solid var(--color-border)',borderRadius:'var(--radius-md)',background:'var(--color-surface)',display:'flex',flexDirection:'column',gap:8}}>
     <div style={{display:'flex',justifyContent:'space-between',gap:8}}><div><strong style={{fontSize:12}}>{s.statement_number}</strong><div style={{fontSize:10,color:'var(--color-text-secondary)'}}>{s.period_start} → {s.period_end} · {s.line_count} lines</div></div><strong style={{fontSize:10,color:s.status==='approved'?'var(--color-success-text)':'var(--color-warning-text)'}}>{s.status.toUpperCase()}</strong></div>
-    <div style={{fontSize:10,display:'flex',gap:12,flexWrap:'wrap'}}>Opening {money(Number(s.opening_balance_xaf))} · Closing {money(Number(s.closing_balance_xaf))} · {matched} matched · {unmatched.length} unmatched · {fees} fees</div>
+    <div style={{fontSize:10,display:'flex',gap:12,flexWrap:'wrap'}}>Opening {money(Number(s.opening_balance_xaf))} · Closing {money(Number(s.closing_balance_xaf))} · {matched} matched · {unmatched.length} unmatched · {fees} fees</div>\n    {s.status==='approved'&&<div style={{fontSize:10,color:Number(s.reconciliation_difference_xaf??0)===0?'var(--color-success-text)':'var(--color-warning-text)'}}>Book balance {money(Number(s.ledger_closing_balance_xaf??0))} · Difference {money(Number(s.reconciliation_difference_xaf??0))}{s.approval_note?' · '+s.approval_note:''}</div>}
     {ls.map(l=><div key={l.id} style={{borderTop:'1px solid var(--color-border-subtle)',paddingTop:7,display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,fontSize:10}}>
      <div><strong>{l.transaction_date} · {l.description}</strong><div style={{color:'var(--color-text-secondary)'}}>{l.bank_reference??'—'} · {l.status.toUpperCase()} {l.match_note??''}</div>
       {l.status==='unmatched'&&s.status==='review'&&<div style={{display:'grid',gridTemplateColumns:'minmax(130px,1fr) minmax(120px,1fr) auto',gap:5,marginTop:6}}>
@@ -88,7 +88,7 @@ export default function BankReconciliationPanel({accounts,statements,lines,candi
       {l.status==='unmatched'&&s.status==='review'&&canApprove&&l.amount_xaf<0&&<div style={{display:'flex',gap:5,marginTop:6}}><input value={notes['fee-'+l.id]??''} onChange={e=>setNotes(v=>({...v,['fee-'+l.id]:e.target.value}))} placeholder="Explain bank fee" style={input}/><button type="button" disabled={working===l.id} onClick={()=>act(l.id,()=>classifyBankChargeAction(l.id,notes['fee-'+l.id]??''))} style={button}>Classify bank fee</button></div>}
      </div><strong style={{fontFamily:'var(--font-mono)',whiteSpace:'nowrap'}}>{money(Number(l.amount_xaf))}</strong>
     </div>)}
-    {s.status==='review'&&canApprove&&<button type="button" disabled={working===s.id||unmatched.length>0} onClick={()=>act(s.id,()=>approveBankStatementAction(s.id,notes[s.id]??''))} style={{...button,alignSelf:'flex-end',opacity:unmatched.length>0?0.5:1}}>Approve reconciliation</button>}
+    {s.status==='review'&&canApprove&&<><input value={notes[s.id]??''} onChange={e=>setNotes(v=>({...v,[s.id]:e.target.value}))} placeholder="Approval note (required if balances differ)" style={input}/><button type="button" disabled={working===s.id||unmatched.length>0} onClick={()=>act(s.id,()=>approveBankStatementAction(s.id,notes[s.id]??''))} style={{...button,alignSelf:'flex-end',opacity:unmatched.length>0?0.5:1}}>Approve reconciliation</button></>}
    </div>
   })}
  </section>
