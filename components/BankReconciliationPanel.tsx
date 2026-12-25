@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { approveBankStatementAction, classifyBankChargeAction, importBankStatementAction, matchBankStatementLineAction } from '@/lib/actions/finance'
 
 type Account={financial_account_id:string;name:string;account_kind:string}
-type Statement={id:string;statement_number:string;period_start:string;period_end:string;opening_balance_xaf:number;closing_balance_xaf:number;status:string;line_count:number}
+type Statement={id:string;financial_account_id:string;statement_number:string;period_start:string;period_end:string;opening_balance_xaf:number;closing_balance_xaf:number;status:string;line_count:number}
 type Line={id:string;statement_id:string;line_number:number;transaction_date:string;description:string;bank_reference:string|null;amount_xaf:number;status:string;match_note:string|null}
 type Candidate={id:string;transaction_date:string;description:string;amount_xaf:number;financial_account_id:string}
 
@@ -81,7 +81,7 @@ export default function BankReconciliationPanel({accounts,statements,lines,candi
     {ls.map(l=><div key={l.id} style={{borderTop:'1px solid var(--color-border-subtle)',paddingTop:7,display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:8,fontSize:10}}>
      <div><strong>{l.transaction_date} · {l.description}</strong><div style={{color:'var(--color-text-secondary)'}}>{l.bank_reference??'—'} · {l.status.toUpperCase()} {l.match_note??''}</div>
       {l.status==='unmatched'&&s.status==='review'&&<div style={{display:'grid',gridTemplateColumns:'minmax(130px,1fr) minmax(120px,1fr) auto',gap:5,marginTop:6}}>
-       <select value={selected[l.id]??''} onChange={e=>setSelected(v=>({...v,[l.id]:e.target.value}))} style={input}><option value="">Select ledger item</option>{candidates.filter(c=>c.financial_account_id===accountId&&Number(c.amount_xaf)===Number(l.amount_xaf)).map(c=><option key={c.id} value={c.id}>{c.transaction_date} · {c.description} · {money(c.amount_xaf)}</option>)}</select>
+       <select value={selected[l.id]??''} onChange={e=>setSelected(v=>({...v,[l.id]:e.target.value}))} style={input}><option value="">Select ledger item</option>{candidates.filter(c=>c.financial_account_id===s.financial_account_id&&Number(c.amount_xaf)===Number(l.amount_xaf)).map(c=><option key={c.id} value={c.id}>{c.transaction_date} · {c.description} · {money(c.amount_xaf)}</option>)}</select>
        <input value={notes[l.id]??''} onChange={e=>setNotes(v=>({...v,[l.id]:e.target.value}))} placeholder="Matching note (optional)" style={input}/>
        <button type="button" disabled={!selected[l.id]||working===l.id} onClick={()=>act(l.id,()=>matchBankStatementLineAction(l.id,selected[l.id],notes[l.id]??''))} style={button}>Match</button>
       </div>}
