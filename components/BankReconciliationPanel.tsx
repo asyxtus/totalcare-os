@@ -70,7 +70,7 @@ export default function BankReconciliationPanel({accounts,statements,lines,candi
    <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={(e:ChangeEvent<HTMLInputElement>)=>readFile(e.target.files?.[0]??null)} style={{fontSize:11}}/>
    {file&&<p style={{margin:0,fontSize:10}}>{file.name} · {rows.length} rows · net {money(rows.reduce((s,r)=>s+r.amount_xaf,0))}</p>}
    {error&&<p role="alert" style={{margin:0,color:'var(--color-critical-text)',fontSize:11}}>{error}</p>}
-   <button type="button" disabled={busy||!rows.length} onClick={submit} style={{...button,alignSelf:'flex-end',background:'var(--color-accent)',color:'var(--color-accent-text-on)',opacity:busy||!rows.length?.55:1}}>{busy?'Importing…':'Import and auto-match'}</button>
+   <button type="button" disabled={busy||!rows.length} onClick={submit} style={{...button,alignSelf:'flex-end',background:'var(--color-accent)',color:'var(--color-accent-text-on)',opacity:(busy||!rows.length)?0.55:1}}>{busy?'Importing…':'Import and auto-match'}</button>
   </div>
   <strong style={{fontSize:12}}>{fr?'Relevés importés':'Imported statements'}</strong>
   {statements.length===0?<p style={{fontSize:11,color:'var(--color-text-secondary)'}}>No statements imported yet.</p>:statements.map(s=>{
@@ -88,7 +88,7 @@ export default function BankReconciliationPanel({accounts,statements,lines,candi
       {l.status==='unmatched'&&s.status==='review'&&canApprove&&l.amount_xaf<0&&<div style={{display:'flex',gap:5,marginTop:6}}><input value={notes['fee-'+l.id]??''} onChange={e=>setNotes(v=>({...v,['fee-'+l.id]:e.target.value}))} placeholder="Explain bank fee" style={input}/><button type="button" disabled={working===l.id} onClick={()=>act(l.id,()=>classifyBankChargeAction(l.id,notes['fee-'+l.id]??''))} style={button}>Classify bank fee</button></div>}
      </div><strong style={{fontFamily:'var(--font-mono)',whiteSpace:'nowrap'}}>{money(Number(l.amount_xaf))}</strong>
     </div>)}
-    {s.status==='review'&&canApprove&&<button type="button" disabled={working===s.id||unmatched.length>0} onClick={()=>act(s.id,()=>approveBankStatementAction(s.id,notes[s.id]??''))} style={{...button,alignSelf:'flex-end',opacity:unmatched.length>0?.5:1}}>Approve reconciliation</button>}
+    {s.status==='review'&&canApprove&&<button type="button" disabled={working===s.id||unmatched.length>0} onClick={()=>act(s.id,()=>approveBankStatementAction(s.id,notes[s.id]??''))} style={{...button,alignSelf:'flex-end',opacity:unmatched.length>0?0.5:1}}>Approve reconciliation</button>}
    </div>
   })}
  </section>
