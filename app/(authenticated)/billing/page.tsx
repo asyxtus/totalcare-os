@@ -320,14 +320,17 @@ export default async function BillingPage() {
   )
 
   const financialAccountsContent = (
-    <FinanceAccountsPanel
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      {bankReconciliationContent}
+      <FinanceAccountsPanel
       accounts={(financialAccountRows ?? []) as any[]}
       ledgerAccounts={(financeLedgerRows ?? []) as any[]}
       transfers={financialTransfers as any[]}
       postingQueue={(financePostingRows ?? []) as any[]}
       lang={lang}
       canManage={staff.role === 'admin'}
-    />
+      />
+    </div>
   )
 
   const { data: expenseRequestRows, error: expenseRequestsError } = canViewFinance
