@@ -264,3 +264,74 @@ export async function processPendingFinancePostingsAction() {
     stillPendingCount: Number(row?.still_pending_count ?? 0),
   }
 }
+
+
+export async function importBankStatementAction(input: {
+  financialAccountId: string
+  statementNumber: string
+  periodStart: string
+  periodEnd: string
+  openingBalance: number
+  closingBalance: number
+  fileName: string
+  sourceHash: string
+  lines: Array<{ transaction_date: string; description: string; bank_reference: string | null; amount_xaf: number }>
+}) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'billing_clerk'].includes(staff.role)) return { error: 'Not authorized to import bank statements.' }
+  if (!input.financialAccountId || !input.statementNumber.trim() || !input.sourceHash || input.lines.length < 1 || input.lines.length > 10000) return { error: 'Statement details or transaction rows are invalid.' }
+  if (![input.openingBalance,input.closingBalance].every(v => Number.isSafeInteger(v) && v >= 0)) return { error: 'Opening and closing balances must be whole FCFA amounts.' }
+  const total = input.lines.reduce((sum,row) => sum + row.amount_xaf, 0)
+  if (input.openingBalance + total !== input.closingBalance) return { error: 'Opening balance plus statement transactions must equal the closing balance.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('import_bank_statement', {
+    p_financial_account_id: input.financialAccountId,
+    p_statement_number: input.statementNumber.trim(),
+    p_period_start: input.periodStart,
+    p_period_end: input.periodEnd,
+    p_opening_balance_xaf: input.openingBalance,
+    p_closing_balance_xaf: input.closingBalance,
+    p_source_file_name: input.fileName,
+    p_source_hash: input.sourceHash,
+    p_lines: input.lines,
+  })
+  if (error || !data) {
+    console.error('import_bank_statement failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Statement import failed. Check the statement and try again.' : (error?.message ?? 'Statement import failed.') }
+  }
+  revalidatePath('/billing')
+  return { success: true, statementId: data as string }
+}
+
+export async function classifyBankChargeAction(statementLineId: string, note: string) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only an administrator may classify a bank charge.' }
+  if (!statementLineId || note.trim().length < 5) return { error: 'A clear explanation is required.' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('classify_bank_charge', { p_statement_line_id: statementLineId, p_note: note.trim() })
+  if (error) return { error: process.env.NODE_ENV === 'production' ? 'Bank charge classification failed.' : error.message }
+  revalidatePath('/billing')
+  return { success: true }
+}
+
+export async function matchBankStatementLineAction(statementLineId: string, journalLineId: string, note: string) {
+  const staff = await getCurrentStaff()
+  if (!['admin','billing_clerk'].includes(staff.role)) return { error: 'Not authorized to match bank transactions.' }
+  if (!statementLineId || !journalLineId) return { error: 'Select both transactions.' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('match_bank_statement_line', { p_statement_line_id: statementLineId, p_journal_line_id: journalLineId, p_note: note.trim() || null })
+  if (error) return { error: process.env.NODE_ENV === 'production' ? 'Transaction matching failed.' : error.message }
+  revalidatePath('/billing')
+  return { success: true }
+}
+
+export async function approveBankStatementAction(statementId: string, note: string) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only an administrator may approve bank reconciliation.' }
+  if (!statementId) return { error: 'Select a statement.' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('approve_bank_statement', { p_statement_id: statementId, p_approval_note: note.trim() || null })
+  if (error) return { error: process.env.NODE_ENV === 'production' ? 'Bank reconciliation approval failed.' : error.message }
+  revalidatePath('/billing')
+  return { success: true }
+}
