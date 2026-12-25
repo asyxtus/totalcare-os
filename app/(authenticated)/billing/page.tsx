@@ -291,7 +291,7 @@ export default async function BillingPage() {
 
   const bankAccountIds = (financialAccountRows ?? []).filter((a: any) => a.account_kind === 'bank').map((a: any) => a.financial_account_id)
   const { data: bankStatementRows, error: bankStatementsError } = canViewFinance
-    ? await supabase.from('bank_statements').select('id, financial_account_id, statement_number, period_start, period_end, opening_balance_xaf, closing_balance_xaf, status, line_count, imported_at').eq('clinic_id', staff.clinicId).order('period_start', { ascending: false }).limit(12)
+    ? await supabase.from('bank_statements').select('id, financial_account_id, statement_number, period_start, period_end, opening_balance_xaf, closing_balance_xaf, ledger_closing_balance_xaf, reconciliation_difference_xaf, approval_note, status, line_count, imported_at').eq('clinic_id', staff.clinicId).order('period_start', { ascending: false }).limit(12)
     : { data: [], error: null }
   if (bankStatementsError) rpcErrors.push(`bank statements: ${bankStatementsError.message}`)
   const bankStatementIds = (bankStatementRows ?? []).map((s: any) => s.id)
