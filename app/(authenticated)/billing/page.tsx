@@ -18,6 +18,7 @@ import BusinessDayClosePanel from '@/components/BusinessDayClosePanel'
 import PaymentTransactionList from '@/components/PaymentTransactionList'
 import FinanceAccountsPanel from '@/components/FinanceAccountsPanel'
 import FinanceExpensesPanel from '@/components/FinanceExpensesPanel'
+import BankReconciliationPanel from '@/components/BankReconciliationPanel'
 
 export default async function BillingPage() {
   const staff = await getCurrentStaff()
@@ -287,6 +288,36 @@ export default async function BillingPage() {
     ...transfer,
     created_by_name: transferStaffNameById.get(transfer.created_by) ?? null,
   }))
+
+  const bankAccountIds = (financialAccountRows ?? []).filter((a: any) => a.account_kind === 'bank').map((a: any) => a.financial_account_id)
+  const { data: bankStatementRows, error: bankStatementsError } = canViewFinance
+    ? await supabase.from('bank_statements').select('id, statement_number, period_start, period_end, opening_balance_xaf, closing_balance_xaf, status, line_count, imported_at').eq('clinic_id', staff.clinicId).order('period_start', { ascending: false }).limit(12)
+    : { data: [], error: null }
+  if (bankStatementsError) rpcErrors.push(`bank statements: ${bankStatementsError.message}`)
+  const bankStatementIds = (bankStatementRows ?? []).map((s: any) => s.id)
+  const { data: bankStatementLineRows, error: bankStatementLinesError } = canViewFinance && bankStatementIds.length
+    ? await supabase.from('bank_statement_lines').select('id, statement_id, line_number, transaction_date, description, bank_reference, amount_xaf, status, match_note').eq('clinic_id', staff.clinicId).in('statement_id', bankStatementIds).order('line_number').limit(3000)
+    : { data: [], error: null }
+  if (bankStatementLinesError) rpcErrors.push(`bank statement lines: ${bankStatementLinesError.message}`)
+  const { data: bankJournalLineRows, error: bankJournalLinesError } = canViewFinance && bankAccountIds.length
+    ? await supabase.from('journal_lines').select('id, financial_account_id, debit_xaf, credit_xaf, journal_entries!inner(entry_date, description, status)').eq('clinic_id', staff.clinicId).in('financial_account_id', bankAccountIds).eq('journal_entries.status', 'posted').limit(500)
+    : { data: [], error: null }
+  if (bankJournalLinesError) rpcErrors.push(`bank matching candidates: ${bankJournalLinesError.message}`)
+  const bankAccountNameById = new Map((financialAccountRows ?? []).map((a: any) => [a.financial_account_id, a.name]))
+  const bankMatchCandidates = (bankJournalLineRows ?? []).map((line: any) => {
+    const entry = Array.isArray(line.journal_entries) ? line.journal_entries[0] : line.journal_entries
+    return { id: line.id, financial_account_id: line.financial_account_id, transaction_date: entry?.entry_date, description: entry?.description ?? 'Ledger posting', amount_xaf: Number(line.debit_xaf ?? 0) - Number(line.credit_xaf ?? 0), account_name: bankAccountNameById.get(line.financial_account_id) ?? '' }
+  }).filter((line: any) => line.transaction_date)
+  const bankReconciliationContent = (
+    <BankReconciliationPanel
+      accounts={(financialAccountRows ?? []) as any[]}
+      statements={(bankStatementRows ?? []) as any[]}
+      lines={(bankStatementLineRows ?? []) as any[]}
+      candidates={bankMatchCandidates as any[]}
+      lang={lang}
+      canApprove={staff.role === 'admin'}
+    />
+  )
 
   const financialAccountsContent = (
     <FinanceAccountsPanel
