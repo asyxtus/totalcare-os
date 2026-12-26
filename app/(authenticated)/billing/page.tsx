@@ -335,7 +335,11 @@ export default async function BillingPage() {
     amount_xaf: item.item_type === 'deposit_in_transit' ? Number(item.amount_xaf) : -Number(item.amount_xaf),
     account_name: bankAccountNameById.get(item.financial_account_id) ?? '',
   }))
-  const bankMatchCandidates = [...new Map([...recentBankMatchCandidates, ...carriedForwardMatchCandidates].map((candidate: any) => [candidate.id, candidate])).values()]
+  const bankMatchCandidateById = new Map<string, any>()
+  for (const candidate of [...recentBankMatchCandidates, ...carriedForwardMatchCandidates]) {
+    bankMatchCandidateById.set(candidate.id, candidate)
+  }
+  const bankMatchCandidates = [...bankMatchCandidateById.values()]
     .filter((line: any) => line.transaction_date && !matchedJournalLineIds.has(line.id) && Number(line.amount_xaf) !== 0)
   const bankTimingCandidates = bankMatchCandidates.filter((line: any) => !timingJournalLineIds.has(line.id))
   const bankPreviewResults = canViewFinance
