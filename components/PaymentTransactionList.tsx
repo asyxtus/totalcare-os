@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import PaymentRefundControls from '@/components/PaymentRefundControls'
 
 type PaymentTransaction = {
   id: string
@@ -15,6 +16,7 @@ type PaymentTransaction = {
   reversed_at?: string | null
   patients?: { full_name?: string | null; patient_code?: string | null } | null
   payment_splits?: Array<{ method: string; amount_xaf: number; provider_transaction_ref?: string | null }>
+  refunds?: Array<{ id: string; amount_xaf: number; reason: string; evidence_reference?: string | null; status: string; requested_at: string; approval_note?: string | null; payout_reference?: string | null; proof_reference?: string | null; journal_entry_id?: string | null; financial_account_id?: string | null }>
   payment_allocations?: Array<{
     amount_xaf: number
     payer_type: string
@@ -169,9 +171,17 @@ export default function PaymentTransactionList({
                   </div>
                 )}
 
-                <p style={{ margin: '12px 0 0', fontSize: '10px', color: 'var(--color-text-secondary)' }}>
-                  {fr ? 'Les journaux comptables et le rapprochement bancaire seront affichés ici une fois le module de comptabilité activé.' : 'Accounting journal entries and bank reconciliation will appear here when the accounting module is enabled.'}
-                </p>
+                <PaymentRefundControls
+                  paymentId={payment.id}
+                  paymentStatus={payment.status}
+                  payerType={payment.payer_type}
+                  refunds={payment.refunds ?? []}
+                  accounts={financialAccounts}
+                  lang={lang}
+                  canRequest={canRequestRefund}
+                  canApprove={canApproveRefund}
+                  canExecute={canExecuteRefund}
+                />
               </div>
             )}
           </div>
