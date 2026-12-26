@@ -159,6 +159,51 @@ export async function checkoutPosSale(formData: FormData) {
   return { success: true, saleId }
 }
 
+export async function createStockTransferAction(formData: FormData) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist'].includes(staff.role)) {
+    return { error: 'Only pharmacy staff or an administrator may dispatch stock.' }
+  }
+  const supabase = await createClient()
+  const fromLocationId = String(formData.get('from_location_id') || '')
+  const toLocationId = String(formData.get('to_location_id') || '')
+  const batchId = String(formData.get('batch_id') || '')
+  const quantity = Number(formData.get('quantity'))
+  const notes = String(formData.get('notes') || '').trim()
+
+  if (!fromLocationId || !toLocationId || !batchId) return { error: 'Select the source, destination and batch.' }
+  if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Transfer quantity must be a positive whole number.' }
+
+  const { data, error } = await supabase.rpc('create_stock_transfer', {
+    p_from_location_id: fromLocationId,
+    p_to_location_id: toLocationId,
+    p_batch_id: batchId,
+    p_quantity: quantity,
+    p_notes: notes || null,
+  })
+  if (error) return friendlyError('create_stock_transfer', 'Unable to dispatch this stock transfer.', error)
+
+  revalidatePath('/pharmacy/ward-stock')
+  revalidatePath('/pharmacy')
+  revalidatePath('/admissions')
+  return { success: true, transferId: data as string }
+}
+
+export async function receiveStockTransferAction(transferId: string) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist', 'nurse'].includes(staff.role)) {
+    return { error: 'You are not authorized to receive ward stock.' }
+  }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('receive_stock_transfer', { p_transfer_id: transferId })
+  if (error) return friendlyError('receive_stock_transfer', 'Unable to confirm receipt of this stock transfer.', error)
+
+  revalidatePath('/pharmacy/ward-stock')
+  revalidatePath('/pharmacy')
+  revalidatePath('/admissions')
+  return { success: true }
+}
+
 export async function createSupplier(formData: FormData) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()

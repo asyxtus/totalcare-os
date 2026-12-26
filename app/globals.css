@@ -47,9 +47,12 @@
   --role-billing-bg: #E6EAEC;    --role-billing-text: #4F5F66;
   --role-auditor-bg: #EAEAE2;    --role-auditor-text: #5C5A47;
 
-  --font-ui: var(--font-plex-sans), sans-serif;
-  --font-mono: var(--font-plex-mono), monospace;
-  --font-print: 'Source Serif 4', Georgia, serif;
+  /* System font stacks avoid build-time Google Fonts downloads. This keeps
+     deployments reliable in restricted/offline build environments while
+     preserving readable sans, tabular-friendly mono, and serif print roles. */
+  --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-print: Georgia, "Times New Roman", serif;
 
   --radius-sm: 6px;
   --radius-md: 10px;

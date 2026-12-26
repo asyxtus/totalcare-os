@@ -127,6 +127,19 @@ export async function collectPatientPaymentAction(
   if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
   if (!allowedMethods.has(method)) return { error: 'Mode de paiement non pris en charge.' }
 
+  // Physical patient receipts must belong to the receiving staff member's
+  // open cashier shift. Check before calling the RPC so the cashier receives
+  // an actionable message instead of the database trigger's generic failure.
+  const { data: openShift, error: shiftLookupError } = await supabase
+    .from('cashier_shifts')
+    .select('id')
+    .eq('clinic_id', staff.clinicId)
+    .eq('staff_id', staff.staffId)
+    .eq('status', 'open')
+    .maybeSingle()
+  if (shiftLookupError) return friendlyError('cashier shift lookup', 'Impossible de vérifier votre session de caisse.', shiftLookupError)
+  if (!openShift) return { error: staff.preferredLanguage === 'fr' ? 'Ouvrez votre session de caisse en haut de la page Facturation avant tout encaissement.' : 'Open your cashier shift at the top of the Billing page before collecting cash, MTN MoMo or Orange Money.' }
+
   const splits = [{ method, amount, provider_transaction_ref: reference?.trim() || null }]
   const { data, error } = await supabase.rpc('collect_patient_payment', {
     p_patient_id: patientId,
@@ -217,22 +230,62 @@ export async function openShift(formData: FormData) {
 }
 
 export async function closeShift(shiftId: string, formData: FormData) {
+  const staff = await getCurrentStaff()
   const supabase = await createClient()
 
-  const closingCash = formData.get('closing_cash_xaf') as string
-  const notes = (formData.get('notes') as string)?.trim()
-  if (!closingCash || parseFloat(closingCash) < 0) return { error: 'Montant de clôture invalide.' }
+  const tenderFields = [
+    { tender_code: 'cash', field: 'cash_counted_xaf' },
+    { tender_code: 'momo', field: 'momo_counted_xaf', reference: 'momo_reference' },
+    { tender_code: 'orange_money', field: 'orange_money_counted_xaf', reference: 'orange_money_reference' },
+  ] as const
 
-  const { error } = await supabase.rpc('close_cashier_shift', {
+  const tenderCounts = []
+  for (const tender of tenderFields) {
+    const raw = formData.get(tender.field)
+    const amount = typeof raw === 'string' ? Number(raw) : Number.NaN
+    if (!Number.isFinite(amount) || amount < 0) {
+      return { error: 'Tous les montants de clôture doivent être renseignés et positifs ou nuls.' }
+    }
+    tenderCounts.push({
+      tender_code: tender.tender_code,
+      declared_amount_xaf: amount,
+      provider_reference: 'reference' in tender ? String(formData.get(tender.reference) || '').trim() || null : null,
+    })
+  }
+
+  const notes = (formData.get('notes') as string)?.trim()
+  const { error } = await supabase.rpc('close_cashier_shift_controlled', {
     p_shift_id: shiftId,
-    p_closing_cash_xaf: parseFloat(closingCash),
+    p_tender_counts: tenderCounts,
     p_notes: notes || null,
   })
 
-  if (error) return friendlyError('close_cashier_shift', 'Impossible de clôturer la caisse.', error)
+  if (error) return friendlyError('close_cashier_shift_controlled', 'Impossible de clôturer la caisse.', error)
 
   revalidatePath('/billing')
-  return { success: true }
+  revalidatePath('/financial')
+  revalidatePath('/dashboard')
+  return { success: true, closedBy: staff.staffId }
+}
+
+export async function finalizeBusinessDayCloseAction(businessDate: string, notes: string) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Seul un administrateur peut clôturer la journée de la clinique.' }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(businessDate)) return { error: 'Date de clôture invalide.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('finalize_business_day_close', {
+    p_clinic_id: staff.clinicId,
+    p_business_date: businessDate,
+    p_notes: notes.trim() || null,
+  })
+
+  if (error) return friendlyError('finalize_business_day_close', 'Impossible de finaliser la clôture de la journée.', error)
+
+  revalidatePath('/billing')
+  revalidatePath('/financial')
+  revalidatePath('/dashboard')
+  return { success: true, closing: data }
 }
 
 export async function reversePaymentAction(paymentId: string, reason: string, operationId?: string) {

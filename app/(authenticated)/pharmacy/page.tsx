@@ -117,6 +117,7 @@ export default async function PharmacyPage() {
           <SecondaryCard href="/pharmacy/inventory" label={lang === 'fr' ? 'Inventaire' : 'Inventory'} description={lang === 'fr' ? 'Produits, prix, niveaux de stock' : 'Products, prices, stock levels'} />
           <SecondaryCard href="/pharmacy/receiving" label={lang === 'fr' ? 'Réception de stock' : 'Stock receiving'} description={lang === 'fr' ? 'Enregistrer une livraison reçue' : 'Record a received delivery'} />
           <SecondaryCard href="/pharmacy/adjustments" label={lang === 'fr' ? 'Ajustements' : 'Adjustments'} description={lang === 'fr' ? 'Historique des corrections de stock' : 'History of stock corrections'} />
+          <SecondaryCard href="/pharmacy/ward-stock" label={lang === 'fr' ? 'Stock des services' : 'Ward & emergency stock'} description={lang === 'fr' ? 'Transferts vers les unités et urgences' : 'Transfer stock to wards and emergency kits'} />
           <SecondaryCard href="/pharmacy/recalls" label={lang === 'fr' ? 'Rappels de lots' : 'Batch recalls'} description={lang === 'fr' ? "Retrait d'un lot défectueux" : 'Withdrawal of a defective batch'} />
         </div>
       </div>

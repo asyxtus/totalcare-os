@@ -10,6 +10,7 @@ import PatientTimeline from '@/components/patients/PatientTimeline'
 import PatientFollowUps from '@/components/patients/PatientFollowUps'
 import PatientCareMetrics from '@/components/patients/PatientCareMetrics'
 import AnthropometrySummary from '@/components/patients/AnthropometrySummary'
+import PatientInsuranceSection from '@/components/PatientInsuranceSection'
 
 export default async function PatientDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment_id?: string }> }) {
   const { id } = await params
@@ -23,6 +24,33 @@ export default async function PatientDetailPage({ params, searchParams }: { para
   const clinicName = clinicRow?.name ?? 'TotalCare'
   const { data: patient, error } = await supabase.from('patients').select('*').eq('id', id).maybeSingle()
   if (error || !patient) notFound()
+
+  const { data: insurersForPolicy } = await supabase.from('insurers')
+    .select('id, name, payer_type, coverage_percentage').eq('clinic_id', staff.clinicId).eq('is_active', true).order('name')
+  const { data: policyRows } = await supabase.from('patient_insurance')
+    .select('id, policy_number, policyholder_name, coverage_start_date, coverage_end_date, insurer_id, contract_plan_id')
+    .eq('clinic_id', staff.clinicId).eq('patient_id', id).eq('is_active', true).limit(1)
+  const activePolicy = policyRows?.[0] ?? null
+  const activeInsurer = activePolicy ? (insurersForPolicy ?? []).find(i => i.id === activePolicy.insurer_id) : null
+  const { data: activePlans } = await supabase.from('insurance_contract_plans')
+    .select('id, plan_code, name, contract_id').eq('clinic_id', staff.clinicId).eq('status', 'active')
+  const contractIds = [...new Set((activePlans ?? []).map(pl => pl.contract_id))]
+  const { data: activeContracts } = contractIds.length
+    ? await supabase.from('insurance_contracts').select('id, insurer_id, name, effective_from, effective_to')
+        .eq('clinic_id', staff.clinicId).eq('status', 'active').in('id', contractIds)
+    : { data: [] as any[] }
+  const todayPolicyDate = new Date().toISOString().slice(0,10)
+  const policyPlanOptions = (activePlans ?? []).flatMap(pl => {
+    const contract = (activeContracts ?? []).find(c => c.id === pl.contract_id)
+    return contract && contract.effective_from <= todayPolicyDate && (!contract.effective_to || contract.effective_to >= todayPolicyDate)
+      ? [{ id: pl.id, plan_code: pl.plan_code, name: pl.name, contract_name: contract.name, insurer_id: contract.insurer_id }]
+      : []
+  })
+  const activeInsuranceDisplay = activePolicy && activeInsurer ? {
+    ...activePolicy, insurer_name: activeInsurer.name, payer_type: activeInsurer.payer_type,
+    coverage_percentage: activeInsurer.coverage_percentage,
+    plan_name: (activePlans ?? []).find(pl => pl.id === activePolicy.contract_plan_id)?.name ?? null,
+  } : null
 
   const { data: activeVisit } = await supabase.from('visits').select('id, status, visit_reason, created_at, is_emergency').eq('patient_id', id).not('status', 'in', '(discharged,cancelled)').order('created_at', { ascending: false }).limit(1).maybeSingle()
   let appointmentForCheckIn: { id: string; service_price_id: string | null; doctor_id: string | null; reason: string | null } | null = null
@@ -164,6 +192,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
     {patient.allergies && <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', fontSize: '13px', fontWeight: 500 }}>⚠ Allergies : {patient.allergies}</div>}
     <CheckInPanel patientId={id} activeVisit={activeVisit ?? null} pendingCharge={pendingCharge} chargeLookupError={chargeLookupError} pendingInvoiceId={pendingInvoiceId} consultationTypes={consultationTypes} doctors={doctors} statusLabel={activeVisit ? (VISIT_STATUS_LABELS_FR[activeVisit.status] ?? activeVisit.status) : ''} appointment={appointmentForCheckIn} />
     <PatientTimeline patientId={id} />
+    {['admin', 'receptionist', 'billing_clerk'].includes(staff.role) && <PatientInsuranceSection patientId={id} activeInsurance={activeInsuranceDisplay} allInsurers={(insurersForPolicy ?? [])} plans={policyPlanOptions} />}
     <AnthropometrySummary measurements={(anthropometryRows ?? []) as any[]} patientAge={patientAge} lang={lang} />
     <PatientFollowUps patientId={id} />
     <PatientCareMetrics

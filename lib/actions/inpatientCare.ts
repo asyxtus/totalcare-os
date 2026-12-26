@@ -162,6 +162,43 @@ export async function recordVitalSignsAction(admissionId: string, formData: Form
   return { success: true }
 }
 
+export async function issueInpatientMedicationAction(
+  admissionId: string,
+  prescriptionItemId: string,
+  formData: FormData,
+) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist', 'nurse'].includes(staff.role)) {
+    return { error: 'You are not authorized to issue inpatient medication.' }
+  }
+
+  const supabase = await createClient()
+  const locationId = String(formData.get('location_id') || '')
+  const quantity = Number(formData.get('quantity'))
+  const reason = String(formData.get('reason') || '').trim()
+  const witnessId = String(formData.get('witness_id') || '').trim() || null
+
+  if (!locationId) return { error: 'Select a ward or emergency stock location.' }
+  if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Issue quantity must be a positive whole number.' }
+
+  const { data, error } = await supabase.rpc('issue_inpatient_medication_from_location', {
+    p_admission_id: admissionId,
+    p_prescription_item_id: prescriptionItemId,
+    p_location_id: locationId,
+    p_quantity: quantity,
+    p_reason: reason || null,
+    p_witness_id: witnessId,
+  })
+
+  if (error) return friendlyError('issue_inpatient_medication_from_location', 'Unable to issue this medication from ward stock.', error)
+
+  revalidatePath(`/admissions/${admissionId}/care`)
+  revalidatePath('/pharmacy/ward-stock')
+  revalidatePath('/pharmacy/dispensing')
+  revalidatePath('/pharmacy')
+  return { success: true, issue: data }
+}
+
 export async function recordMedicationAdministrationAction(admissionId: string, prescriptionItemId: string, formData: FormData) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()

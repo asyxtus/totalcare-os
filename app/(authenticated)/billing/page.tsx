@@ -14,6 +14,11 @@ import PatientAccountTab from '@/components/PatientAccountTab'
 import InsuranceTab from '@/components/InsuranceTab'
 import InsuranceAgingReport from '@/components/InsuranceAgingReport'
 import LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliation'
+import BusinessDayClosePanel from '@/components/BusinessDayClosePanel'
+import PaymentTransactionList from '@/components/PaymentTransactionList'
+import FinanceAccountsPanel from '@/components/FinanceAccountsPanel'
+import FinanceExpensesPanel from '@/components/FinanceExpensesPanel'
+import BankReconciliationPanel from '@/components/BankReconciliationPanel'
 
 export default async function BillingPage() {
   const staff = await getCurrentStaff()
@@ -33,10 +38,115 @@ export default async function BillingPage() {
   const { data: currentShift, error: shiftError } = await supabase
     .from('cashier_shifts')
     .select('id, opening_cash_xaf, opened_at')
+    .eq('clinic_id', staff.clinicId)
     .eq('staff_id', staff.staffId)
     .eq('status', 'open')
     .maybeSingle()
   if (shiftError) rpcErrors.push(`cashier_shifts lookup: ${shiftError.message}`)
+
+  // Expected amounts are calculated from completed payment splits, not from
+  // the payment header's method (which may be mixed or funded by a deposit).
+  const expectedTenders = {
+    cash: Number(currentShift?.opening_cash_xaf ?? 0),
+    momo: 0,
+    orange_money: 0,
+  }
+  if (currentShift) {
+    const { data: shiftPayments, error: shiftPaymentsError } = await supabase
+      .from('payments')
+      .select('payment_splits(method, amount_xaf)')
+      .eq('clinic_id', staff.clinicId)
+      .eq('cashier_shift_id', currentShift.id)
+      .eq('status', 'completed')
+    if (shiftPaymentsError) rpcErrors.push(`shift tender totals: ${shiftPaymentsError.message}`)
+    for (const payment of shiftPayments ?? []) {
+      for (const split of (payment as any).payment_splits ?? []) {
+        const amount = Number(split.amount_xaf ?? 0)
+        if (split.method === 'cash') expectedTenders.cash += amount
+        else if (split.method === 'momo') expectedTenders.momo += amount
+        else if (split.method === 'orange_money') expectedTenders.orange_money += amount
+      }
+    }
+  }
+
+  const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Douala' }).format(new Date())
+  const [businessYear, businessMonth, businessDay] = businessDate.split('-').map(Number)
+  const businessDayStart = new Date(Date.UTC(businessYear, businessMonth - 1, businessDay) - 60 * 60 * 1000)
+  const businessDayEnd = new Date(businessDayStart.getTime() + 24 * 60 * 60 * 1000)
+  const [businessCloseResult, openShiftResult, varianceResult, posSalesResult, posReconciliationResult, unassignedPaymentsResult] = staff.role === 'admin'
+    ? await Promise.all([
+        supabase.from('business_day_closings')
+          .select('status, closed_at, summary')
+          .eq('clinic_id', staff.clinicId)
+          .eq('business_date', businessDate)
+          .maybeSingle(),
+        supabase.from('cashier_shifts')
+          .select('id')
+          .eq('clinic_id', staff.clinicId)
+          .eq('status', 'open'),
+        supabase.from('cashier_shifts')
+          .select('id')
+          .eq('clinic_id', staff.clinicId)
+          .eq('status', 'closed')
+          .eq('requires_review', true)
+          .is('reviewed_at', null)
+          .gte('closed_at', businessDayStart.toISOString())
+          .lt('closed_at', businessDayEnd.toISOString()),
+        supabase.from('pos_sales')
+          .select('payment_method, total_amount_xaf')
+          .eq('clinic_id', staff.clinicId)
+          .eq('status', 'completed')
+          .gte('created_at', businessDayStart.toISOString())
+          .lt('created_at', businessDayEnd.toISOString()),
+        supabase.from('pos_daily_reconciliations')
+          .select('expected_cash_xaf, expected_momo_xaf, expected_orange_money_xaf, cash_variance_xaf, momo_variance_xaf, orange_money_variance_xaf, requires_review, notes')
+          .eq('clinic_id', staff.clinicId)
+          .eq('reconciliation_date', businessDate)
+          .maybeSingle(),
+        supabase.from('payments')
+          .select('id, payment_splits!inner(method)')
+          .eq('clinic_id', staff.clinicId)
+          .eq('payer_type', 'patient')
+          .eq('status', 'completed')
+          .is('cashier_shift_id', null)
+          .gte('created_at', businessDayStart.toISOString())
+          .lt('created_at', businessDayEnd.toISOString()),
+      ])
+    : [{ data: null }, { data: [] }, { data: [] }, { data: [] }, { data: null }, { data: [] }]
+  const businessClose = businessCloseResult.data
+  const openShiftCount = openShiftResult.data?.length ?? 0
+  const unreviewedVarianceCount = varianceResult.data?.length ?? 0
+  const posSales = posSalesResult.data ?? []
+  const posExpected = { cash: 0, momo: 0, orange_money: 0 }
+  for (const sale of posSales as any[]) {
+    const amount = Number(sale.total_amount_xaf ?? 0)
+    if (sale.payment_method === 'cash') posExpected.cash += amount
+    else if (sale.payment_method === 'momo') posExpected.momo += amount
+    else if (sale.payment_method === 'orange_money') posExpected.orange_money += amount
+  }
+  const posReconciliation = posReconciliationResult.data
+  const unassignedReceiptRows = (unassignedPaymentsResult.data ?? []) as any[]
+  const unassignedReceiptCount = new Set(
+    unassignedReceiptRows
+      .filter(row => (row.payment_splits ?? []).some((split: any) => ['cash','momo','orange_money'].includes(split.method)))
+      .map(row => row.id)
+  ).size
+  const posReconciliationComplete = posSales.length === 0 || Boolean(
+    posReconciliation
+    && posReconciliation.expected_cash_xaf !== null
+    && posReconciliation.expected_momo_xaf !== null
+    && posReconciliation.expected_orange_money_xaf !== null
+    && Number(posReconciliation.expected_cash_xaf) === posExpected.cash
+    && Number(posReconciliation.expected_momo_xaf) === posExpected.momo
+    && Number(posReconciliation.expected_orange_money_xaf) === posExpected.orange_money
+    && !posReconciliation.requires_review
+    && (
+      (Number(posReconciliation.cash_variance_xaf ?? 0) === 0
+        && Number(posReconciliation.momo_variance_xaf ?? 0) === 0
+        && Number(posReconciliation.orange_money_variance_xaf ?? 0) === 0)
+      || Boolean(posReconciliation.notes?.trim())
+    )
+  )
 
   const todayStart = new Date()
   todayStart.setUTCHours(-1, 0, 0, 0)
@@ -104,11 +214,249 @@ export default async function BillingPage() {
   // Receipts: recent payments, printable.
   const { data: recentPayments, error: paymentsListError } = await supabase
     .from('payments')
-    .select('id, total_amount_xaf, status, created_at, patients(full_name, patient_code)')
+    .select('id, total_amount_xaf, status, created_at, received_by, cashier_shift_id, payer_type, insurer_id, reversed_reason, reversed_at, patients(full_name, patient_code), payment_splits(method, amount_xaf, provider_transaction_ref), payment_allocations(amount_xaf, payer_type, service_charges(description, service_date, patients(full_name, patient_code)))')
     .eq('clinic_id', staff.clinicId)
     .order('created_at', { ascending: false })
     .limit(100)
   if (paymentsListError) rpcErrors.push(`payments (receipts): ${paymentsListError.message}`)
+
+  const receiverIds = [...new Set((recentPayments ?? []).map((p: any) => p.received_by).filter(Boolean))]
+  const { data: paymentReceivers } = receiverIds.length
+    ? await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).in('id', receiverIds)
+    : { data: [] }
+  const receiverNameById = new Map((paymentReceivers ?? []).map((person: any) => [person.id, person.full_name]))
+
+  const insurerIds = [...new Set((recentPayments ?? []).map((p: any) => p.insurer_id).filter(Boolean))]
+  const { data: paymentInsurers } = insurerIds.length
+    ? await supabase.from('insurers').select('id, name').eq('clinic_id', staff.clinicId).in('id', insurerIds)
+    : { data: [] }
+  const insurerNameById = new Map((paymentInsurers ?? []).map((insurer: any) => [insurer.id, insurer.name]))
+
+  const paymentTransactions = (recentPayments ?? []).map((payment: any) => ({
+    ...payment,
+    received_by_name: receiverNameById.get(payment.received_by) ?? null,
+    insurer_name: insurerNameById.get(payment.insurer_id) ?? null,
+  }))
+
+  // Bank, cash and mobile-money book balances are derived from posted ledger lines.
+  const canViewFinance = ['admin', 'billing_clerk', 'auditor'].includes(staff.role)
+  const { data: financialAccountRows, error: financialAccountsError } = canViewFinance
+    ? await supabase.from('financial_account_balances')
+        .select('financial_account_id, name, account_kind, institution_name, masked_identifier, book_balance_xaf, allow_negative_balance, opening_balance_journal_entry_id, is_active, is_default')
+        .eq('clinic_id', staff.clinicId)
+        .eq('is_active', true)
+        .order('name')
+    : { data: [], error: null }
+  if (financialAccountsError) rpcErrors.push(`financial accounts: ${financialAccountsError.message}`)
+
+  const { data: financeLedgerRows, error: financeLedgerError } = canViewFinance
+    ? await supabase.from('chart_of_accounts')
+        .select('id, account_code, account_name, system_key')
+        .eq('clinic_id', staff.clinicId)
+        .eq('is_active', true)
+        .eq('is_postable', true)
+        .eq('requires_financial_account', true)
+        .order('account_code')
+    : { data: [], error: null }
+  if (financeLedgerError) rpcErrors.push(`finance chart of accounts: ${financeLedgerError.message}`)
+
+  const { data: financialTransferRows, error: financialTransfersError } = canViewFinance
+    ? await supabase.from('financial_transfers')
+        .select('id, transfer_number, from_financial_account_id, to_financial_account_id, amount_xaf, transfer_date, reference, description, journal_entry_id, created_by, created_at')
+        .eq('clinic_id', staff.clinicId)
+        .order('transfer_date', { ascending: false })
+        .limit(20)
+    : { data: [], error: null }
+  if (financialTransfersError) rpcErrors.push(`financial transfers: ${financialTransfersError.message}`)
+
+  const { data: financePostingRows, error: financePostingError } = canViewFinance
+    ? await supabase.from('finance_posting_queue')
+        .select('id, status, reason, payment_id, operation_type, created_at')
+        .eq('clinic_id', staff.clinicId)
+        .in('status', ['pending', 'held'])
+        .order('created_at', { ascending: false })
+        .limit(50)
+    : { data: [], error: null }
+  if (financePostingError) rpcErrors.push(`finance posting queue: ${financePostingError.message}`)
+
+  const transferStaffIds = [...new Set((financialTransferRows ?? []).map((transfer: any) => transfer.created_by).filter(Boolean))]
+  const { data: transferStaffRows } = transferStaffIds.length
+    ? await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).in('id', transferStaffIds)
+    : { data: [] }
+  const transferStaffNameById = new Map((transferStaffRows ?? []).map((person: any) => [person.id, person.full_name]))
+  const financialTransfers = (financialTransferRows ?? []).map((transfer: any) => ({
+    ...transfer,
+    created_by_name: transferStaffNameById.get(transfer.created_by) ?? null,
+  }))
+
+  const bankAccountIds = (financialAccountRows ?? []).filter((a: any) => a.account_kind === 'bank').map((a: any) => a.financial_account_id)
+  const { data: bankStatementRows, error: bankStatementsError } = canViewFinance
+    ? await supabase.from('bank_statements').select('id, financial_account_id, statement_number, period_start, period_end, opening_balance_xaf, closing_balance_xaf, ledger_closing_balance_xaf, reconciliation_difference_xaf, approval_note, status, line_count, imported_at').eq('clinic_id', staff.clinicId).order('period_start', { ascending: false }).limit(12)
+    : { data: [], error: null }
+  if (bankStatementsError) rpcErrors.push(`bank statements: ${bankStatementsError.message}`)
+  const bankStatementIds = (bankStatementRows ?? []).map((s: any) => s.id)
+  const { data: bankStatementLineRows, error: bankStatementLinesError } = canViewFinance && bankStatementIds.length
+    ? await supabase.from('bank_statement_lines').select('id, statement_id, line_number, transaction_date, description, bank_reference, amount_xaf, status, match_note').eq('clinic_id', staff.clinicId).in('statement_id', bankStatementIds).order('line_number').limit(3000)
+    : { data: [], error: null }
+  if (bankStatementLinesError) rpcErrors.push(`bank statement lines: ${bankStatementLinesError.message}`)
+  const { data: bankJournalLineRows, error: bankJournalLinesError } = canViewFinance && bankAccountIds.length
+    ? await supabase.from('journal_lines').select('id, financial_account_id, debit_xaf, credit_xaf, journal_entries!inner(entry_date, description, status)').eq('clinic_id', staff.clinicId).in('financial_account_id', bankAccountIds).eq('journal_entries.status', 'posted').limit(500)
+    : { data: [], error: null }
+  if (bankJournalLinesError) rpcErrors.push(`bank matching candidates: ${bankJournalLinesError.message}`)
+
+  const { data: matchedBankJournalRows, error: matchedBankJournalError } = canViewFinance
+    ? await supabase.from('bank_statement_lines').select('matched_journal_line_id').eq('clinic_id', staff.clinicId).not('matched_journal_line_id', 'is', null)
+    : { data: [], error: null }
+  if (matchedBankJournalError) rpcErrors.push(`matched bank ledger lines: ${matchedBankJournalError.message}`)
+  const { data: timingItemRows, error: timingItemsError } = canViewFinance
+    ? await supabase.from('bank_reconciliation_timing_items')
+        .select('id, financial_account_id, originating_statement_id, journal_line_id, item_type, amount_xaf, expected_clear_date, note, status, cleared_statement_line_id, journal_lines!inner(description, journal_entry_id, journal_entries!inner(entry_date, description))')
+        .eq('clinic_id', staff.clinicId)
+        .order('created_at', { ascending: false })
+    : { data: [], error: null }
+  if (timingItemsError) rpcErrors.push(`bank reconciliation timing items: ${timingItemsError.message}`)
+  const bankTimingItems = (timingItemRows ?? []).map((row: any) => {
+    const journalLine = Array.isArray(row.journal_lines) ? row.journal_lines[0] : row.journal_lines
+    const journalEntry = Array.isArray(journalLine?.journal_entries) ? journalLine.journal_entries[0] : journalLine?.journal_entries
+    return { ...row, journal_date: journalEntry?.entry_date ?? '', journal_description: journalEntry?.description ?? journalLine?.description ?? 'Ledger transaction' }
+  })
+  const matchedJournalLineIds = new Set((matchedBankJournalRows ?? []).map((row: any) => row.matched_journal_line_id))
+  const timingJournalLineIds = new Set(bankTimingItems.map((row: any) => row.journal_line_id))
+  const bankAccountNameById = new Map((financialAccountRows ?? []).map((a: any) => [a.financial_account_id, a.name]))
+  const recentBankMatchCandidates = (bankJournalLineRows ?? []).map((line: any) => {
+    const entry = Array.isArray(line.journal_entries) ? line.journal_entries[0] : line.journal_entries
+    return { id: line.id, financial_account_id: line.financial_account_id, transaction_date: entry?.entry_date, description: entry?.description ?? 'Ledger posting', amount_xaf: Number(line.debit_xaf ?? 0) - Number(line.credit_xaf ?? 0), account_name: bankAccountNameById.get(line.financial_account_id) ?? '' }
+  }).filter((line: any) => line.transaction_date)
+  const carriedForwardMatchCandidates = bankTimingItems.filter((item: any) => item.status === 'open').map((item: any) => ({
+    id: item.journal_line_id,
+    financial_account_id: item.financial_account_id,
+    transaction_date: item.journal_date,
+    description: item.journal_description ?? 'Carried-forward timing item',
+    amount_xaf: item.item_type === 'deposit_in_transit' ? Number(item.amount_xaf) : -Number(item.amount_xaf),
+    account_name: bankAccountNameById.get(item.financial_account_id) ?? '',
+  }))
+  const bankMatchCandidateById = new Map<string, any>()
+  for (const candidate of [...recentBankMatchCandidates, ...carriedForwardMatchCandidates]) {
+    bankMatchCandidateById.set(candidate.id, candidate)
+  }
+  const bankMatchCandidates = [...bankMatchCandidateById.values()]
+    .filter((line: any) => line.transaction_date && !matchedJournalLineIds.has(line.id) && Number(line.amount_xaf) !== 0)
+  const bankTimingCandidates = bankMatchCandidates.filter((line: any) => !timingJournalLineIds.has(line.id))
+  const bankPreviewResults = canViewFinance
+    ? await Promise.all((bankStatementRows ?? []).filter((statement: any) => statement.status === 'review').map(async (statement: any) => {
+        const { data, error } = await supabase.rpc('get_bank_reconciliation_preview', { p_statement_id: statement.id })
+        if (error) { rpcErrors.push(`bank reconciliation preview: ${error.message}`); return [statement.id, null] as const }
+        const row = Array.isArray(data) ? data[0] : data
+        return [statement.id, row ? {
+          ledger_closing_balance_xaf: Number(row.ledger_closing_balance_xaf ?? 0),
+          deposits_in_transit_xaf: Number(row.deposits_in_transit_xaf ?? 0),
+          outstanding_cheques_xaf: Number(row.outstanding_cheques_xaf ?? 0),
+          adjusted_statement_balance_xaf: Number(row.adjusted_statement_balance_xaf ?? 0),
+          reconciliation_difference_xaf: Number(row.reconciliation_difference_xaf ?? 0),
+        } : null] as const
+      }))
+    : []
+  const bankReconciliationPreviews = Object.fromEntries(bankPreviewResults.filter((entry: any) => entry[1]).map((entry: any) => entry))
+  const bankReconciliationContent = (
+    <BankReconciliationPanel
+      accounts={(financialAccountRows ?? []) as any[]}
+      statements={(bankStatementRows ?? []) as any[]}
+      lines={(bankStatementLineRows ?? []) as any[]}
+      candidates={bankMatchCandidates as any[]}
+      timingCandidates={bankTimingCandidates as any[]}
+      timingItems={bankTimingItems as any[]}
+      previews={bankReconciliationPreviews}
+      lang={lang}
+      canApprove={staff.role === 'admin'}
+    />
+  )
+
+  const financialAccountsContent = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+      {bankReconciliationContent}
+      <FinanceAccountsPanel
+      accounts={(financialAccountRows ?? []) as any[]}
+      ledgerAccounts={(financeLedgerRows ?? []) as any[]}
+      transfers={financialTransfers as any[]}
+      postingQueue={(financePostingRows ?? []) as any[]}
+      lang={lang}
+      canManage={staff.role === 'admin'}
+      />
+    </div>
+  )
+
+  const { data: expenseRequestRows, error: expenseRequestsError } = canViewFinance
+    ? await supabase.from('expense_requests')
+        .select('id, expense_number, expense_account_id, description, supplier_name, supplier_invoice_reference, requested_amount_xaf, approved_amount_xaf, paid_amount_xaf, due_date, status, requested_by, approved_by, approval_note, created_at')
+        .eq('clinic_id', staff.clinicId)
+        .order('created_at', { ascending: false })
+        .limit(100)
+    : { data: [], error: null }
+  if (expenseRequestsError) rpcErrors.push(`expense requests: ${expenseRequestsError.message}`)
+
+  const expenseRequestIds = (expenseRequestRows ?? []).map((request: any) => request.id)
+  const { data: expensePaymentRows, error: expensePaymentsError } = canViewFinance && expenseRequestIds.length
+    ? await supabase.from('expense_payments')
+        .select('id, expense_request_id, financial_account_id, amount_xaf, payment_date, reference, proof_reference, paid_by, created_by, journal_entry_id')
+        .eq('clinic_id', staff.clinicId)
+        .in('expense_request_id', expenseRequestIds)
+        .order('payment_date', { ascending: false })
+    : { data: [], error: null }
+  if (expensePaymentsError) rpcErrors.push(`expense payments: ${expensePaymentsError.message}`)
+
+  const { data: expenseCategoryRows, error: expenseCategoriesError } = canViewFinance
+    ? await supabase.from('chart_of_accounts')
+        .select('id, account_code, account_name')
+        .eq('clinic_id', staff.clinicId)
+        .eq('account_type', 'expense')
+        .eq('is_active', true)
+        .eq('is_postable', true)
+        .order('account_code')
+    : { data: [], error: null }
+  if (expenseCategoriesError) rpcErrors.push(`expense categories: ${expenseCategoriesError.message}`)
+
+  const { data: financeStaffRows } = canViewFinance
+    ? await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).eq('is_active', true).order('full_name')
+    : { data: [] }
+  const financeStaffNameById = new Map((financeStaffRows ?? []).map((person: any) => [person.id, person.full_name]))
+  const expenseCategoryById = new Map((expenseCategoryRows ?? []).map((account: any) => [account.id, account]))
+  const expensePaymentsByRequestId = new Map<string, any[]>()
+  for (const payment of expensePaymentRows ?? []) {
+    const existing = expensePaymentsByRequestId.get((payment as any).expense_request_id) ?? []
+    existing.push({
+      ...payment,
+      paid_by_name: financeStaffNameById.get((payment as any).paid_by) ?? null,
+      created_by_name: financeStaffNameById.get((payment as any).created_by) ?? null,
+    })
+    expensePaymentsByRequestId.set((payment as any).expense_request_id, existing)
+  }
+
+  const expenseRequests = (expenseRequestRows ?? []).map((request: any) => {
+    const category: any = expenseCategoryById.get(request.expense_account_id)
+    return {
+      ...request,
+      expense_account_code: category?.account_code ?? '',
+      expense_account_name: category?.account_name ?? '',
+      requested_by_name: financeStaffNameById.get(request.requested_by) ?? null,
+      approved_by_name: financeStaffNameById.get(request.approved_by) ?? null,
+      payments: expensePaymentsByRequestId.get(request.id) ?? [],
+    }
+  })
+
+  const expensesContent = (
+    <FinanceExpensesPanel
+      expenses={expenseRequests as any[]}
+      expenseCategories={(expenseCategoryRows ?? []) as any[]}
+      financialAccounts={(financialAccountRows ?? []) as any[]}
+      staffOptions={(financeStaffRows ?? []) as any[]}
+      currentStaffId={staff.staffId}
+      lang={lang}
+      canRequest={['admin', 'billing_clerk'].includes(staff.role)}
+      canApprove={staff.role === 'admin'}
+      canPay={['admin', 'billing_clerk'].includes(staff.role)}
+      canChoosePayer={staff.role === 'admin'}
+    />
+  )
 
   const approvalsContent = (
     <div>
@@ -180,7 +528,7 @@ export default async function BillingPage() {
   const revenueContent = (
     <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', padding: '8px 14px', fontSize: '11px', color: 'var(--color-text-secondary)', textTransform: 'uppercase', borderBottom: '1px solid var(--color-border)' }}>
-        <span>Date</span><span style={{ textAlign: 'right' }}>{lang==='fr'?'Recettes':'Revenue'}</span><span style={{ textAlign: 'right' }}>Transactions</span>
+        <span>Date</span><span style={{ textAlign: 'right' }}>{lang==='fr'?'Encaissements':'Collections'}</span><span style={{ textAlign: 'right' }}>Transactions</span>
       </div>
       {(dailyRevenue ?? []).map((d: any, i: number) => (
         <div key={d.report_date} style={{
@@ -188,7 +536,7 @@ export default async function BillingPage() {
           borderBottom: i < (dailyRevenue?.length ?? 0) - 1 ? '1px solid var(--color-border-subtle)' : 'none',
           opacity: Number(d.revenue_xaf) === 0 ? 0.5 : 1,
         }}>
-          <span>{d.report_date}</span>
+          <Link href={`/billing/finance/collections/${d.report_date}`} style={{ color: 'var(--color-accent)', textDecoration: 'none' }}>{d.report_date} <span style={{ fontSize: '10px' }}>→</span></Link>
           <span style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>{Number(d.revenue_xaf).toLocaleString(locale)} FCFA</span>
           <span style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>{d.transaction_count}</span>
         </div>
@@ -196,32 +544,39 @@ export default async function BillingPage() {
     </div>
   )
 
+  const { data: refundRows, error: refundRowsError } = canViewFinance
+    ? await supabase.from('payment_refund_requests')
+        .select('id, payment_id, amount_xaf, reason, evidence_reference, status, requested_at, approval_note, payout_reference, proof_reference, journal_entry_id, financial_account_id')
+        .eq('clinic_id', staff.clinicId)
+        .order('created_at', { ascending: false })
+        .limit(200)
+    : { data: [], error: null }
+  if (refundRowsError) rpcErrors.push(`payment refunds: ${refundRowsError.message}`)
+  const refundsByPayment = new Map<string, any[]>()
+  for (const refund of refundRows ?? []) {
+    const existing = refundsByPayment.get((refund as any).payment_id) ?? []
+    existing.push(refund)
+    refundsByPayment.set((refund as any).payment_id, existing)
+  }
+  const paymentTransactionsWithRefunds = paymentTransactions.map((payment: any) => ({
+    ...payment,
+    refunds: refundsByPayment.get(payment.id) ?? [],
+  }))
+
   const receiptsContent = (
-    <div>
-      {(!recentPayments || recentPayments.length === 0) ? (
-        <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Aucun paiement enregistré.':'No payments recorded.'}</p>
-      ) : (
-        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-          {recentPayments.map((p: any, i: number) => (
-            <div key={p.id} style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', fontSize: '13px',
-              borderBottom: i < recentPayments.length - 1 ? '1px solid var(--color-border-subtle)' : 'none',
-              opacity: p.status === 'reversed' ? 0.5 : 1,
-            }}>
-              <span>
-                {p.patients?.full_name} <span style={{ color: 'var(--color-text-secondary)', fontFamily: 'var(--font-mono)' }}>({p.patients?.patient_code})</span>
-                {' · '}{new Date(p.created_at).toLocaleDateString(locale)}
-                {p.status === 'reversed' && <span style={{ marginLeft: '6px', fontSize: '10px', color: 'var(--color-critical-text)' }}>{lang==='fr'?'ANNULÉ':'CANCELLED'}</span>}
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontFamily: 'var(--font-mono)' }}>{Number(p.total_amount_xaf).toLocaleString(locale)} FCFA</span>
-                <a href={`/print/payments/${p.id}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: '12px', color: 'var(--color-accent)' }}>{lang==='fr'?'Imprimer →':'Print →'}</a>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    <PaymentTransactionList
+      payments={paymentTransactionsWithRefunds as any[]}
+      lang={lang}
+      financialAccounts={(financialAccountRows ?? []).map((account: any) => ({
+        financial_account_id: account.financial_account_id,
+        name: account.name,
+        account_kind: account.account_kind,
+        book_balance_xaf: account.book_balance_xaf,
+      }))}
+      canRequestRefund={['admin', 'billing_clerk'].includes(staff.role)}
+      canApproveRefund={staff.role === 'admin'}
+      canExecuteRefund={['admin', 'billing_clerk'].includes(staff.role)}
+    />
   )
 
   // For the cashier queue: find which patients have active insurance
@@ -320,6 +675,43 @@ export default async function BillingPage() {
     }
   }
 
+  // Pre-authorisation requests are held outside insurer receivables until resolved.
+  const { data: pendingAuthorizationRows, error: authorizationQueueError } = await supabase
+    .from('insurance_authorizations')
+    .select('id, service_charge_id, insurer_id, policy_id, requested_amount_xaf')
+    .eq('clinic_id', staff.clinicId).eq('status', 'pending')
+    .order('requested_at', { ascending: true })
+  if (authorizationQueueError) rpcErrors.push(`insurance_authorizations: ${authorizationQueueError.message}`)
+  const authorizationChargeIds = (pendingAuthorizationRows ?? []).map(a => a.service_charge_id)
+  const authorizationPatientIds = new Set<string>()
+  const authorizationInsurerIds = [...new Set((pendingAuthorizationRows ?? []).map(a => a.insurer_id))]
+  const authorizationPolicyIds = [...new Set((pendingAuthorizationRows ?? []).map(a => a.policy_id).filter(Boolean))]
+  const { data: authorizationCharges } = authorizationChargeIds.length
+    ? await supabase.from('service_charges').select('id, description, patient_id').eq('clinic_id', staff.clinicId).in('id', authorizationChargeIds)
+    : { data: [] as any[] }
+  for (const charge of authorizationCharges ?? []) authorizationPatientIds.add(charge.patient_id)
+  const { data: authorizationPatients } = authorizationPatientIds.size
+    ? await supabase.from('patients').select('id, full_name, patient_code').eq('clinic_id', staff.clinicId).in('id', [...authorizationPatientIds])
+    : { data: [] as any[] }
+  const { data: authorizationInsurers } = authorizationInsurerIds.length
+    ? await supabase.from('insurers').select('id, name').eq('clinic_id', staff.clinicId).in('id', authorizationInsurerIds)
+    : { data: [] as any[] }
+  const { data: authorizationPolicies } = authorizationPolicyIds.length
+    ? await supabase.from('patient_insurance').select('id, policy_number').eq('clinic_id', staff.clinicId).in('id', authorizationPolicyIds as string[])
+    : { data: [] as any[] }
+  const pendingAuthorizations = (pendingAuthorizationRows ?? []).map(a => {
+    const charge = (authorizationCharges ?? []).find(c => c.id === a.service_charge_id)
+    const patient = (authorizationPatients ?? []).find(p => p.id === charge?.patient_id)
+    const insurer = (authorizationInsurers ?? []).find(i => i.id === a.insurer_id)
+    const policy = (authorizationPolicies ?? []).find(p => p.id === a.policy_id)
+    return {
+      id: a.id, service_charge_id: a.service_charge_id, requested_amount_xaf: Number(a.requested_amount_xaf),
+      insurer_name: insurer?.name ?? '—', description: charge?.description ?? '—',
+      patient_name: patient?.full_name ?? '—', patient_code: patient?.patient_code ?? '—',
+      policy_number: policy?.policy_number ?? null,
+    }
+  })
+
   const insuranceContent = (
     <InsuranceTab
       insurers={insurersData ?? []}
@@ -370,14 +762,14 @@ export default async function BillingPage() {
             📄 {lang==='fr'?'Rapport de fin de journée':'End-of-day report'}
           </a>
           {currentShift ? (
-            <CloseShiftForm shiftId={currentShift.id} openingCash={currentShift.opening_cash_xaf} />
+            <CloseShiftForm shiftId={currentShift.id} openingCash={currentShift.opening_cash_xaf} expectedTenders={expectedTenders} />
           ) : (
             <OpenShiftForm />
           )}
         </div>
       </div>
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
-        {lang==='fr'?"Grand livre patient, file d'attente caisse, reçus et contrôle de caisse":'Patient ledger, cashier queue, receipts and cash control'}
+        {lang==='fr'?"Encaisser les patients, gérer les réclamations d'assurance, contrôler la caisse et suivre les encaissements dans un seul espace.":'Collect patient payments, manage insurer claims, control cash and monitor collections in one workspace.'}
       </p>
 
       {rpcErrors.length > 0 && (
@@ -395,15 +787,27 @@ export default async function BillingPage() {
       <StatCardRow>
         <StatCard label={lang==='fr'?'En attente (file)':'Queue balance'} value={`${totalOutstanding.toLocaleString(locale)} FCFA`} accent={totalOutstanding > 0 ? 'warning' : undefined} />
         <StatCard label={lang==='fr'?'Patients en file':'Patients in queue'} value={patientsInQueue} />
-        <StatCard label={lang==='fr'?"Recettes aujourd'hui":'Revenue today'} value={`${totalRevenueToday.toLocaleString(locale)} FCFA`} />
+        <StatCard label={lang==='fr'?"Paiements reçus aujourd'hui":'Payments received today'} value={`${totalRevenueToday.toLocaleString(locale)} FCFA`} />
         <StatCard label={lang==='fr'?'Caisse (session)':'Shift cash'} value={currentShift ? `${Number(currentShift.opening_cash_xaf).toLocaleString(locale)} FCFA` : '—'} />
         <StatCard label={lang==='fr'?'Dû par assureurs':'Insurer balances'} value={`${totalOutstandingInsurer.toLocaleString(locale)} FCFA`} accent={totalOutstandingInsurer > 0 ? 'warning' : undefined} />
       </StatCardRow>
 
+      {staff.role === 'admin' && (
+        <BusinessDayClosePanel
+          businessDate={businessDate}
+          isAdmin
+          openShiftCount={openShiftCount}
+          unreviewedVarianceCount={unreviewedVarianceCount}
+          posSalesCount={posSales.length}
+          posReconciliationComplete={posReconciliationComplete}
+          unassignedReceiptCount={unassignedReceiptCount}
+          existingClose={businessClose as any}
+        />
+      )}
       <BillingTabs
         lang={staff.preferredLanguage}
-        queueContent={<QueueTable rows={queueRows ?? []} insuranceByPatient={insuranceByPatient} lang={lang} />}
-        emergencyContent={<QueueTable rows={emergencyRows} emptyLabel={lang==='fr'?"Aucune visite d'urgence impayée.":'No unpaid emergency visits.'} insuranceByPatient={insuranceByPatient} lang={lang} />}
+        queueContent={<QueueTable rows={queueRows ?? []} insuranceByPatient={insuranceByPatient} lang={lang} cashierShiftOpen={Boolean(currentShift)} />}
+        emergencyContent={<QueueTable rows={emergencyRows} emptyLabel={lang==='fr'?"Aucune visite d'urgence impayée.":'No unpaid emergency visits.'} insuranceByPatient={insuranceByPatient} lang={lang} cashierShiftOpen={Boolean(currentShift)} />}
         accountContent={<PatientAccountTab />}
         insuranceContent={insuranceContent}
         agingContent={agingContent}
@@ -411,6 +815,8 @@ export default async function BillingPage() {
         reconciliationContent={reconciliationContent}
         legacyReconciliationContent={legacyReconciliationContent}
         showLegacyReconciliation={showLegacyReconciliation}
+        financialAccountsContent={financialAccountsContent}
+        expensesContent={expensesContent}
         revenueContent={revenueContent}
         receiptsContent={receiptsContent}
       />
@@ -418,7 +824,7 @@ export default async function BillingPage() {
   )
 }
 
-function QueueTable({ rows, emptyLabel, insuranceByPatient, lang = 'fr' }: { rows: any[]; emptyLabel?: string; insuranceByPatient?: Map<string, any>; lang?: 'fr' | 'en' }) {
+function QueueTable({ rows, emptyLabel, insuranceByPatient, lang = 'fr', cashierShiftOpen }: { rows: any[]; emptyLabel?: string; insuranceByPatient?: Map<string, any>; lang?: 'fr' | 'en'; cashierShiftOpen: boolean }) {
   const locale = lang === 'fr' ? 'fr-FR' : 'en-US'
   const resolvedEmptyLabel = emptyLabel ?? (lang === 'fr' ? 'Aucun patient en attente de paiement.' : 'No patients waiting for payment.')
   if (rows.length === 0) {
@@ -547,6 +953,7 @@ function QueueTable({ rows, emptyLabel, insuranceByPatient, lang = 'fr' }: { row
                   .map((c: any) => ({ id: c.id, invoice_id: c.invoice_id ?? null, balance: Number(c.balance) }))}
                 balanceXaf={balance}
                 patientId={r.patient_id}
+                cashierShiftOpen={cashierShiftOpen}
               />
             </div>
           </div>
