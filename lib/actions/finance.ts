@@ -325,6 +325,26 @@ export async function matchBankStatementLineAction(statementLineId: string, jour
   return { success: true }
 }
 
+export async function registerBankReconciliationTimingItemAction(statementId: string, journalLineId: string, itemType: 'deposit_in_transit' | 'outstanding_cheque', expectedClearDate: string | null, note: string) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'billing_clerk'].includes(staff.role)) return { error: 'Not authorized to record reconciliation timing items.' }
+  if (!statementId || !journalLineId || !['deposit_in_transit', 'outstanding_cheque'].includes(itemType) || note.trim().length < 5) {
+    return { error: 'Select a ledger transaction and provide a clear explanation of at least 5 characters.' }
+  }
+  if (expectedClearDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(expectedClearDate)) return { error: 'Expected clear date is invalid.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('register_bank_reconciliation_timing_item', {
+    p_statement_id: statementId,
+    p_journal_line_id: journalLineId,
+    p_item_type: itemType,
+    p_expected_clear_date: expectedClearDate,
+    p_note: note.trim(),
+  })
+  if (error || !data) return { error: process.env.NODE_ENV === 'production' ? 'Timing item could not be recorded.' : (error?.message ?? 'Timing item could not be recorded.') }
+  revalidatePath('/billing')
+  return { success: true, timingItemId: data as string }
+}
+
 export async function approveBankStatementAction(statementId: string, note: string) {
   const staff = await getCurrentStaff()
   if (staff.role !== 'admin') return { error: 'Only an administrator may approve bank reconciliation.' }
