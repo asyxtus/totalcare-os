@@ -350,6 +350,7 @@ export default async function BillingPage() {
       statements={(bankStatementRows ?? []) as any[]}
       lines={(bankStatementLineRows ?? []) as any[]}
       candidates={bankMatchCandidates as any[]}
+      timingCandidates={bankTimingCandidates as any[]}
       timingItems={bankTimingItems as any[]}
       previews={bankReconciliationPreviews}
       lang={lang}
