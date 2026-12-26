@@ -49,9 +49,17 @@ function label(value: string, lang: 'fr' | 'en') {
 export default function PaymentTransactionList({
   payments,
   lang = 'fr',
+  financialAccounts = [],
+  canRequestRefund = false,
+  canApproveRefund = false,
+  canExecuteRefund = false,
 }: {
   payments: PaymentTransaction[]
   lang?: 'fr' | 'en'
+  financialAccounts?: Array<{ financial_account_id: string; name: string; account_kind: string; book_balance_xaf?: number }>
+  canRequestRefund?: boolean
+  canApproveRefund?: boolean
+  canExecuteRefund?: boolean
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const locale = lang === 'fr' ? 'fr-FR' : 'en-US'
