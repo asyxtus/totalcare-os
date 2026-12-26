@@ -323,11 +323,20 @@ export default async function BillingPage() {
   const matchedJournalLineIds = new Set((matchedBankJournalRows ?? []).map((row: any) => row.matched_journal_line_id))
   const timingJournalLineIds = new Set(bankTimingItems.map((row: any) => row.journal_line_id))
   const bankAccountNameById = new Map((financialAccountRows ?? []).map((a: any) => [a.financial_account_id, a.name]))
-  const bankMatchCandidates = (bankJournalLineRows ?? []).map((line: any) => {
+  const recentBankMatchCandidates = (bankJournalLineRows ?? []).map((line: any) => {
     const entry = Array.isArray(line.journal_entries) ? line.journal_entries[0] : line.journal_entries
     return { id: line.id, financial_account_id: line.financial_account_id, transaction_date: entry?.entry_date, description: entry?.description ?? 'Ledger posting', amount_xaf: Number(line.debit_xaf ?? 0) - Number(line.credit_xaf ?? 0), account_name: bankAccountNameById.get(line.financial_account_id) ?? '' }
   }).filter((line: any) => line.transaction_date)
-    .filter((line: any) => !matchedJournalLineIds.has(line.id) && Number(line.amount_xaf) !== 0)
+  const carriedForwardMatchCandidates = bankTimingItems.filter((item: any) => item.status === 'open').map((item: any) => ({
+    id: item.journal_line_id,
+    financial_account_id: item.financial_account_id,
+    transaction_date: item.journal_date,
+    description: item.journal_description ?? 'Carried-forward timing item',
+    amount_xaf: item.item_type === 'deposit_in_transit' ? Number(item.amount_xaf) : -Number(item.amount_xaf),
+    account_name: bankAccountNameById.get(item.financial_account_id) ?? '',
+  }))
+  const bankMatchCandidates = [...new Map([...recentBankMatchCandidates, ...carriedForwardMatchCandidates].map((candidate: any) => [candidate.id, candidate])).values()]
+    .filter((line: any) => line.transaction_date && !matchedJournalLineIds.has(line.id) && Number(line.amount_xaf) !== 0)
   const bankTimingCandidates = bankMatchCandidates.filter((line: any) => !timingJournalLineIds.has(line.id))
   const bankPreviewResults = canViewFinance
     ? await Promise.all((bankStatementRows ?? []).filter((statement: any) => statement.status === 'review').map(async (statement: any) => {
