@@ -327,7 +327,8 @@ export default async function BillingPage() {
     const entry = Array.isArray(line.journal_entries) ? line.journal_entries[0] : line.journal_entries
     return { id: line.id, financial_account_id: line.financial_account_id, transaction_date: entry?.entry_date, description: entry?.description ?? 'Ledger posting', amount_xaf: Number(line.debit_xaf ?? 0) - Number(line.credit_xaf ?? 0), account_name: bankAccountNameById.get(line.financial_account_id) ?? '' }
   }).filter((line: any) => line.transaction_date)
-    .filter((line: any) => !matchedJournalLineIds.has(line.id) && !timingJournalLineIds.has(line.id) && Number(line.amount_xaf) !== 0)
+    .filter((line: any) => !matchedJournalLineIds.has(line.id) && Number(line.amount_xaf) !== 0)
+  const bankTimingCandidates = bankMatchCandidates.filter((line: any) => !timingJournalLineIds.has(line.id))
   const bankPreviewResults = canViewFinance
     ? await Promise.all((bankStatementRows ?? []).filter((statement: any) => statement.status === 'review').map(async (statement: any) => {
         const { data, error } = await supabase.rpc('get_bank_reconciliation_preview', { p_statement_id: statement.id })
