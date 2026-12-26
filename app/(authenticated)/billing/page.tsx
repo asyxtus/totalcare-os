@@ -303,17 +303,54 @@ export default async function BillingPage() {
     ? await supabase.from('journal_lines').select('id, financial_account_id, debit_xaf, credit_xaf, journal_entries!inner(entry_date, description, status)').eq('clinic_id', staff.clinicId).in('financial_account_id', bankAccountIds).eq('journal_entries.status', 'posted').limit(500)
     : { data: [], error: null }
   if (bankJournalLinesError) rpcErrors.push(`bank matching candidates: ${bankJournalLinesError.message}`)
+
+  const { data: matchedBankJournalRows, error: matchedBankJournalError } = canViewFinance
+    ? await supabase.from('bank_statement_lines').select('matched_journal_line_id').eq('clinic_id', staff.clinicId).not('matched_journal_line_id', 'is', null)
+    : { data: [], error: null }
+  if (matchedBankJournalError) rpcErrors.push(`matched bank ledger lines: ${matchedBankJournalError.message}`)
+  const { data: timingItemRows, error: timingItemsError } = canViewFinance
+    ? await supabase.from('bank_reconciliation_timing_items')
+        .select('id, financial_account_id, originating_statement_id, journal_line_id, item_type, amount_xaf, expected_clear_date, note, status, cleared_statement_line_id, journal_lines!inner(description, journal_entry_id, journal_entries!inner(entry_date, description))')
+        .eq('clinic_id', staff.clinicId)
+        .order('created_at', { ascending: false })
+    : { data: [], error: null }
+  if (timingItemsError) rpcErrors.push(`bank reconciliation timing items: ${timingItemsError.message}`)
+  const bankTimingItems = (timingItemRows ?? []).map((row: any) => {
+    const journalLine = Array.isArray(row.journal_lines) ? row.journal_lines[0] : row.journal_lines
+    const journalEntry = Array.isArray(journalLine?.journal_entries) ? journalLine.journal_entries[0] : journalLine?.journal_entries
+    return { ...row, journal_date: journalEntry?.entry_date ?? '', journal_description: journalEntry?.description ?? journalLine?.description ?? 'Ledger transaction' }
+  })
+  const matchedJournalLineIds = new Set((matchedBankJournalRows ?? []).map((row: any) => row.matched_journal_line_id))
+  const timingJournalLineIds = new Set(bankTimingItems.map((row: any) => row.journal_line_id))
   const bankAccountNameById = new Map((financialAccountRows ?? []).map((a: any) => [a.financial_account_id, a.name]))
   const bankMatchCandidates = (bankJournalLineRows ?? []).map((line: any) => {
     const entry = Array.isArray(line.journal_entries) ? line.journal_entries[0] : line.journal_entries
     return { id: line.id, financial_account_id: line.financial_account_id, transaction_date: entry?.entry_date, description: entry?.description ?? 'Ledger posting', amount_xaf: Number(line.debit_xaf ?? 0) - Number(line.credit_xaf ?? 0), account_name: bankAccountNameById.get(line.financial_account_id) ?? '' }
   }).filter((line: any) => line.transaction_date)
+    .filter((line: any) => !matchedJournalLineIds.has(line.id) && !timingJournalLineIds.has(line.id) && Number(line.amount_xaf) !== 0)
+  const bankPreviewResults = canViewFinance
+    ? await Promise.all((bankStatementRows ?? []).filter((statement: any) => statement.status === 'review').map(async (statement: any) => {
+        const { data, error } = await supabase.rpc('get_bank_reconciliation_preview', { p_statement_id: statement.id })
+        if (error) { rpcErrors.push(`bank reconciliation preview: ${error.message}`); return [statement.id, null] as const }
+        const row = Array.isArray(data) ? data[0] : data
+        return [statement.id, row ? {
+          ledger_closing_balance_xaf: Number(row.ledger_closing_balance_xaf ?? 0),
+          deposits_in_transit_xaf: Number(row.deposits_in_transit_xaf ?? 0),
+          outstanding_cheques_xaf: Number(row.outstanding_cheques_xaf ?? 0),
+          adjusted_statement_balance_xaf: Number(row.adjusted_statement_balance_xaf ?? 0),
+          reconciliation_difference_xaf: Number(row.reconciliation_difference_xaf ?? 0),
+        } : null] as const
+      }))
+    : []
+  const bankReconciliationPreviews = Object.fromEntries(bankPreviewResults.filter((entry: any) => entry[1]).map((entry: any) => entry))
   const bankReconciliationContent = (
     <BankReconciliationPanel
       accounts={(financialAccountRows ?? []) as any[]}
       statements={(bankStatementRows ?? []) as any[]}
       lines={(bankStatementLineRows ?? []) as any[]}
       candidates={bankMatchCandidates as any[]}
+      timingItems={bankTimingItems as any[]}
+      previews={bankReconciliationPreviews}
       lang={lang}
       canApprove={staff.role === 'admin'}
     />
