@@ -331,7 +331,7 @@ export async function registerBankReconciliationTimingItemAction(statementId: st
   if (!statementId || !journalLineId || !['deposit_in_transit', 'outstanding_cheque'].includes(itemType) || note.trim().length < 5) {
     return { error: 'Select a ledger transaction and provide a clear explanation of at least 5 characters.' }
   }
-  if (expectedClearDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(expectedClearDate)) return { error: 'Expected clear date is invalid.' }
+  if (expectedClearDate && !/^\d{4}-\d{2}-\d{2}$/.test(expectedClearDate)) return { error: 'Expected clear date is invalid.' }
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('register_bank_reconciliation_timing_item', {
     p_statement_id: statementId,
