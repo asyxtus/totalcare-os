@@ -355,3 +355,87 @@ export async function approveBankStatementAction(statementId: string, note: stri
   revalidatePath('/billing')
   return { success: true }
 }
+
+export async function requestPaymentRefundAction(
+  paymentId: string,
+  amountXaf: number,
+  reason: string,
+  evidenceReference: string,
+  operationId: string,
+) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'billing_clerk'].includes(staff.role)) return { error: 'Only an administrator or billing clerk may request a patient refund.' }
+  if (!paymentId || !Number.isSafeInteger(amountXaf) || amountXaf <= 0 || reason.trim().length < 5 || reason.length > 1000 || evidenceReference.length > 180 || !operationId) {
+    return { error: 'Enter a valid whole-FCFA amount, a clear reason and a valid operation reference.' }
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('request_patient_payment_refund', {
+    p_payment_id: paymentId,
+    p_amount_xaf: amountXaf,
+    p_reason: reason.trim(),
+    p_evidence_reference: evidenceReference.trim() || null,
+    p_operation_id: operationId,
+  })
+  if (error || !data) {
+    console.error('request_patient_payment_refund failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Refund request could not be submitted. Check the payment eligibility and remaining refundable balance.' : (error?.message ?? 'Refund request failed.') }
+  }
+  revalidatePath('/billing')
+  return { success: true, refundRequestId: data as string }
+}
+
+export async function decidePaymentRefundAction(
+  refundRequestId: string,
+  decision: 'approve' | 'reject',
+  note: string,
+  operationId: string,
+) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator may approve or reject a refund.' }
+  if (!refundRequestId || !['approve', 'reject'].includes(decision) || note.trim().length < 3 || !operationId) {
+    return { error: 'A decision, explanation and operation reference are required.' }
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('decide_patient_payment_refund', {
+    p_refund_request_id: refundRequestId,
+    p_decision: decision,
+    p_note: note.trim(),
+    p_operation_id: operationId,
+  })
+  if (error || !data) {
+    console.error('decide_patient_payment_refund failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Refund decision could not be saved.' : (error?.message ?? 'Refund decision failed.') }
+  }
+  revalidatePath('/billing')
+  return { success: true }
+}
+
+export async function executePaymentRefundAction(
+  refundRequestId: string,
+  financialAccountId: string,
+  paymentDate: string,
+  payoutReference: string,
+  proofReference: string,
+  operationId: string,
+) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'billing_clerk'].includes(staff.role)) return { error: 'Only an administrator or billing clerk may execute an approved refund.' }
+  if (!refundRequestId || !financialAccountId || !/^\\d{4}-\\d{2}-\\d{2}$/.test(paymentDate) || (!payoutReference.trim() && !proofReference.trim()) || payoutReference.length > 120 || proofReference.length > 180 || !operationId) {
+    return { error: 'Select a payout account and date, and enter a payment reference or proof reference.' }
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('execute_patient_payment_refund', {
+    p_refund_request_id: refundRequestId,
+    p_financial_account_id: financialAccountId,
+    p_payment_date: paymentDate,
+    p_payout_reference: payoutReference.trim() || null,
+    p_proof_reference: proofReference.trim() || null,
+    p_operation_id: operationId,
+  })
+  if (error || !data) {
+    console.error('execute_patient_payment_refund failed:', error)
+    return { error: process.env.NODE_ENV === 'production' ? 'Refund could not be recorded. Check the approved request and account balance.' : (error?.message ?? 'Refund execution failed.') }
+  }
+  revalidatePath('/billing')
+  return { success: true, journalEntryId: data as string }
+}
