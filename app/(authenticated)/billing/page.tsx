@@ -544,8 +544,39 @@ export default async function BillingPage() {
     </div>
   )
 
+  const { data: refundRows, error: refundRowsError } = canViewFinance
+    ? await supabase.from('payment_refund_requests')
+        .select('id, payment_id, amount_xaf, reason, evidence_reference, status, requested_at, approval_note, payout_reference, proof_reference, journal_entry_id, financial_account_id')
+        .eq('clinic_id', staff.clinicId)
+        .order('created_at', { ascending: false })
+        .limit(200)
+    : { data: [], error: null }
+  if (refundRowsError) rpcErrors.push(`payment refunds: ${refundRowsError.message}`)
+  const refundsByPayment = new Map<string, any[]>()
+  for (const refund of refundRows ?? []) {
+    const existing = refundsByPayment.get((refund as any).payment_id) ?? []
+    existing.push(refund)
+    refundsByPayment.set((refund as any).payment_id, existing)
+  }
+  const paymentTransactionsWithRefunds = paymentTransactions.map((payment: any) => ({
+    ...payment,
+    refunds: refundsByPayment.get(payment.id) ?? [],
+  }))
+
   const receiptsContent = (
-    <PaymentTransactionList payments={paymentTransactions as any[]} lang={lang} />
+    <PaymentTransactionList
+      payments={paymentTransactionsWithRefunds as any[]}
+      lang={lang}
+      financialAccounts={(financialAccountRows ?? []).map((account: any) => ({
+        financial_account_id: account.financial_account_id,
+        name: account.name,
+        account_kind: account.account_kind,
+        book_balance_xaf: account.book_balance_xaf,
+      }))}
+      canRequestRefund={['admin', 'billing_clerk'].includes(staff.role)}
+      canApproveRefund={staff.role === 'admin'}
+      canExecuteRefund={['admin', 'billing_clerk'].includes(staff.role)}
+    />
   )
 
   // For the cashier queue: find which patients have active insurance
