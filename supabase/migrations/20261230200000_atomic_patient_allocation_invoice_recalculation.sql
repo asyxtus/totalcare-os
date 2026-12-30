@@ -112,8 +112,8 @@ begin
     where pa.payment_id=v_payment.id and i.payment_reconciliation_required
   ) or exists (
     select 1
-    from jsonb_array_elements(coalesce(p_allocations,'[]'::jsonb)) x
-    join public.invoice_items ii on ii.service_charge_id=(x->>'service_charge_id')::uuid
+    from jsonb_array_elements(coalesce(p_allocations,'[]'::jsonb)) as a(value)
+    join public.invoice_items ii on ii.service_charge_id=(a.value->>'service_charge_id')::uuid
     join public.invoices i on i.id=ii.invoice_id
     where i.payment_reconciliation_required
   ) then
@@ -265,10 +265,23 @@ do $migration$
 declare
   v_definition text;
   v_old text := $old$
-    if exists(select 1 from public.payment_allocations where payment_id=v_payment.id) then
-      raise exception 'Allocated payments require charge-level reallocation; this payment cannot be changed with a header-only correction';
+    if exists(
+      select 1 from public.payment_allocations pa
+      join public.service_charges sc on sc.id=pa.service_charge_id
+      where pa.payment_id=v_payment.id and sc.patient_id is distinct from (v_req.proposed_payload->>'patient_id')::uuid
+    ) then
+      raise exception 'Allocated charges belong to another patient; charge-level reallocation is required';
     end if;
-    update public.payments set patient_id=(v_req.proposed_payload->>'patient_id')::uuid, invoice_id=null
+    if v_payment.invoice_id is not null and not exists(
+      select 1 from public.invoices i where i.id=v_payment.invoice_id
+        and i.patient_id=(v_req.proposed_payload->>'patient_id')::uuid
+    ) then
+      raise exception 'Linked invoice belongs to another patient; invoice-level reallocation is required';
+    end if;
+    if (v_req.proposed_payload->>'patient_id')::uuid=v_payment.patient_id then
+      raise exception 'The proposed patient is already assigned to this payment';
+    end if;
+    update public.payments set patient_id=(v_req.proposed_payload->>'patient_id')::uuid
     where id=v_payment.id;$old$;
   v_new text := $new$
     perform public.apply_payment_patient_allocation_correction(
