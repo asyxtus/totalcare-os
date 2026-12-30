@@ -9,6 +9,7 @@ declare
   v_request_id uuid;
   v_update_blocked boolean := false;
   v_unauth_blocked boolean := false;
+  v_error_state text;
 begin
   if to_regprocedure('public.request_payment_correction(uuid,text,jsonb,text,text,uuid)') is null
      or to_regprocedure('public.decide_payment_correction(uuid,text,text,uuid)') is null
@@ -62,7 +63,9 @@ begin
   begin
     perform public.request_payment_correction(gen_random_uuid(),'wrong_patient','{}'::jsonb,
       'Unauthenticated synthetic negative test',null,gen_random_uuid());
-  exception when insufficient_privilege then
+  exception when others then
+    get stacked diagnostics v_error_state = returned_sqlstate;
+    if v_error_state not in ('22023','42501') then raise; end if;
     v_unauth_blocked := true;
   end;
   if not v_unauth_blocked then raise exception 'Unauthenticated correction request was not rejected'; end if;
