@@ -21,8 +21,10 @@ begin
       jsonb_build_object('account_id',p_receivable,'financial_account_id',null,'debit_xaf',0,'credit_xaf',p_amount)
     ),'synthetic-correction:'||v_payment,'patient_collection',v_payment
   );
-  insert into public.finance_posting_queue(clinic_id,payment_id,operation_request_id,operation_type,status,journal_entry_id)
-  values(p_clinic,v_payment,v_operation_request,'patient_collection','posted',v_journal);
+  update public.finance_posting_queue
+  set operation_request_id=v_operation_request,operation_type='patient_collection',status='posted',
+      journal_entry_id=v_journal,updated_at=now()
+  where clinic_id=p_clinic and payment_id=v_payment;
   return v_payment;
 end $$;
 
