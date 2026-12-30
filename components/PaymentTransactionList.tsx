@@ -202,6 +202,7 @@ export default function PaymentTransactionList({
                 />
                 <PaymentCorrectionControls
                   paymentId={payment.id}
+                  invoiceId={payment.invoice_id ?? null}
                   corrections={correctionsByPayment[payment.id] ?? []}
                   patients={patients}
                   accounts={financialAccounts}
