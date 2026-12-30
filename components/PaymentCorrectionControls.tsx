@@ -32,6 +32,15 @@ export default function PaymentCorrectionControls({paymentId,corrections,patient
   {canRequest&&<div style={{display:'grid',gap:7,padding:9,border:'1px solid var(--color-border)',borderRadius:'var(--radius-sm)'}}>
    <strong style={{fontSize:11}}>{fr?'Nouvelle demande':'New correction request'}</strong>
    <select value={type} onChange={e=>setType(e.target.value as typeof type)} style={field}>{types.map(t=><option key={t[0]} value={t[0]}>{fr?t[2]:t[1]}</option>)}</select>
+   <p style={{margin:0,fontSize:10,color:'var(--color-text-secondary)'}}>
+    {type==='incorrect_amount'
+      ? (fr?'Disponible actuellement uniquement pour les paiements sans facture ni ventilation de charges. Les paiements ventilés sont bloqués pour éviter de fausser les soldes.':'Currently supported only for payments without an invoice or charge allocations. Allocated payments are blocked to protect balances.')
+      : type==='wrong_method'
+        ? (fr?'Une seule ligne de paiement est prise en charge actuellement. Les paiements fractionnés sont bloqués.':'Currently supports one tender split only. Split-tender payments are blocked.')
+        : type==='wrong_patient'
+          ? (fr?'Si des charges sont ventilées, elles doivent déjà appartenir au patient cible.':'If charges are allocated, they must already belong to the target patient.')
+          : (fr?'Le paiement original doit être terminé, pour le même patient et le même montant.':'The genuine original must be completed and match the same patient and amount.')}
+   </p>
    {type==='wrong_patient'&&<select value={patientId} onChange={e=>setPatientId(e.target.value)} style={field}><option value="">{fr?'Patient correct':'Correct patient'}</option>{patients.map(p=><option key={p.id} value={p.id}>{p.patient_code} · {p.full_name}</option>)}</select>}
    {type==='incorrect_amount'&&<input type="number" min="1" step="1" value={amount} onChange={e=>setAmount(e.target.value)} placeholder={fr?'Montant correct (FCFA)':'Correct amount (XAF)'} style={field}/>}
    {type==='wrong_method'&&<><select value={method} onChange={e=>setMethod(e.target.value)} style={field}><option value="cash">Cash</option><option value="momo">MTN MoMo</option><option value="orange_money">Orange Money</option></select><select value={accountId} onChange={e=>setAccountId(e.target.value)} style={field}><option value="">{fr?'Compte financier':'Financial account'}</option>{accounts.map(a=><option key={a.financial_account_id} value={a.financial_account_id}>{a.name} · {a.account_kind}</option>)}</select></>}
