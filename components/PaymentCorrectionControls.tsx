@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { requestPaymentCorrectionAction, decidePaymentCorrectionAction, executePaymentCorrectionAction } from '@/lib/actions/finance'
 
 type Correction = { id:string; correction_type:string; proposed_payload:Record<string,unknown>; reason:string; evidence_reference?:string|null; status:string; requested_at:string; requested_by:string; decision_note?:string|null; compensating_journal_entry_id?:string|null; corrected_journal_entry_id?:string|null }
@@ -13,7 +13,9 @@ const types=[['wrong_patient','Wrong patient','Patient incorrect'],['incorrect_a
 export default function PaymentCorrectionControls({paymentId,corrections,patients,accounts,lang,canRequest,canApprove}:{paymentId:string;corrections:Correction[];patients:Patient[];accounts:Account[];lang:'fr'|'en';canRequest:boolean;canApprove:boolean}) {
  const fr=lang==='fr'
  const [type,setType]=useState<'wrong_patient'|'incorrect_amount'|'wrong_method'|'duplicate'>('wrong_patient')
- const [patientId,setPatientId]=useState(''),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[accountId,setAccountId]=useState(''),[originalPaymentId,setOriginalPaymentId]=useState('')
+ const [patientId,setPatientId]=useState(''),[patientSearch,setPatientSearch]=useState(''),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[accountId,setAccountId]=useState(''),[originalPaymentId,setOriginalPaymentId]=useState('')
+ const filteredPatients=useMemo(()=>{const q=patientSearch.trim().toLocaleLowerCase();return patients.filter(p=>!q||`${p.full_name} ${p.patient_code}`.toLocaleLowerCase().includes(q))},[patients,patientSearch])
+ const selectedPatient=patients.find(p=>p.id===patientId)
  const [reason,setReason]=useState(''),[evidence,setEvidence]=useState(''),[notes,setNotes]=useState<Record<string,string>>({})
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('')
  async function submit(){
@@ -41,7 +43,15 @@ export default function PaymentCorrectionControls({paymentId,corrections,patient
           ? (fr?'Si des charges sont ventilées, elles doivent déjà appartenir au patient cible.':'If charges are allocated, they must already belong to the target patient.')
           : (fr?'Le paiement original doit être terminé, pour le même patient et le même montant.':'The genuine original must be completed and match the same patient and amount.')}
    </p>
-   {type==='wrong_patient'&&<select value={patientId} onChange={e=>setPatientId(e.target.value)} style={field}><option value="">{fr?'Patient correct':'Correct patient'}</option>{patients.map(p=><option key={p.id} value={p.id}>{p.patient_code} · {p.full_name}</option>)}</select>}
+   {type==='wrong_patient'&&<div style={{display:'grid',gap:5}}>
+    <input type="search" value={patientSearch} onChange={e=>setPatientSearch(e.target.value)} placeholder={fr?'Rechercher par nom ou code patient…':'Search by patient name or patient code…'} aria-label={fr?'Rechercher un patient':'Search patients'} style={field}/>
+    <select value={patientId} onChange={e=>setPatientId(e.target.value)} style={field} size={1} aria-label={fr?'Patient correct':'Correct patient'}>
+     <option value="">{fr?'Sélectionner le patient correct':'Select the correct patient'}</option>
+     {selectedPatient&&!filteredPatients.some(p=>p.id===selectedPatient.id)&&<option value={selectedPatient.id}>{selectedPatient.patient_code} · {selectedPatient.full_name}</option>}
+     {filteredPatients.map(p=><option key={p.id} value={p.id}>{p.patient_code} · {p.full_name}</option>)}
+    </select>
+    <span style={{fontSize:10,color:'var(--color-text-secondary')}}>{filteredPatients.length} {fr?'patient(s) correspondant(s)':'matching patient(s)'}{selectedPatient?` · ${fr?'Sélectionné':'Selected'}: ${selectedPatient.patient_code} · ${selectedPatient.full_name}`:''}</span>
+   </div>}
    {type==='incorrect_amount'&&<input type="number" min="1" step="1" value={amount} onChange={e=>setAmount(e.target.value)} placeholder={fr?'Montant correct (FCFA)':'Correct amount (XAF)'} style={field}/>}
    {type==='wrong_method'&&<><select value={method} onChange={e=>setMethod(e.target.value)} style={field}><option value="cash">Cash</option><option value="momo">MTN MoMo</option><option value="orange_money">Orange Money</option></select><select value={accountId} onChange={e=>setAccountId(e.target.value)} style={field}><option value="">{fr?'Compte financier':'Financial account'}</option>{accounts.map(a=><option key={a.financial_account_id} value={a.financial_account_id}>{a.name} · {a.account_kind}</option>)}</select></>}
    {type==='duplicate'&&<input value={originalPaymentId} onChange={e=>setOriginalPaymentId(e.target.value)} placeholder={fr?'ID du paiement original à conserver':'Genuine original payment ID'} style={field}/>}
