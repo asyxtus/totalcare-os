@@ -1,0 +1,103 @@
+
+begin;
+create or replace function pg_temp.make_correction_test_payment(
+  p_clinic uuid,p_patient uuid,p_staff uuid,p_cash_fa uuid,p_cash_ledger uuid,p_receivable uuid,
+  p_amount numeric,p_tag text
+) returns uuid language plpgsql as $$
+declare v_payment uuid; v_operation uuid; v_operation_request uuid; v_journal uuid;
+begin
+  insert into public.payments(clinic_id,patient_id,total_amount_xaf,received_by,payer_type,unapplied_amount_xaf)
+  values(p_clinic,p_patient,p_amount,p_staff,'patient',p_amount) returning id into v_payment;
+  insert into public.payment_splits(payment_id,method,amount_xaf,financial_account_id)
+  values(v_payment,'cash',p_amount,p_cash_fa);
+  v_operation:=gen_random_uuid();
+  insert into public.payment_operation_requests(clinic_id,operation_id,operation_type,actor_staff_id,request_hash,payment_id)
+  values(p_clinic,v_operation,'patient_collection',p_staff,'synthetic-e2e-'||p_tag,v_payment)
+  returning id into v_operation_request;
+  v_journal:=public.post_automated_finance_journal_entry(
+    p_clinic,p_staff,current_date,'Synthetic correction E2E '||p_tag,
+    jsonb_build_array(
+      jsonb_build_object('account_id',p_cash_ledger,'financial_account_id',p_cash_fa,'debit_xaf',p_amount,'credit_xaf',0),
+      jsonb_build_object('account_id',p_receivable,'financial_account_id',null,'debit_xaf',0,'credit_xaf',p_amount)
+    ),'synthetic-correction:'||v_payment,'patient_collection',v_payment
+  );
+  insert into public.finance_posting_queue(clinic_id,payment_id,operation_request_id,operation_type,status,journal_entry_id)
+  values(p_clinic,v_payment,v_operation_request,'patient_collection','posted',v_journal);
+  return v_payment;
+end $$;
+
+do $e2e$
+declare
+ v_clinic uuid; v_billing uuid; v_billing_uid uuid; v_admin uuid; v_admin_uid uuid;
+ v_patient_a uuid; v_patient_b uuid; v_cash_fa uuid; v_cash_ledger uuid; v_receivable uuid;
+ v_momo_fa uuid; v_momo_ledger uuid; v_payment uuid; v_original uuid; v_request uuid; v_result jsonb;
+begin
+ select s.clinic_id into v_clinic from public.staff s
+ where s.is_active and coalesce(s.active_role,s.role)::text='billing_clerk' and s.auth_user_id is not null limit 1;
+ select id,auth_user_id into v_billing,v_billing_uid from public.staff
+ where clinic_id=v_clinic and is_active and coalesce(active_role,role)::text='billing_clerk' limit 1;
+ select id,auth_user_id into v_admin,v_admin_uid from public.staff
+ where clinic_id=v_clinic and is_active and coalesce(active_role,role)::text='admin' and id<>v_billing order by id limit 1;
+ select id into v_patient_a from public.patients where clinic_id=v_clinic and status='active' order by id limit 1;
+ select id into v_patient_b from public.patients where clinic_id=v_clinic and status='active' and id<>v_patient_a order by id limit 1;
+ select id into v_cash_ledger from public.chart_of_accounts where clinic_id=v_clinic and system_key='cash_on_hand' and is_active and is_postable limit 1;
+ select id into v_receivable from public.chart_of_accounts where clinic_id=v_clinic and system_key='patient_receivables' and is_active and is_postable limit 1;
+ select id into v_momo_ledger from public.chart_of_accounts where clinic_id=v_clinic and system_key='mtn_momo' and is_active and is_postable limit 1;
+ if v_billing_uid is null or v_admin_uid is null or v_patient_a is null or v_patient_b is null
+   or v_cash_ledger is null or v_receivable is null or v_momo_ledger is null then
+   raise exception 'Synthetic fixture prerequisites are not configured';
+ end if;
+ select id into v_cash_fa from public.financial_accounts where clinic_id=v_clinic and account_kind='cash_drawer' and is_active limit 1;
+ if v_cash_fa is null then
+   insert into public.financial_accounts(clinic_id,name,account_kind,ledger_account_id,created_by)
+   values(v_clinic,'TEST ONLY - cash correction fixture','cash_drawer',v_cash_ledger,v_admin) returning id into v_cash_fa;
+ end if;
+ insert into public.financial_accounts(clinic_id,name,account_kind,ledger_account_id,created_by)
+ values(v_clinic,'TEST ONLY - MoMo correction fixture','mtn_momo',v_momo_ledger,v_admin) returning id into v_momo_fa;
+
+ -- Wrong patient
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'wrong-patient');
+ perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
+ v_request:=public.request_payment_correction(v_payment,'wrong_patient',jsonb_build_object('patient_id',v_patient_b::text),'Synthetic E2E wrong-patient correction','TEST-E2E-01',gen_random_uuid());
+ perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
+ perform public.decide_payment_correction(v_request,'approve','Synthetic E2E approval',gen_random_uuid());
+ v_result:=public.execute_payment_correction(v_request,gen_random_uuid());
+ if not exists(select 1 from public.payments where id=v_payment and patient_id=v_patient_b) then raise exception 'Wrong-patient E2E failed'; end if;
+
+ -- Incorrect amount
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'amount');
+ perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
+ v_request:=public.request_payment_correction(v_payment,'incorrect_amount',jsonb_build_object('total_amount_xaf',1200),'Synthetic E2E amount correction','TEST-E2E-02',gen_random_uuid());
+ perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
+ perform public.decide_payment_correction(v_request,'approve','Synthetic E2E approval',gen_random_uuid());
+ v_result:=public.execute_payment_correction(v_request,gen_random_uuid());
+ if not exists(select 1 from public.payments where id=v_payment and total_amount_xaf=1200)
+   or v_result->>'compensating_journal_entry_id' is null or v_result->>'corrected_journal_entry_id' is null then
+   raise exception 'Amount correction E2E failed';
+ end if;
+
+ -- Wrong method
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'method');
+ perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
+ v_request:=public.request_payment_correction(v_payment,'wrong_method',jsonb_build_object('method','momo','financial_account_id',v_momo_fa::text),'Synthetic E2E method correction','TEST-E2E-03',gen_random_uuid());
+ perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
+ perform public.decide_payment_correction(v_request,'approve','Synthetic E2E approval',gen_random_uuid());
+ v_result:=public.execute_payment_correction(v_request,gen_random_uuid());
+ if not exists(select 1 from public.payment_splits where payment_id=v_payment and method='momo' and financial_account_id=v_momo_fa)
+   or v_result->>'compensating_journal_entry_id' is null or v_result->>'corrected_journal_entry_id' is null then
+   raise exception 'Wrong-method E2E failed';
+ end if;
+
+ -- Duplicate payment
+ v_original:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'original');
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'duplicate');
+ perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
+ v_request:=public.request_payment_correction(v_payment,'duplicate',jsonb_build_object('original_payment_id',v_original::text),'Synthetic E2E duplicate correction','TEST-E2E-04',gen_random_uuid());
+ perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
+ perform public.decide_payment_correction(v_request,'approve','Synthetic E2E approval',gen_random_uuid());
+ v_result:=public.execute_payment_correction(v_request,gen_random_uuid());
+ if not exists(select 1 from public.payments where id=v_payment and status='reversed')
+   or v_result->>'compensating_journal_entry_id' is null then raise exception 'Duplicate payment E2E failed'; end if;
+end;
+$e2e$;
+rollback;
