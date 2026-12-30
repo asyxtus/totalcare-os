@@ -16,6 +16,7 @@ import InsuranceAgingReport from '@/components/InsuranceAgingReport'
 import LegacyPaymentReconciliation from '@/components/LegacyPaymentReconciliation'
 import BusinessDayClosePanel from '@/components/BusinessDayClosePanel'
 import PaymentTransactionList from '@/components/PaymentTransactionList'
+import PaymentCorrectionControls from '@/components/PaymentCorrectionControls'
 import FinanceAccountsPanel from '@/components/FinanceAccountsPanel'
 import FinanceExpensesPanel from '@/components/FinanceExpensesPanel'
 import BankReconciliationPanel from '@/components/BankReconciliationPanel'
@@ -581,8 +582,38 @@ export default async function BillingPage() {
         .eq('clinic_id', staff.clinicId).eq('status', 'active').order('full_name').limit(500)
     : { data: [] }
 
+  const pendingCorrectionRows = (correctionRows ?? []).filter((row: any) => ['requested','approved'].includes(row.status))
   const receiptsContent = (
-    <PaymentTransactionList
+    <div style={{ display: 'grid', gap: '14px' }}>
+      {pendingCorrectionRows.length > 0 && (
+        <section style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '12px' }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: '13px' }}>
+            {lang === 'fr' ? 'File de validation des corrections de paiement' : 'Payment correction review queue'}
+          </h3>
+          <p style={{ margin: '0 0 8px', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+            {lang === 'fr'
+              ? 'Les demandes restent visibles ici jusqu’à leur décision et leur exécution.'
+              : 'Requests remain here until they are decided and executed.'}
+          </p>
+          {pendingCorrectionRows.map((correction: any) => (
+            <PaymentCorrectionControls
+              key={correction.id}
+              paymentId={correction.payment_id}
+              corrections={[correction]}
+              patients={[]}
+              accounts={(financialAccountRows ?? []).map((account: any) => ({
+                financial_account_id: account.financial_account_id,
+                name: account.name,
+                account_kind: account.account_kind,
+              }))}
+              lang={lang}
+              canRequest={false}
+              canApprove={staff.role === 'admin'}
+            />
+          ))}
+        </section>
+      )}
+      <PaymentTransactionList
       payments={paymentTransactionsWithRefunds as any[]}
       lang={lang}
       financialAccounts={(financialAccountRows ?? []).map((account: any) => ({
@@ -598,7 +629,8 @@ export default async function BillingPage() {
       patients={(correctionPatientRows ?? []) as any[]}
       canRequestCorrection={['admin','billing_clerk'].includes(staff.role)}
       canApproveCorrection={staff.role === 'admin'}
-    />
+      />
+    </div>
   )
 
   // For the cashier queue: find which patients have active insurance
