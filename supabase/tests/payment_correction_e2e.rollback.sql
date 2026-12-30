@@ -12,7 +12,7 @@ begin
   values(v_payment,'cash',p_amount,p_cash_fa);
   v_operation:=gen_random_uuid();
   insert into public.payment_operation_requests(clinic_id,operation_id,operation_type,actor_staff_id,request_hash,payment_id)
-  values(p_clinic,v_operation,'patient_collection',p_staff,'synthetic-e2e-'||p_tag,v_payment)
+  values(p_clinic,v_operation,'patient_collection',p_staff,encode(pg_catalog.sha256(convert_to(p_tag,'UTF8')),'hex'),v_payment)
   returning id into v_operation_request;
   v_journal:=public.post_automated_finance_journal_entry(
     p_clinic,p_staff,current_date,'Synthetic correction E2E '||p_tag,
