@@ -32,7 +32,7 @@ do $e2e$
 declare
  v_clinic uuid; v_billing uuid; v_billing_uid uuid; v_admin uuid; v_admin_uid uuid;
  v_patient_a uuid; v_patient_b uuid; v_shift uuid; v_cash_fa uuid; v_cash_ledger uuid; v_receivable uuid;
- v_momo_fa uuid; v_momo_ledger uuid; v_payment uuid; v_original uuid; v_request uuid; v_result jsonb; v_error text;
+ v_momo_fa uuid; v_momo_ledger uuid; v_bank_fa uuid; v_bank_ledger uuid; v_statement uuid; v_journal_line uuid; v_payment uuid; v_original uuid; v_request uuid; v_result jsonb; v_error text;
 begin
  select s.clinic_id into v_clinic from public.staff s
  where s.is_active and coalesce(s.active_role,s.role)::text='billing_clerk' and s.auth_user_id is not null limit 1;
@@ -51,8 +51,9 @@ begin
  select id into v_cash_ledger from public.chart_of_accounts where clinic_id=v_clinic and system_key='cash_on_hand' and is_active and is_postable limit 1;
  select id into v_receivable from public.chart_of_accounts where clinic_id=v_clinic and system_key='patient_receivables' and is_active and is_postable limit 1;
  select id into v_momo_ledger from public.chart_of_accounts where clinic_id=v_clinic and system_key='mtn_momo' and is_active and is_postable limit 1;
+ select id into v_bank_ledger from public.chart_of_accounts where clinic_id=v_clinic and system_key='bank_accounts' and is_active and is_postable limit 1;
  if v_billing_uid is null or v_admin_uid is null or v_patient_a is null or v_patient_b is null
-   or v_cash_ledger is null or v_receivable is null or v_momo_ledger is null then
+   or v_cash_ledger is null or v_receivable is null or v_momo_ledger is null or v_bank_ledger is null then
    raise exception 'Synthetic fixture prerequisites are not configured';
  end if;
  select id into v_cash_fa from public.financial_accounts where clinic_id=v_clinic and account_kind='cash_drawer' and is_active limit 1;
@@ -106,6 +107,38 @@ begin
  v_result:=public.execute_payment_correction(v_request,gen_random_uuid());
  if not exists(select 1 from public.payments where id=v_payment and status='reversed')
    or v_result->>'compensating_journal_entry_id' is null then raise exception 'Duplicate payment E2E failed'; end if;
+
+ -- Bank reconciliation safeguard: matched journal lines cannot be silently corrected.
+ insert into public.financial_accounts(clinic_id,name,account_kind,institution_name,ledger_account_id,created_by)
+ values(v_clinic,'TEST ONLY - bank correction fixture','bank','Synthetic test bank',v_bank_ledger,v_admin)
+ returning id into v_bank_fa;
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_shift,v_cash_fa,v_cash_ledger,v_receivable,1000,'matched-line');
+ select jl.id into v_journal_line from public.finance_posting_queue q
+ join public.journal_lines jl on jl.journal_entry_id=q.journal_entry_id and jl.line_number=1
+ where q.payment_id=v_payment limit 1;
+ insert into public.bank_statements(clinic_id,financial_account_id,statement_number,period_start,period_end,
+   opening_balance_xaf,closing_balance_xaf,source_hash,imported_by)
+ values(v_clinic,v_bank_fa,'TEST-STATEMENT-CORRECTION',current_date,current_date,0,1000,
+   encode(pg_catalog.sha256(convert_to('synthetic-statement','UTF8')),'hex'),v_admin)
+ returning id into v_statement;
+ insert into public.bank_statement_lines(clinic_id,statement_id,line_number,transaction_date,description,
+   amount_xaf,line_hash,status,matched_journal_line_id)
+ values(v_clinic,v_statement,1,current_date,'Synthetic matched correction line',1000,
+   encode(pg_catalog.sha256(convert_to('synthetic-line','UTF8')),'hex'),'matched',v_journal_line);
+ perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
+ v_request:=public.request_payment_correction(v_payment,'wrong_method',jsonb_build_object('method','momo','financial_account_id',v_momo_fa::text),
+   'Synthetic matched bank line guard','TEST-E2E-05',gen_random_uuid());
+ perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
+ perform public.decide_payment_correction(v_request,'approve','Synthetic E2E approval',gen_random_uuid());
+ v_error:=null;
+ begin
+   perform public.execute_payment_correction(v_request,gen_random_uuid());
+ exception when others then
+   get stacked diagnostics v_error=message_text;
+ end;
+ if v_error is null or v_error not like 'Payment is already matched or carried forward%' then
+   raise exception 'Bank reconciliation safeguard did not reject matched journal correction: %',coalesce(v_error,'no error');
+ end if;
 
  -- Closed-shift safeguard: a tender correction must not rewrite a closed shift.
  v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_shift,v_cash_fa,v_cash_ledger,v_receivable,1000,'closed-shift');
