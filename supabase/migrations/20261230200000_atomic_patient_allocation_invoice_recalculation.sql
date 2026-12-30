@@ -51,8 +51,7 @@ begin
 end;
 $$;
 
-revoke all on function public.recalculate_invoice_payment_balances(uuid[]) from public,anon;
-grant execute on function public.recalculate_invoice_payment_balances(uuid[]) to authenticated;
+revoke all on function public.recalculate_invoice_payment_balances(uuid[]) from public,anon,authenticated;
 
 create or replace function public.apply_payment_patient_allocation_correction(
   p_payment_id uuid,
@@ -103,6 +102,22 @@ begin
     ) then
       raise exception 'Existing allocations do not belong to the linked invoice; manual invoice review is required';
     end if;
+  end if;
+
+  if exists (
+    select 1
+    from public.payment_allocations pa
+    join public.invoice_items ii on ii.service_charge_id=pa.service_charge_id
+    join public.invoices i on i.id=ii.invoice_id
+    where pa.payment_id=v_payment.id and i.payment_reconciliation_required
+  ) or exists (
+    select 1
+    from jsonb_array_elements(coalesce(p_allocations,'[]'::jsonb)) x
+    join public.invoice_items ii on ii.service_charge_id=(x->>'service_charge_id')::uuid
+    join public.invoices i on i.id=ii.invoice_id
+    where i.payment_reconciliation_required
+  ) then
+    raise exception 'An affected invoice is on payment reconciliation hold';
   end if;
 
   if not p_allocations_supplied then
@@ -244,8 +259,7 @@ begin
 end;
 $$;
 
-revoke all on function public.apply_payment_patient_allocation_correction(uuid,uuid,jsonb,boolean) from public,anon;
-grant execute on function public.apply_payment_patient_allocation_correction(uuid,uuid,jsonb,boolean) to authenticated;
+revoke all on function public.apply_payment_patient_allocation_correction(uuid,uuid,jsonb,boolean) from public,anon,authenticated;
 
 do $migration$
 declare
