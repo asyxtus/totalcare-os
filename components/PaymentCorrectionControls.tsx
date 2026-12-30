@@ -1,26 +1,26 @@
 'use client'
-import { useMemo, useState } from 'react'
-import { requestPaymentCorrectionAction, decidePaymentCorrectionAction, executePaymentCorrectionAction } from '@/lib/actions/finance'
+import { useEffect, useMemo, useState } from 'react'
+import { requestPaymentCorrectionAction, decidePaymentCorrectionAction, executePaymentCorrectionAction, getPatientAllocationCandidatesAction } from '@/lib/actions/finance'
 
 type Correction = { id:string; correction_type:string; proposed_payload:Record<string,unknown>; reason:string; evidence_reference?:string|null; status:string; requested_at:string; requested_by:string; decision_note?:string|null; compensating_journal_entry_id?:string|null; corrected_journal_entry_id?:string|null }
 type Account = { financial_account_id:string; name:string; account_kind:string }
-type Patient = { id:string; full_name:string; patient_code:string }
+type Patient = { id:string; full_name:string; patient_code:string }\ntype AllocationCandidate = { id:string; description:string; category:string; patient_balance_xaf:number; invoice_ids:string[] }
 const field:React.CSSProperties={width:'100%',minWidth:0,padding:'8px',border:'1px solid var(--color-border)',borderRadius:'var(--radius-sm)',background:'var(--color-surface)',color:'var(--color-text-primary)',font:'inherit',fontSize:11}
 const primary:React.CSSProperties={padding:'8px 10px',border:0,borderRadius:'var(--radius-sm)',background:'var(--color-accent)',color:'white',fontSize:11,cursor:'pointer',fontWeight:600}
 const secondary:React.CSSProperties={...primary,background:'var(--color-surface)',color:'var(--color-text-primary)',border:'1px solid var(--color-border)'}
 const types=[['wrong_patient','Wrong patient','Patient incorrect'],['incorrect_amount','Incorrect amount','Montant incorrect'],['wrong_method','Wrong payment method','Mauvais moyen de paiement'],['duplicate','Duplicate payment','Paiement en double']] as const
 
-export default function PaymentCorrectionControls({paymentId,corrections,patients,accounts,lang,canRequest,canApprove}:{paymentId:string;corrections:Correction[];patients:Patient[];accounts:Account[];lang:'fr'|'en';canRequest:boolean;canApprove:boolean}) {
+export default function PaymentCorrectionControls({paymentId,invoiceId,corrections,patients,accounts,lang,canRequest,canApprove}:{paymentId:string;invoiceId?:string|null;corrections:Correction[];patients:Patient[];accounts:Account[];lang:'fr'|'en';canRequest:boolean;canApprove:boolean}) {
  const fr=lang==='fr'
  const [type,setType]=useState<'wrong_patient'|'incorrect_amount'|'wrong_method'|'duplicate'>('wrong_patient')
  const [patientId,setPatientId]=useState(''),[patientSearch,setPatientSearch]=useState(''),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[accountId,setAccountId]=useState(''),[originalPaymentId,setOriginalPaymentId]=useState('')
  const filteredPatients=useMemo(()=>{const q=patientSearch.trim().toLocaleLowerCase();return patients.filter(p=>!q||`${p.full_name} ${p.patient_code}`.toLocaleLowerCase().includes(q))},[patients,patientSearch])
- const selectedPatient=patients.find(p=>p.id===patientId)
- const [reason,setReason]=useState(''),[evidence,setEvidence]=useState(''),[notes,setNotes]=useState<Record<string,string>>({})
+ const selectedPatient=patients.find(p=>p.id===patientId)\n useEffect(()=>{let active=true;setCandidates([]);setAllocationAmounts({});if(type!=='wrong_patient'||!patientId)return;setLoadingCandidates(true);getPatientAllocationCandidatesAction(patientId,invoiceId).then(r=>{if(!active)return;setCandidates(r.charges??[]);if(r.error)setMessage(r.error);}).finally(()=>{if(active)setLoadingCandidates(false)});return()=>{active=false}},[patientId,type,invoiceId])\n const allocatedTotal=Object.values(allocationAmounts).reduce((sum,v)=>sum+(v.trim()===''?0:Number(v)||0),0)
+ const [reason,setReason]=useState(''),[evidence,setEvidence]=useState(''),[notes,setNotes]=useState<Record<string,string>>({})\n const [candidates,setCandidates]=useState<AllocationCandidate[]>([]),[allocationAmounts,setAllocationAmounts]=useState<Record<string,string>>({}),[loadingCandidates,setLoadingCandidates]=useState(false)
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('')
  async function submit(){
   let payload:Record<string,unknown>={}
-  if(type==='wrong_patient'){if(!patientId){setMessage(fr?'Sélectionnez le patient.':'Select the correct patient.');return}payload={patient_id:patientId}}
+  if(type==='wrong_patient'){if(!patientId){setMessage(fr?'Sélectionnez le patient.':'Select the correct patient.');return}const allocations=candidates.filter(c=>allocationAmounts[c.id]?.trim()).map(c=>({service_charge_id:c.id,amount_xaf:Number(allocationAmounts[c.id])}));if(allocations.some(a=>!Number.isSafeInteger(a.amount_xaf)||a.amount_xaf<=0)||allocations.some(a=>a.amount_xaf>(candidates.find(c=>c.id===a.service_charge_id)?.patient_balance_xaf??0))){setMessage(fr?'Vérifiez les montants alloués.':'Check allocation amounts against each patient balance.');return}payload={patient_id:patientId,allocations}}
   if(type==='incorrect_amount'){const n=Number(amount);if(!Number.isSafeInteger(n)||n<=0){setMessage(fr?'Montant invalide.':'Enter a valid whole-XAF amount.');return}payload={total_amount_xaf:n}}
   if(type==='wrong_method'){if(!accountId){setMessage(fr?'Sélectionnez le compte.':'Select the financial account.');return}payload={method,financial_account_id:accountId}}
   if(type==='duplicate'){if(!originalPaymentId.trim()){setMessage(fr?'Indiquez le paiement original.':'Enter the genuine original payment ID.');return}payload={original_payment_id:originalPaymentId.trim()}}
@@ -70,6 +70,17 @@ export default function PaymentCorrectionControls({paymentId,corrections,patient
      <span style={{fontSize:10,color:'var(--color-text-secondary)'}}>
       {filteredPatients.length} {fr ? 'patient(s) correspondant(s)' : 'matching patient(s)'}
      </span>
+     {selectedPatient && (
+      <div style={{display:'grid',gap:6,border:'1px solid var(--color-border)',borderRadius:'var(--radius-sm)',padding:8}}>
+       <strong style={{fontSize:11}}>{fr?'Réaffectation des frais':'Charge allocation schedule'}</strong>
+       <span style={{fontSize:10,color:'var(--color-text-secondary)'}}>{invoiceId?(fr?'Facture liée : seules les charges de cette facture sont proposées.':'Invoice-linked: only charges on this invoice are shown.'):(fr?'Choisissez explicitement les frais et montants. Le solde non affecté reste un crédit patient.':'Select each charge and amount explicitly. Any unallocated remainder stays as patient credit.')}</span>
+       {loadingCandidates?<span style={{fontSize:10}}>{fr?'Chargement des frais…':'Loading eligible charges…'}</span>:candidates.length===0?<span style={{fontSize:10,color:'var(--color-text-secondary)'}}>{fr?'Aucun frais patient admissible avec solde.':'No eligible patient charges with an outstanding balance.'}</span>:candidates.map(charge=><div key={charge.id} style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) 120px',gap:8,alignItems:'center',padding:'5px 0',borderBottom:'1px solid var(--color-border-subtle)'}}>
+        <div style={{minWidth:0}}><div style={{fontSize:11,fontWeight:600,overflowWrap:'anywhere'}}>{charge.description}</div><div style={{fontSize:10,color:'var(--color-text-secondary)'}}>{charge.category} · {charge.patient_balance_xaf.toLocaleString()} XAF {charge.invoice_ids.length?'· '+(fr?'Facturé':'Invoiced'):''}</div></div>
+        <input type="number" min="0" max={charge.patient_balance_xaf} step="1" value={allocationAmounts[charge.id]??''} onChange={e=>setAllocationAmounts(v=>({...v,[charge.id]:e.target.value}))} placeholder={fr?'Montant XAF':'Amount XAF'} aria-label={(fr?'Montant pour ':'Amount for ')+charge.description} style={field}/>
+       </div>)}
+       <div style={{fontSize:10,color:'var(--color-text-secondary)'}}>{fr?'Total affecté':'Total allocated'}: {allocatedTotal.toLocaleString()} XAF · {fr?'Le solde restant sera conservé comme crédit non affecté.':'The remaining payment amount will remain unapplied credit.'}</div>
+      </div>
+     )}
      {selectedPatient && (
       <span style={{fontSize:10,color:'var(--color-text-secondary)'}}>
        {fr ? 'Patient sélectionné' : 'Selected patient'}: {selectedPatient.patient_code} · {selectedPatient.full_name}
