@@ -1,13 +1,13 @@
 
 begin;
 create or replace function pg_temp.make_correction_test_payment(
-  p_clinic uuid,p_patient uuid,p_staff uuid,p_cash_fa uuid,p_cash_ledger uuid,p_receivable uuid,
+  p_clinic uuid,p_patient uuid,p_staff uuid,p_shift uuid,p_cash_fa uuid,p_cash_ledger uuid,p_receivable uuid,
   p_amount numeric,p_tag text
 ) returns uuid language plpgsql as $$
 declare v_payment uuid; v_operation uuid; v_operation_request uuid; v_journal uuid;
 begin
-  insert into public.payments(clinic_id,patient_id,total_amount_xaf,received_by,payer_type,unapplied_amount_xaf)
-  values(p_clinic,p_patient,p_amount,p_staff,'patient',p_amount) returning id into v_payment;
+  insert into public.payments(clinic_id,patient_id,total_amount_xaf,received_by,cashier_shift_id,payer_type,unapplied_amount_xaf)
+  values(p_clinic,p_patient,p_amount,p_staff,p_shift,'patient',p_amount) returning id into v_payment;
   insert into public.payment_splits(payment_id,method,amount_xaf,financial_account_id)
   values(v_payment,'cash',p_amount,p_cash_fa);
   v_operation:=gen_random_uuid();
@@ -29,7 +29,7 @@ end $$;
 do $e2e$
 declare
  v_clinic uuid; v_billing uuid; v_billing_uid uuid; v_admin uuid; v_admin_uid uuid;
- v_patient_a uuid; v_patient_b uuid; v_cash_fa uuid; v_cash_ledger uuid; v_receivable uuid;
+ v_patient_a uuid; v_patient_b uuid; v_shift uuid; v_cash_fa uuid; v_cash_ledger uuid; v_receivable uuid;
  v_momo_fa uuid; v_momo_ledger uuid; v_payment uuid; v_original uuid; v_request uuid; v_result jsonb;
 begin
  select s.clinic_id into v_clinic from public.staff s
@@ -40,6 +40,12 @@ begin
  where clinic_id=v_clinic and is_active and coalesce(active_role,role)::text='admin' and id<>v_billing order by id limit 1;
  select id into v_patient_a from public.patients where clinic_id=v_clinic and status='active' order by id limit 1;
  select id into v_patient_b from public.patients where clinic_id=v_clinic and status='active' and id<>v_patient_a order by id limit 1;
+ select id into v_shift from public.cashier_shifts
+   where clinic_id=v_clinic and staff_id=v_billing and status='open' limit 1;
+ if v_shift is null then
+   insert into public.cashier_shifts(clinic_id,staff_id,opening_cash_xaf,status)
+   values(v_clinic,v_billing,0,'open') returning id into v_shift;
+ end if;
  select id into v_cash_ledger from public.chart_of_accounts where clinic_id=v_clinic and system_key='cash_on_hand' and is_active and is_postable limit 1;
  select id into v_receivable from public.chart_of_accounts where clinic_id=v_clinic and system_key='patient_receivables' and is_active and is_postable limit 1;
  select id into v_momo_ledger from public.chart_of_accounts where clinic_id=v_clinic and system_key='mtn_momo' and is_active and is_postable limit 1;
@@ -56,7 +62,7 @@ begin
  values(v_clinic,'TEST ONLY - MoMo correction fixture','mtn_momo',v_momo_ledger,v_admin) returning id into v_momo_fa;
 
  -- Wrong patient
- v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'wrong-patient');
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_shift,v_cash_fa,v_cash_ledger,v_receivable,1000,'wrong-patient');
  perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
  v_request:=public.request_payment_correction(v_payment,'wrong_patient',jsonb_build_object('patient_id',v_patient_b::text),'Synthetic E2E wrong-patient correction','TEST-E2E-01',gen_random_uuid());
  perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
@@ -65,7 +71,7 @@ begin
  if not exists(select 1 from public.payments where id=v_payment and patient_id=v_patient_b) then raise exception 'Wrong-patient E2E failed'; end if;
 
  -- Incorrect amount
- v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'amount');
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_shift,v_cash_fa,v_cash_ledger,v_receivable,1000,'amount');
  perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
  v_request:=public.request_payment_correction(v_payment,'incorrect_amount',jsonb_build_object('total_amount_xaf',1200),'Synthetic E2E amount correction','TEST-E2E-02',gen_random_uuid());
  perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
@@ -77,7 +83,7 @@ begin
  end if;
 
  -- Wrong method
- v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'method');
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_shift,v_cash_fa,v_cash_ledger,v_receivable,1000,'method');
  perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
  v_request:=public.request_payment_correction(v_payment,'wrong_method',jsonb_build_object('method','momo','financial_account_id',v_momo_fa::text),'Synthetic E2E method correction','TEST-E2E-03',gen_random_uuid());
  perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
@@ -89,8 +95,8 @@ begin
  end if;
 
  -- Duplicate payment
- v_original:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'original');
- v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_cash_fa,v_cash_ledger,v_receivable,1000,'duplicate');
+ v_original:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_shift,v_cash_fa,v_cash_ledger,v_receivable,1000,'original');
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_shift,v_cash_fa,v_cash_ledger,v_receivable,1000,'duplicate');
  perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
  v_request:=public.request_payment_correction(v_payment,'duplicate',jsonb_build_object('original_payment_id',v_original::text),'Synthetic E2E duplicate correction','TEST-E2E-04',gen_random_uuid());
  perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
