@@ -487,3 +487,25 @@ export async function executePaymentCorrectionAction(requestId: string, operatio
   revalidatePath('/billing')
   return { success: true, result: data }
 }
+
+
+export async function getPatientAllocationCandidatesAction(patientId: string, invoiceId?: string | null) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'billing_clerk'].includes(staff.role)) return { error: 'Not authorized to view allocation candidates.' }
+  if (!patientId) return { error: 'Select a patient first.' }
+  const supabase = await createClient()
+  let query = supabase.from('service_charges')
+    .select('id,description,category,amount_xaf,patient_portion_xaf,patient_paid_xaf,insurer_portion_xaf,insurer_paid_xaf,status,payment_reconciliation_required,invoice_items(invoice_id)')
+    .eq('clinic_id', staff.clinicId).eq('patient_id', patientId)
+    .neq('status', 'void').eq('payment_reconciliation_required', false)
+    .order('created_at', { ascending: false }).limit(250)
+  const { data, error } = await query
+  if (error) return { error: process.env.NODE_ENV === 'production' ? 'Unable to load eligible charges.' : error.message }
+  const rows = (data ?? []).map((charge: any) => {
+    const invoiceIds = (charge.invoice_items ?? []).map((item: any) => item.invoice_id).filter(Boolean)
+    const patientBalance = Math.max(0, Number(charge.patient_portion_xaf ?? Math.max(0, Number(charge.amount_xaf) - Number(charge.insurer_portion_xaf ?? 0))) - Number(charge.patient_paid_xaf ?? 0))
+    return { id: charge.id, description: charge.description, category: charge.category, patient_balance_xaf: patientBalance,
+      invoice_ids: invoiceIds, eligible: patientBalance > 0 && (!invoiceId || invoiceIds.includes(invoiceId)) }
+  }).filter((row: any) => row.eligible)
+  return { success: true, charges: rows }
+}
