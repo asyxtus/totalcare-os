@@ -32,7 +32,7 @@ do $e2e$
 declare
  v_clinic uuid; v_billing uuid; v_billing_uid uuid; v_admin uuid; v_admin_uid uuid;
  v_patient_a uuid; v_patient_b uuid; v_shift uuid; v_cash_fa uuid; v_cash_ledger uuid; v_receivable uuid;
- v_momo_fa uuid; v_momo_ledger uuid; v_payment uuid; v_original uuid; v_request uuid; v_result jsonb;
+ v_momo_fa uuid; v_momo_ledger uuid; v_payment uuid; v_original uuid; v_request uuid; v_result jsonb; v_error text;
 begin
  select s.clinic_id into v_clinic from public.staff s
  where s.is_active and coalesce(s.active_role,s.role)::text='billing_clerk' and s.auth_user_id is not null limit 1;
@@ -106,6 +106,24 @@ begin
  v_result:=public.execute_payment_correction(v_request,gen_random_uuid());
  if not exists(select 1 from public.payments where id=v_payment and status='reversed')
    or v_result->>'compensating_journal_entry_id' is null then raise exception 'Duplicate payment E2E failed'; end if;
+
+ -- Closed-shift safeguard: a tender correction must not rewrite a closed shift.
+ v_payment:=pg_temp.make_correction_test_payment(v_clinic,v_patient_a,v_billing,v_shift,v_cash_fa,v_cash_ledger,v_receivable,1000,'closed-shift');
+ perform set_config('request.jwt.claim.sub',v_billing_uid::text,true);
+ v_request:=public.request_payment_correction(v_payment,'wrong_method',jsonb_build_object('method','momo','financial_account_id',v_momo_fa::text),
+   'Synthetic closed-shift correction guard','TEST-E2E-05',gen_random_uuid());
+ perform set_config('request.jwt.claim.sub',v_admin_uid::text,true);
+ perform public.decide_payment_correction(v_request,'approve','Synthetic E2E approval',gen_random_uuid());
+ update public.cashier_shifts set status='closed',closed_at=now(),closing_cash_xaf=0 where id=v_shift;
+ v_error:=null;
+ begin
+   perform public.execute_payment_correction(v_request,gen_random_uuid());
+ exception when others then
+   get stacked diagnostics v_error=message_text;
+ end;
+ if v_error is null or v_error not like 'The cashier shift is closed%' then
+   raise exception 'Closed-shift safeguard did not reject tender correction: %',coalesce(v_error,'no error');
+ end if;
 end;
 $e2e$;
 rollback;
