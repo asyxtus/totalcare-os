@@ -4,9 +4,7 @@ declare
   v_definition text;
   v_old text := $old$select * into v_invoice from public.invoices where id=v_payment.invoice_id for update;$old$;
   v_new text := $new$select * into v_invoice from public.invoices where id=v_payment.invoice_id;$new$;
-  v_anchor text := $anchor$  -- Lock every source and destination charge in stable UUID order.
-  perform 1
-  from public.service_charges sc$anchor$;
+  v_anchor text := $anchor$order by sc.id for update;$anchor$;
   v_replacement text := $replacement$  -- Lock affected invoices only after charge locks, matching reversal lock order.
   perform 1
   from public.invoices i
@@ -54,7 +52,7 @@ begin
   if position(v_anchor in v_definition)=0 then
     raise exception 'Charge lock anchor not found; migration aborted';
   end if;
-  v_definition:=replace(v_definition,v_anchor,v_replacement||v_anchor);
+  v_definition:=replace(v_definition,v_anchor,v_anchor||v_replacement);
   execute v_definition;
 end;
 $migration$;
