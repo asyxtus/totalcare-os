@@ -439,3 +439,51 @@ export async function executePaymentRefundAction(
   revalidatePath('/billing')
   return { success: true, journalEntryId: data as string }
 }
+
+
+export async function requestPaymentCorrectionAction(
+  paymentId: string, correctionType: 'wrong_patient' | 'incorrect_amount' | 'wrong_method' | 'duplicate',
+  payload: Record<string, unknown>, reason: string, evidenceReference: string, operationId: string,
+) {
+  const staff = await getCurrentStaff()
+  if (!['admin','billing_clerk'].includes(staff.role)) return { error: 'Only an administrator or billing clerk may request a payment correction.' }
+  if (!paymentId || reason.trim().length < 10 || reason.length > 1000 || evidenceReference.length > 180 || !operationId) {
+    return { error: 'Provide a payment, a reason of at least 10 characters and a valid operation reference.' }
+  }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('request_payment_correction', {
+    p_payment_id: paymentId, p_correction_type: correctionType, p_proposed_payload: payload,
+    p_reason: reason.trim(), p_evidence_reference: evidenceReference.trim() || null, p_operation_id: operationId,
+  })
+  if (error || !data) return { error: process.env.NODE_ENV === 'production' ? 'Correction request could not be submitted.' : (error?.message ?? 'Correction request failed.') }
+  revalidatePath('/billing')
+  return { success: true, requestId: data as string }
+}
+
+export async function decidePaymentCorrectionAction(
+  requestId: string, decision: 'approve' | 'reject', note: string, operationId: string,
+) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator may decide a payment correction.' }
+  if (!requestId || note.trim().length < 3 || !operationId) return { error: 'A decision note and operation reference are required.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('decide_payment_correction', {
+    p_request_id: requestId, p_decision: decision, p_decision_note: note.trim(), p_operation_id: operationId,
+  })
+  if (error || !data) return { error: process.env.NODE_ENV === 'production' ? 'Correction decision could not be saved.' : (error?.message ?? 'Correction decision failed.') }
+  revalidatePath('/billing')
+  return { success: true }
+}
+
+export async function executePaymentCorrectionAction(requestId: string, operationId: string) {
+  const staff = await getCurrentStaff()
+  if (staff.role !== 'admin') return { error: 'Only a clinic administrator may execute an approved payment correction.' }
+  if (!requestId || !operationId) return { error: 'Correction and operation references are required.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('execute_payment_correction', {
+    p_request_id: requestId, p_operation_id: operationId,
+  })
+  if (error || !data) return { error: process.env.NODE_ENV === 'production' ? 'Payment correction could not be executed. Review eligibility and reconciliation safeguards.' : (error?.message ?? 'Payment correction execution failed.') }
+  revalidatePath('/billing')
+  return { success: true, result: data }
+}
