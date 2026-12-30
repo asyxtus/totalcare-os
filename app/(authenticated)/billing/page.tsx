@@ -563,6 +563,24 @@ export default async function BillingPage() {
     refunds: refundsByPayment.get(payment.id) ?? [],
   }))
 
+  const { data: correctionRows, error: correctionRowsError } = canViewFinance
+    ? await supabase.from('payment_correction_requests')
+        .select('id, payment_id, correction_type, proposed_payload, reason, evidence_reference, status, requested_at, requested_by, decision_note, compensating_journal_entry_id, corrected_journal_entry_id')
+        .eq('clinic_id', staff.clinicId)
+        .order('requested_at', { ascending: false })
+        .limit(200)
+    : { data: [], error: null }
+  if (correctionRowsError) rpcErrors.push(`payment corrections: ${correctionRowsError.message}`)
+  const correctionsByPayment: Record<string, any[]> = {}
+  for (const correction of correctionRows ?? []) {
+    const key = (correction as any).payment_id
+    correctionsByPayment[key] = [...(correctionsByPayment[key] ?? []), correction]
+  }
+  const { data: correctionPatientRows } = canViewFinance
+    ? await supabase.from('patients').select('id, full_name, patient_code')
+        .eq('clinic_id', staff.clinicId).eq('status', 'active').order('full_name').limit(500)
+    : { data: [] }
+
   const receiptsContent = (
     <PaymentTransactionList
       payments={paymentTransactionsWithRefunds as any[]}
@@ -576,6 +594,10 @@ export default async function BillingPage() {
       canRequestRefund={['admin', 'billing_clerk'].includes(staff.role)}
       canApproveRefund={staff.role === 'admin'}
       canExecuteRefund={['admin', 'billing_clerk'].includes(staff.role)}
+      correctionsByPayment={correctionsByPayment}
+      patients={(correctionPatientRows ?? []) as any[]}
+      canRequestCorrection={['admin','billing_clerk'].includes(staff.role)}
+      canApproveCorrection={staff.role === 'admin'}
     />
   )
 
