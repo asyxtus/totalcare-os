@@ -4,7 +4,8 @@ import { requestPaymentCorrectionAction, decidePaymentCorrectionAction, executeP
 
 type Correction = { id:string; correction_type:string; proposed_payload:Record<string,unknown>; reason:string; evidence_reference?:string|null; status:string; requested_at:string; requested_by:string; decision_note?:string|null; compensating_journal_entry_id?:string|null; corrected_journal_entry_id?:string|null }
 type Account = { financial_account_id:string; name:string; account_kind:string }
-type Patient = { id:string; full_name:string; patient_code:string }\ntype AllocationCandidate = { id:string; description:string; category:string; patient_balance_xaf:number; invoice_ids:string[] }
+type Patient = { id:string; full_name:string; patient_code:string }
+type AllocationCandidate = { id:string; description:string; category:string; patient_balance_xaf:number; invoice_ids:string[] }
 const field:React.CSSProperties={width:'100%',minWidth:0,padding:'8px',border:'1px solid var(--color-border)',borderRadius:'var(--radius-sm)',background:'var(--color-surface)',color:'var(--color-text-primary)',font:'inherit',fontSize:11}
 const primary:React.CSSProperties={padding:'8px 10px',border:0,borderRadius:'var(--radius-sm)',background:'var(--color-accent)',color:'white',fontSize:11,cursor:'pointer',fontWeight:600}
 const secondary:React.CSSProperties={...primary,background:'var(--color-surface)',color:'var(--color-text-primary)',border:'1px solid var(--color-border)'}
@@ -15,8 +16,11 @@ export default function PaymentCorrectionControls({paymentId,invoiceId,correctio
  const [type,setType]=useState<'wrong_patient'|'incorrect_amount'|'wrong_method'|'duplicate'>('wrong_patient')
  const [patientId,setPatientId]=useState(''),[patientSearch,setPatientSearch]=useState(''),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[accountId,setAccountId]=useState(''),[originalPaymentId,setOriginalPaymentId]=useState('')
  const filteredPatients=useMemo(()=>{const q=patientSearch.trim().toLocaleLowerCase();return patients.filter(p=>!q||`${p.full_name} ${p.patient_code}`.toLocaleLowerCase().includes(q))},[patients,patientSearch])
- const selectedPatient=patients.find(p=>p.id===patientId)\n useEffect(()=>{let active=true;setCandidates([]);setAllocationAmounts({});if(type!=='wrong_patient'||!patientId)return;setLoadingCandidates(true);getPatientAllocationCandidatesAction(patientId,invoiceId).then(r=>{if(!active)return;setCandidates(r.charges??[]);if(r.error)setMessage(r.error);}).finally(()=>{if(active)setLoadingCandidates(false)});return()=>{active=false}},[patientId,type,invoiceId])\n const allocatedTotal=Object.values(allocationAmounts).reduce((sum,v)=>sum+(v.trim()===''?0:Number(v)||0),0)
- const [reason,setReason]=useState(''),[evidence,setEvidence]=useState(''),[notes,setNotes]=useState<Record<string,string>>({})\n const [candidates,setCandidates]=useState<AllocationCandidate[]>([]),[allocationAmounts,setAllocationAmounts]=useState<Record<string,string>>({}),[loadingCandidates,setLoadingCandidates]=useState(false)
+ const selectedPatient=patients.find(p=>p.id===patientId)
+ useEffect(()=>{let active=true;setCandidates([]);setAllocationAmounts({});if(type!=='wrong_patient'||!patientId)return;setLoadingCandidates(true);getPatientAllocationCandidatesAction(patientId,invoiceId).then(r=>{if(!active)return;setCandidates(r.charges??[]);if(r.error)setMessage(r.error);}).finally(()=>{if(active)setLoadingCandidates(false)});return()=>{active=false}},[patientId,type,invoiceId])
+ const allocatedTotal=Object.values(allocationAmounts).reduce((sum,v)=>sum+(v.trim()===''?0:Number(v)||0),0)
+ const [reason,setReason]=useState(''),[evidence,setEvidence]=useState(''),[notes,setNotes]=useState<Record<string,string>>({})
+ const [candidates,setCandidates]=useState<AllocationCandidate[]>([]),[allocationAmounts,setAllocationAmounts]=useState<Record<string,string>>({}),[loadingCandidates,setLoadingCandidates]=useState(false)
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('')
  async function submit(){
   let payload:Record<string,unknown>={}
@@ -40,7 +44,7 @@ export default function PaymentCorrectionControls({paymentId,invoiceId,correctio
       : type==='wrong_method'
         ? (fr?'Une seule ligne de paiement est prise en charge actuellement. Les paiements fractionnés sont bloqués.':'Currently supports one tender split only. Split-tender payments are blocked.')
         : type==='wrong_patient'
-          ? (fr?'Si des charges sont ventilées, elles doivent déjà appartenir au patient cible.':'If charges are allocated, they must already belong to the target patient.')
+          ? (fr?'Sélectionnez les frais admissibles et saisissez explicitement les montants à réaffecter.':'Select eligible charges and enter the amounts to reallocate explicitly.')
           : (fr?'Le paiement original doit être terminé, pour le même patient et le même montant.':'The genuine original must be completed and match the same patient and amount.')}
    </p>
    {type==='wrong_patient' && (
