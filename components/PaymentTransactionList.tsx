@@ -66,6 +66,10 @@ export default function PaymentTransactionList({
   canRequestRefund?: boolean
   canApproveRefund?: boolean
   canExecuteRefund?: boolean
+  correctionsByPayment?: Record<string, NonNullable<PaymentTransaction['corrections']>>
+  patients?: Array<{ id:string; full_name:string; patient_code:string }>
+  canRequestCorrection?: boolean
+  canApproveCorrection?: boolean
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const locale = lang === 'fr' ? 'fr-FR' : 'en-US'
