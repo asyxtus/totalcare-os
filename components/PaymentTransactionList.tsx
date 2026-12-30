@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import PaymentRefundControls from '@/components/PaymentRefundControls'
+import PaymentCorrectionControls from '@/components/PaymentCorrectionControls'
 
 type PaymentTransaction = {
   id: string
@@ -17,6 +18,7 @@ type PaymentTransaction = {
   patients?: { full_name?: string | null; patient_code?: string | null } | null
   payment_splits?: Array<{ method: string; amount_xaf: number; provider_transaction_ref?: string | null }>
   refunds?: Array<{ id: string; amount_xaf: number; reason: string; evidence_reference?: string | null; status: string; requested_at: string; approval_note?: string | null; payout_reference?: string | null; proof_reference?: string | null; journal_entry_id?: string | null; financial_account_id?: string | null }>
+  corrections?: Array<{ id:string; correction_type:string; proposed_payload:Record<string,unknown>; reason:string; evidence_reference?:string|null; status:string; requested_at:string; requested_by:string; decision_note?:string|null; compensating_journal_entry_id?:string|null; corrected_journal_entry_id?:string|null }>
   payment_allocations?: Array<{
     amount_xaf: number
     payer_type: string
@@ -53,6 +55,10 @@ export default function PaymentTransactionList({
   canRequestRefund = false,
   canApproveRefund = false,
   canExecuteRefund = false,
+  correctionsByPayment = {},
+  patients = [],
+  canRequestCorrection = false,
+  canApproveCorrection = false,
 }: {
   payments: PaymentTransaction[]
   lang?: 'fr' | 'en'
@@ -189,6 +195,15 @@ export default function PaymentTransactionList({
                   canRequest={canRequestRefund}
                   canApprove={canApproveRefund}
                   canExecute={canExecuteRefund}
+                />
+                <PaymentCorrectionControls
+                  paymentId={payment.id}
+                  corrections={correctionsByPayment[payment.id] ?? []}
+                  patients={patients}
+                  accounts={financialAccounts}
+                  lang={lang}
+                  canRequest={canRequestCorrection}
+                  canApprove={canApproveCorrection}
                 />
               </div>
             )}
