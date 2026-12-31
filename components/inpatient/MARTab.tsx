@@ -120,16 +120,16 @@ function LogAdministrationForm({
         </select>
       </label>
       <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.dose}
-        <input name="administered_dose" defaultValue={item.dose ?? ''} required style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
+        <input name="administered_dose" defaultValue={item.dose ?? ''} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
       </label>
       <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.route}
-        <input name="administered_route" defaultValue={item.route ?? ''} required style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
+        <input name="administered_route" defaultValue={item.route ?? ''} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
       </label>
       <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.quantity}
-        <input name="administration_quantity" type="number" min="0.001" step="0.001" defaultValue={item.administration_quantity ?? 1} required style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
+        <input name="administration_quantity" type="number" min="0.001" step="0.001" defaultValue={item.administration_quantity ?? 1} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
       </label>
       <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.unit}
-        <input name="administration_unit" defaultValue={item.administration_unit ?? 'unit'} required style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
+        <input name="administration_unit" defaultValue={item.administration_unit ?? 'unit'} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
       </label>
       <label style={{ gridColumn: '1 / -1', fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.notesPh}
         <input name="notes" placeholder={t.notesPh} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
