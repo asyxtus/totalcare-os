@@ -117,7 +117,7 @@ export default async function WardStockPage() {
         locations={(locations ?? []).filter(location => ['ward','emergency'].includes(location.location_type) && (staff.role !== 'nurse' || location.allow_nurse_issue)).map(location => ({
           id: location.id, name: location.name, location_type: location.location_type, allow_nurse_issue: location.allow_nurse_issue,
         }))}
-        products={(productRows ?? []).map(product => ({ id: product.id, name: product.name, unit: product.unit }))}
+        products={(productRows ?? []).map(product => ({ id: product.id, name: product.name, unit: product.unit ?? 'unit' }))}
         batches={(centralBatches ?? []) as any}
         requests={requests}
         canRequest={['admin','pharmacist','nurse','doctor'].includes(staff.role)}
