@@ -455,3 +455,15 @@ button:active:not(:disabled) {
 @media (prefers-reduced-motion:reduce) {
  .patient-row,.consultation-row,.pharmacy-primary-action,.pharmacy-secondary-action { transition:none; }
 }
+
+/* Executive dashboard: alert-first, readable operational overview */
+.executive-dashboard { display:flex; flex-direction:column; gap:14px; }
+.executive-dashboard > div[style*="grid-template-columns"] { min-width:0; }
+.executive-dashboard .dashboard-card { min-height:100%; }
+.executive-dashboard .dashboard-card-title { padding-bottom:9px; border-bottom:1px solid var(--color-border-subtle); }
+.executive-dashboard > div[style*="background: var(--color-warning-bg)"] { border:1px solid color-mix(in srgb,var(--color-warning-text) 22%,transparent); border-radius:9px !important; font-weight:550; }
+.executive-dashboard section { border-top:1px solid var(--color-border); padding-top:18px; }
+@media (max-width:768px) {
+ .executive-dashboard { gap:12px; }
+ .executive-dashboard > div[style*="grid-template-columns"] { grid-template-columns:minmax(0,1fr) !important; }
+}
