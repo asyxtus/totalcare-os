@@ -74,7 +74,7 @@ export default function InvestigationBillingQueue({ rows, lang, canPrepare = tru
         </h2>
         <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>
           {lang === 'fr'
-            ? 'Sélectionnez avec le patient les examens qu’il souhaite régler maintenant. Traitez un patient à la fois ; les autres prescriptions restent intactes.'
+            ? 'Sélectionnez avec le patient les examens qu’il souhaite régler maintenant. Traitez un patient à la fois ; les examens non sélectionnés restent disponibles pour une facturation ultérieure.'
             : 'Select with the patient which prescribed investigations they wish to pay for now. Process one patient at a time; unselected orders remain unchanged.'}
         </p>
       </div>
