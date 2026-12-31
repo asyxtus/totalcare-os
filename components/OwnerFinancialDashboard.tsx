@@ -136,7 +136,7 @@ export default function OwnerFinancialDashboard({
           {todayMethods.map((row) => <div key={row.method} style={rowStyle}><span>{methodLabels[row.method]?.[lang] ?? row.method}</span><span style={{ fontFamily: 'var(--font-mono)', fontWeight: 500 }}>{money(Number(row.total_xaf), lang)}</span></div>)}
           <div style={{ borderTop: '1px solid var(--color-border)', marginTop: '8px', paddingTop: '8px', ...rowStyle, fontWeight: 600 }}><span>Total</span><span>{money(todayRevenue, lang)}</span></div>
         </Card>
-        <Card title={lang === 'fr' ? 'Encaissements par activité — aujourd’hui' : 'Collections by activity — today'}>
+        <Card title={lang === 'fr' ? 'Prestations soldées par activité — aujourd’hui' : 'Paid charges by activity — today'}>
           {todayCategories.length === 0 && <Empty lang={lang} />}
           {todayCategories.map((row) => <div key={row.category} style={rowStyle}><span>{row.category}</span><span style={{ fontFamily: 'var(--font-mono)' }}>{money(Number(row.total_xaf), lang)}</span></div>)}
         </Card>
