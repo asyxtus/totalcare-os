@@ -143,12 +143,12 @@ export default async function FinancialPage() {
       .eq('clinic_id', staff.clinicId)
       .not('charge_amount_xaf', 'is', null)
       .order('ordered_at', { ascending: true }),
-    supabase.from('financial_accounts').select('id,name,account_kind,institution_name,is_active').eq('clinic_id', staff.clinicId).eq('is_active', true).order('name'),
+    supabase.from('financial_accounts').select('id,name,account_kind,institution_name,is_active,ledger_account_id').eq('clinic_id', staff.clinicId).eq('is_active', true).order('name'),
     supabase.from('journal_lines').select('financial_account_id,debit_xaf,credit_xaf,journal_entries!inner(status,clinic_id)').eq('clinic_id', staff.clinicId).eq('journal_entries.status', 'posted').eq('journal_entries.clinic_id', staff.clinicId),
     supabase.from('supplier_invoices').select('total_amount_xaf,amount_paid_xaf,status').eq('clinic_id', staff.clinicId).in('status', ['unpaid','partial']),
     supabase.from('expense_requests').select('id,expense_account_id,description,supplier_name,due_date,status,requested_amount_xaf,approved_amount_xaf,paid_amount_xaf').eq('clinic_id', staff.clinicId),
     supabase.from('expense_payments').select('expense_request_id,amount_xaf,payment_date').eq('clinic_id', staff.clinicId).gte('payment_date', monthStart).lte('payment_date', today),
-    supabase.from('service_charges').select('insurer_pending_xaf,service_date,category,insurer_id').eq('clinic_id', staff.clinicId).gt('insurer_pending_xaf', 0),
+    supabase.from('service_charges').select('insurer_portion_xaf,insurer_paid_xaf,insurer_pending_xaf,status,payment_reconciliation_required').eq('clinic_id', staff.clinicId).neq('status', 'void').eq('payment_reconciliation_required', false).or('insurer_portion_xaf.gt.0,insurer_pending_xaf.gt.0'),
     supabase.from('chart_of_accounts').select('id,account_name,account_type,normal_balance').eq('clinic_id', staff.clinicId),
   ])
 
@@ -173,14 +173,17 @@ export default async function FinancialPage() {
   const totalLiquidBalance = accountBalances.reduce((sum: number, account: any) => sum + account.balance_xaf, 0)
   const supplierPayables = (supplierInvoicesResult.data ?? []).reduce((sum: number, invoice: any) => sum + Math.max(0, Number(invoice.total_amount_xaf || 0) - Number(invoice.amount_paid_xaf || 0)), 0)
   const expenseRows = expenseRequestsResult.data ?? []
-  const pendingExpenseCount = expenseRows.filter((row: any) => ['requested','approved'].includes(row.status)).length
+  const pendingExpenseCount = expenseRows.filter((row: any) => ['submitted','approved','partially_paid'].includes(row.status)).length
   const approvedUnpaidExpenses = expenseRows.reduce((sum: number, row: any) => sum + Math.max(0, Number(row.approved_amount_xaf || 0) - Number(row.paid_amount_xaf || 0)), 0)
   const monthRevenue = revenueRows.filter(row => row.report_date >= monthStart).reduce((sum, row) => sum + Number(row.revenue_xaf || 0), 0)
   const weekRevenue = revenueRows.filter(row => row.report_date >= weekStart).reduce((sum, row) => sum + Number(row.revenue_xaf || 0), 0)
   const monthExpenses = (expensePaymentsResult.data ?? []).reduce((sum: number, row: any) => sum + Number(row.amount_xaf || 0), 0)
   const monthOperatingSurplus = monthRevenue - monthExpenses
   const insurerReceivableRows = insurerReceivablesResult.data ?? []
-  const insurerReceivables = insurerReceivableRows.reduce((sum: number, row: any) => sum + Number(row.insurer_pending_xaf || 0), 0)
+  const insurerReceivables = insurerReceivableRows.reduce((sum: number, row: any) => sum + Math.max(0, Number(row.insurer_portion_xaf || 0) - Number(row.insurer_paid_xaf || 0)), 0)
+  const insurerReceivableCount = insurerReceivableRows.filter((row: any) => Math.max(0, Number(row.insurer_portion_xaf || 0) - Number(row.insurer_paid_xaf || 0)) > 0).length
+  const insurerAuthorizationPending = insurerReceivableRows.reduce((sum: number, row: any) => sum + Number(row.insurer_pending_xaf || 0), 0)
+  const insurerAuthorizationCount = insurerReceivableRows.filter((row: any) => Number(row.insurer_pending_xaf || 0) > 0).length
   const expenseRequestById = new Map(expenseRows.map((row: any) => [row.id, row]))
   const expenseCategoryTotals = new Map<string, number>()
   for (const payment of expensePaymentsResult.data ?? []) {
@@ -325,7 +328,9 @@ export default async function FinancialPage() {
         monthExpenses={monthExpenses}
         monthOperatingSurplus={monthOperatingSurplus}
         insurerReceivables={insurerReceivables}
-        insurerPendingCount={insurerReceivableRows.length}
+        insurerReceivableCount={insurerReceivableCount}
+        insurerAuthorizationPending={insurerAuthorizationPending}
+        insurerAuthorizationCount={insurerAuthorizationCount}
         expenseByCategory={expenseByCategory}
       />
       <ImagingRevenueCard
