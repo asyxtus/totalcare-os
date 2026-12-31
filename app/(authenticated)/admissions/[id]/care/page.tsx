@@ -127,7 +127,7 @@ export default async function InpatientCarePage({
   const { data: rxItemsRaw, error: rxItemsError } = prescriptionIds.length > 0
     ? await supabase
         .from('prescription_items')
-        .select('id, prescription_id, product_id, drug_name_freetext, dose, route, frequency, quantity_prescribed, quantity_dispensed, products(name, drug_classes(is_controlled))')
+        .select('id, prescription_id, product_id, drug_name_freetext, dose, route, frequency, quantity_prescribed, quantity_dispensed, administration_quantity, administration_unit, scheduled_times, schedule_start_date, products(name, drug_classes(is_controlled))')
         .in('prescription_id', prescriptionIds)
     : { data: [], error: null }
   if (rxItemsError) rpcErrors.push(`prescription_items: ${rxItemsError.message}`)
