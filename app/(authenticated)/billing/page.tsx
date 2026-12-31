@@ -57,6 +57,13 @@ export default async function BillingPage() {
     .order('created_at', { ascending: true })
   if (pendingLabItemsError) rpcErrors.push(`pending investigation billing queue: ${pendingLabItemsError.message}`)
 
+  const pendingLabChargeIds = [...new Set((pendingLabItems ?? []).map((item: any) => item.service_charge_id).filter(Boolean))]
+  const { data: preparedLabInvoiceItems, error: preparedLabInvoiceItemsError } = pendingLabChargeIds.length
+    ? await supabase.from('invoice_items').select('service_charge_id').in('service_charge_id', pendingLabChargeIds)
+    : { data: [], error: null }
+  if (preparedLabInvoiceItemsError) rpcErrors.push(`prepared investigation invoice lookup: ${preparedLabInvoiceItemsError.message}`)
+  const alreadyInvoicedLabChargeIds = new Set((preparedLabInvoiceItems ?? []).map((item: any) => item.service_charge_id))
+
   const [{ data: labTestPrices }, { data: labPanelPrices }] = await Promise.all([
     supabase.from('clinic_lab_tests').select('id,price_xaf').eq('clinic_id', staff.clinicId).eq('is_active', true),
     supabase.from('clinic_lab_panels').select('id,price_xaf').eq('clinic_id', staff.clinicId).eq('is_active', true),
@@ -69,6 +76,8 @@ export default async function BillingPage() {
     const visit = Array.isArray(order?.visits) ? order.visits[0] : order?.visits
     const patient = Array.isArray(visit?.patients) ? visit.patients[0] : visit?.patients
     if (!order?.visit_id || !patient?.id) continue
+    // Once invoiced, the investigation leaves this preparation queue and is collected through the existing cashier payment queue.
+    if (item.service_charge_id && alreadyInvoicedLabChargeIds.has(item.service_charge_id)) continue
     const row = investigationRowsByVisit.get(order.visit_id) ?? {
       visitId: order.visit_id,
       patientId: patient.id,
