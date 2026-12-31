@@ -163,7 +163,6 @@ export default async function FinancialPage() {
   const expenseRows = expenseRequestsResult.data ?? []
   const pendingExpenseCount = expenseRows.filter((row: any) => ['requested','approved'].includes(row.status)).length
   const approvedUnpaidExpenses = expenseRows.reduce((sum: number, row: any) => sum + Math.max(0, Number(row.approved_amount_xaf || 0) - Number(row.paid_amount_xaf || 0)), 0)
-  const thirtyDayExpensesPaid = expenseRows.reduce((sum: number, row: any) => sum + Number(row.paid_amount_xaf || 0), 0)
 
   const staffIds = [
     ...new Set(
@@ -294,7 +293,6 @@ export default async function FinancialPage() {
         supplierPayables={supplierPayables}
         pendingExpenseCount={pendingExpenseCount}
         approvedUnpaidExpenses={approvedUnpaidExpenses}
-        paidExpensesAllTime={thirtyDayExpensesPaid}
       />
       <ImagingRevenueCard
         rows={imagingRows}
