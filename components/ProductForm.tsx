@@ -70,7 +70,7 @@ export default function ProductForm({ drugClasses }: { drugClasses: DrugClass[] 
         <input name="strength" placeholder="Dosage (ex. 500mg)" style={inputStyle} />
         <input name="unit" placeholder={lang==="fr"?"Unité de stock (boîte, flacon…)":"Stock unit (box, bottle…)"} style={inputStyle} />
         <input name="dispensing_content_quantity" type="number" min="0.001" step="0.001" defaultValue="1" placeholder={lang==="fr"?"Contenu par unité de stock":"Content per stock unit"} style={inputStyle} />
-        <input name="dispensing_content_unit" defaultValue="unit" placeholder={lang==="fr"?"Unité du contenu (comprimé, mL…)":"Content unit (tablet, mL…)"} style={inputStyle} />
+        <input name="dispensing_content_unit" placeholder={lang==="fr"?"Unité du contenu (comprimé, mL…)":"Content unit (tablet, mL…)"} style={inputStyle} />
         <input name="reorder_threshold" type="number" placeholder={lang==="fr"?"Seuil de réapprovisionnement":"Reorder threshold"} style={inputStyle} />
         <input name="cost_price_xaf" type="number" step="any" placeholder={lang==="fr"?"Coût de revient (FCFA)":"Purchase cost (FCFA)"} style={inputStyle} />
         <input name="sale_price_xaf" type="number" step="any" placeholder="Prix de vente (FCFA) *" required style={inputStyle} />
