@@ -78,6 +78,10 @@ export default async function FinancialPage() {
     shiftsResult,
     salesResult,
     imagingResult,
+    accountsResult,
+    accountLedgerResult,
+    supplierInvoicesResult,
+    expenseRequestsResult,
   ] = await Promise.all([
     supabase.rpc('clinic_daily_revenue', {
       p_clinic_id: staff.clinicId,
@@ -134,6 +138,10 @@ export default async function FinancialPage() {
       .eq('clinic_id', staff.clinicId)
       .not('charge_amount_xaf', 'is', null)
       .order('ordered_at', { ascending: true }),
+    supabase.from('financial_accounts').select('id,name,account_kind,institution_name,is_active').eq('clinic_id', staff.clinicId).eq('is_active', true).order('name'),
+    supabase.from('journal_lines').select('financial_account_id,debit_xaf,credit_xaf,journal_entries!inner(status,clinic_id)').eq('clinic_id', staff.clinicId).eq('journal_entries.status', 'posted').eq('journal_entries.clinic_id', staff.clinicId),
+    supabase.from('supplier_invoices').select('total_amount_xaf,amount_paid_xaf,status').eq('clinic_id', staff.clinicId),
+    supabase.from('expense_requests').select('status,requested_amount_xaf,approved_amount_xaf,paid_amount_xaf').eq('clinic_id', staff.clinicId),
   ])
 
   const outstanding = outstandingResult.data?.[0]
@@ -145,6 +153,17 @@ export default async function FinancialPage() {
   const cashierRows = (cashiersResult.data ?? []) as CashierRow[]
   const categoryRows = (categoriesResult.data ?? []) as CategoryRow[]
   const imagingResultRows = (imagingResult.data ?? []) as ImagingRow[]
+  const accountBalances = (accountsResult.data ?? []).map((account: any) => {
+    const balance = (accountLedgerResult.data ?? []).filter((line: any) => line.financial_account_id === account.id)
+      .reduce((sum: number, line: any) => sum + Number(line.debit_xaf || 0) - Number(line.credit_xaf || 0), 0)
+    return { id: account.id, name: account.name, kind: account.account_kind, institution: account.institution_name, balance_xaf: balance }
+  })
+  const totalLiquidBalance = accountBalances.reduce((sum: number, account: any) => sum + account.balance_xaf, 0)
+  const supplierPayables = (supplierInvoicesResult.data ?? []).reduce((sum: number, invoice: any) => sum + Math.max(0, Number(invoice.total_amount_xaf || 0) - Number(invoice.amount_paid_xaf || 0)), 0)
+  const expenseRows = expenseRequestsResult.data ?? []
+  const pendingExpenseCount = expenseRows.filter((row: any) => ['requested','approved'].includes(row.status)).length
+  const approvedUnpaidExpenses = expenseRows.reduce((sum: number, row: any) => sum + Math.max(0, Number(row.approved_amount_xaf || 0) - Number(row.paid_amount_xaf || 0)), 0)
+  const thirtyDayExpensesPaid = expenseRows.reduce((sum: number, row: any) => sum + Number(row.paid_amount_xaf || 0), 0)
 
   const staffIds = [
     ...new Set(
@@ -270,6 +289,12 @@ export default async function FinancialPage() {
         pendingShiftReviews={Number(
           compliance?.pending_shift_variance_reviews || 0,
         )}
+        accountBalances={accountBalances}
+        totalLiquidBalance={totalLiquidBalance}
+        supplierPayables={supplierPayables}
+        pendingExpenseCount={pendingExpenseCount}
+        approvedUnpaidExpenses={approvedUnpaidExpenses}
+        paidExpensesAllTime={thirtyDayExpensesPaid}
       />
       <ImagingRevenueCard
         rows={imagingRows}
