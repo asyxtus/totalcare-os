@@ -123,6 +123,12 @@ export default async function ConsultationPage({
 
   const patient = visit.patients as any
 
+  const { data: savedDiagnoses } = await supabase
+    .from('consultation_diagnoses')
+    .select('diagnosis, icd10_code, is_primary, sequence')
+    .eq('consultation_id', consultationId)
+    .order('sequence', { ascending: true })
+
   const { data: triageAssessment } = await supabase
     .from('triage_assessments')
     .select('chief_complaint, medical_history, social_history')
@@ -269,6 +275,8 @@ export default async function ConsultationPage({
         </div>
       </div>
 
+      <div className="consultation-workspace">
+        <aside className="consultation-context" aria-label={lang === 'fr' ? 'Contexte du patient' : 'Patient context'}>
       {patient?.allergies && (
         <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '10px', fontSize: '13px', fontWeight: 500 }}>
           ⚠ Allergies : {patient.allergies}
@@ -335,6 +343,8 @@ export default async function ConsultationPage({
         ))}
       </div>
 
+        </aside>
+        <main className="consultation-editor">
       <ConsultationForm
         visitId={id}
         consultationId={consultationId}
@@ -354,6 +364,7 @@ export default async function ConsultationPage({
         availablePanels={(availablePanels ?? []).map((p: any) => ({ id: p.lab_panel_id, name: lang === 'en' && p.lab_panels.name_en ? p.lab_panels.name_en : p.lab_panels.name_fr, category: p.lab_panels.category }))}
         availableTests={(availableTests ?? []).map((t: any) => ({ id: t.lab_test_catalog_id, name: lang === 'en' && t.lab_test_catalog.name_en ? t.lab_test_catalog.name_en : t.lab_test_catalog.name_fr, category: t.lab_test_catalog.category }))}
         availableProcedures={availableProcedures ?? []}
+        initialDiagnoses={(savedDiagnoses ?? []).map((d: any) => ({ diagnosis: d.diagnosis, icd10Code: d.icd10_code ?? '', isPrimary: Boolean(d.is_primary) }))}
         initialValues={{
           subjective: consultationData?.subjective_notes ?? '',
           objective: consultationData?.examination_notes ?? '',
@@ -362,6 +373,14 @@ export default async function ConsultationPage({
           treatmentPlan: consultationData?.treatment_plan ?? '',
         }}
       />
+        </main>
+      </div>
+      <style jsx>{`
+        .consultation-workspace { display: grid; grid-template-columns: minmax(280px, 0.82fr) minmax(0, 1.8fr); gap: 16px; align-items: start; }
+        .consultation-context { min-width: 0; display: flex; flex-direction: column; gap: 0; }
+        .consultation-editor { min-width: 0; }
+        @media (max-width: 900px) { .consultation-workspace { grid-template-columns: minmax(0, 1fr); } }
+      `}</style>
     </div>
   )
 }
