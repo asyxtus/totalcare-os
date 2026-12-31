@@ -161,7 +161,7 @@ export default async function InpatientCarePage({
   const { data: administrationsRaw } = rxItemIds.length > 0
     ? await supabase
         .from('medication_administrations')
-        .select('id, prescription_item_id, status, administered_at, administered_by, notes')
+        .select('id, prescription_item_id, dispensing_record_id, administered_dose, administered_route, status, administered_at, administered_by, notes')
         .in('prescription_item_id', rxItemIds)
         .order('administered_at', { ascending: false })
     : { data: [] }
@@ -214,7 +214,7 @@ export default async function InpatientCarePage({
     dispensed_total: dispensedTotalByItem.get(item.id) ?? 0,
     administrations: (administrationsRaw ?? [])
       .filter((a: any) => a.prescription_item_id === item.id)
-      .map((a: any) => ({ id: a.id, status: a.status, administered_at: a.administered_at, notes: a.notes, staff_name: adminStaffNameById.get(a.administered_by) ?? '—' })),
+      .map((a: any) => ({ id: a.id, status: a.status, administered_at: a.administered_at, administered_dose: a.administered_dose, administered_route: a.administered_route, notes: a.notes, staff_name: adminStaffNameById.get(a.administered_by) ?? '—' })),
   }))
 
   // Products for prescribing
