@@ -1,5 +1,5 @@
 -- Rollback-only synthetic end-to-end regression for signed consultation immutability.
--- Run with: supabase test db --db-url "$SUPABASE_DB_URL"
+-- Run with: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/consultation_signed_immutability_e2e.rollback.sql
 -- Uses an existing active doctor identity only for auth binding; the patient, visit and
 -- consultation rows are synthetic and all writes are rolled back at the end.
 
