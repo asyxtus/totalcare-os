@@ -301,7 +301,7 @@ export default function MARTab({ admissionId, items, currentStaffRole, witnessOp
                   <div key={dose.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--color-border-subtle)' }}>
                     <div style={{ fontSize: 11 }}>
                       <div>{new Date(dose.due_at).toLocaleString(t.locale)}</div>
-                      <span style={{ color: (STATUS_COLORS[dose.status] ?? STATUS_COLORS.pending).text }}>{t[dose.status as keyof typeof t] ?? dose.status}</span>
+                      <span style={{ color: (STATUS_COLORS[dose.status] ?? STATUS_COLORS.pending).text }}>{dose.status === 'pending' ? t.pending : dose.status === 'administered' ? t.administered : dose.status === 'refused' ? t.refused : t.missed}</span>
                     </div>
                     {canRecord && dose.status === 'pending' && (
                       <button type="button" onClick={() => setLoggingFor(loggingFor === dose.id ? null : dose.id)} style={{ fontSize: 10, padding: '5px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer' }}>{t.log}</button>
@@ -336,7 +336,7 @@ export default function MARTab({ admissionId, items, currentStaffRole, witnessOp
                     <div key={a.id} style={{ padding: '7px 0', borderTop: '1px solid var(--color-border-subtle)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 11 }}>
                         <span>
-                          <span style={{ padding: '1px 7px', borderRadius: 999, background: colors.bg, color: colors.text, marginRight: 6 }}>{t[effectiveStatus as keyof typeof t] ?? effectiveStatus}</span>
+                          <span style={{ padding: '1px 7px', borderRadius: 999, background: colors.bg, color: colors.text, marginRight: 6 }}>{effectiveStatus === 'administered' ? t.administered : effectiveStatus === 'refused' ? t.refused : effectiveStatus === 'missed' ? t.missed : t.void}</span>
                           {a.staff_name} · {displayDose ?? '—'} · {displayRoute ?? '—'} · {displayQuantity ?? '—'} {displayUnit ?? ''}
                           {displayNotes ? ' — ' + displayNotes : ''}
                         </span>
