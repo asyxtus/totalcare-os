@@ -382,10 +382,13 @@ export async function updateProductDispensingContentAction(productId: string, fo
   const unit = String(formData.get('dispensing_content_unit') || '').trim()
   if (!Number.isFinite(quantity) || quantity <= 0 || !unit) return { error: 'Enter a positive content quantity and its unit.' }
   const supabase = await createClient()
-  const { error } = await supabase.from('products').update({
-    dispensing_content_quantity: quantity,
-    dispensing_content_unit: unit,
-  }).eq('id', productId).eq('clinic_id', staff.clinicId)
+  const { error } = await supabase.rpc('update_product_dispensing_content', {
+    p_clinic_id: staff.clinicId,
+    p_product_id: productId,
+    p_staff_id: staff.staffId,
+    p_content_quantity: quantity,
+    p_content_unit: unit,
+  })
   if (error) return friendlyError('updateProductDispensingContent', 'Unable to update product packaging content.', error)
   revalidatePath('/pharmacy/products')
   revalidatePath('/admissions')
