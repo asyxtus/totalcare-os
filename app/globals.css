@@ -417,3 +417,15 @@ button:active:not(:disabled) {
     font-size: 12px;
   }
 }
+
+/* Dashboard hierarchy */
+.dashboard-welcome { margin:0 0 4px; color:var(--color-text-primary); font-size:13px; font-weight:550; letter-spacing:-.01em; }
+.dashboard-card { min-width:0; padding:16px; box-shadow:0 1px 2px rgba(15,23,42,.025); }
+.dashboard-card-title { margin:0 0 12px; color:var(--color-text-secondary); font-size:10px; font-weight:650; letter-spacing:.075em; text-transform:uppercase; }
+.dashboard-stat-card { box-shadow:0 1px 2px rgba(15,23,42,.025); }
+.dashboard-stat-card p:first-child { font-size:10px !important; letter-spacing:.045em; font-weight:600; }
+.dashboard-stat-card p:last-child { font-size:24px !important; letter-spacing:-.04em; }
+@media (max-width:768px) {
+  .dashboard-card { padding:13px; }
+  .dashboard-card-title { margin-bottom:9px; }
+}
