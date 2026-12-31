@@ -326,13 +326,16 @@ export default function ConsultationForm({
   ]
   const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
   const subjectiveWithRos = Object.keys(rosRows).length
-    ? subjective.split(rosMarker)[0] + rosMarker + rosSystems.filter(system => rosRows[system.key]).map(system => {
+    ? subjective.split(rosMarker)[0] + rosMarker + [
+        ...subjective.split(rosMarker).slice(1).join(rosMarker).split('\n').filter(line => line && !rosSystems.some(system => line.startsWith(`${system.en}:`) || line.startsWith(`${system.fr}:`))),
+        ...rosSystems.filter(system => rosRows[system.key]).map(system => {
         const row = rosRows[system.key]
         const status = row.status === 'positive' ? (lang === 'fr' ? 'Positif' : 'Positive')
           : row.status === 'negative' ? (lang === 'fr' ? 'Négatif' : 'Negative')
           : (lang === 'fr' ? 'Non évalué' : 'Not assessed')
         return `${lang === 'fr' ? system.fr : system.en}: ${status}${row.details.trim() ? ` — ${row.details.trim()}` : ''}`
-      }).join('\n')
+        }),
+      ].join('\n')
     : subjective
   const [objective, setObjective] = useState(initialValues.objective)
   const [diagnoses, setDiagnoses] = useState<DiagnosisEntry[]>(() => initialDiagnoses.length ? initialDiagnoses : initialValues.diagnosis.trim() ? [{ diagnosis: initialValues.diagnosis, icd10Code: initialValues.diagnosisCode, isPrimary: true }] : [{ diagnosis: '', icd10Code: '', isPrimary: true }])
