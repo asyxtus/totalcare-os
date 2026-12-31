@@ -59,7 +59,7 @@ export default async function BillingPage() {
 
   const pendingLabChargeIds = [...new Set((pendingLabItems ?? []).map((item: any) => item.service_charge_id).filter(Boolean))]
   const { data: preparedLabInvoiceItems, error: preparedLabInvoiceItemsError } = pendingLabChargeIds.length
-    ? await supabase.from('invoice_items').select('service_charge_id').in('service_charge_id', pendingLabChargeIds)
+    ? await supabase.from('invoice_items').select('service_charge_id,invoices!inner(status)').in('service_charge_id', pendingLabChargeIds).in('invoices.status', ['unpaid', 'partial'])
     : { data: [], error: null }
   if (preparedLabInvoiceItemsError) rpcErrors.push(`prepared investigation invoice lookup: ${preparedLabInvoiceItemsError.message}`)
   const alreadyInvoicedLabChargeIds = new Set((preparedLabInvoiceItems ?? []).map((item: any) => item.service_charge_id))
