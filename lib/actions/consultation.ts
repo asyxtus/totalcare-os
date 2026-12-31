@@ -61,8 +61,15 @@ function parseDiagnoses(formData: FormData): ConsultationDiagnosisInput[] {
 }
 export async function completeConsultation(visitId:string, consultationId:string, formData:FormData):Promise<CompleteConsultationResult>{
   const staff=await getCurrentStaff(); const supabase=await createClient()
-  const {data:currentVisit}=await supabase.from('visits').select('status, patient_id, is_emergency').eq('id',visitId).single()
+  const {data:currentVisit}=await supabase.from('visits').select('status, patient_id, is_emergency, clinic_id, assigned_doctor_id').eq('id',visitId).single()
   if(currentVisit?.status!=='in_consultation') return {error:'Cette consultation a déjà été terminée — aucune action supplémentaire nécessaire.',alreadyCompleted:true}
+  if(!currentVisit || currentVisit.clinic_id !== staff.clinicId) return {error:'Visit not found in your clinic.'}
+  if(!['doctor','admin'].includes(staff.role)) return {error:'Only a doctor or administrator can complete a consultation.'}
+  if(staff.role !== 'admin' && currentVisit.assigned_doctor_id !== staff.staffId) return {error:'Only the assigned doctor can complete this consultation.'}
+  const {data:activeConsultation,error:activeConsultationError}=await supabase.from('consultations').select('id,visit_id,doctor_id,completed_at,signed_at').eq('id',consultationId).eq('visit_id',visitId).maybeSingle()
+  if(activeConsultationError || !activeConsultation) return {error:'Consultation does not belong to this visit.'}
+  if(activeConsultation.completed_at || activeConsultation.signed_at) return {error:'This consultation is already completed or signed.'}
+  if(staff.role !== 'admin' && activeConsultation.doctor_id !== staff.staffId) return {error:'Only the consulting doctor can complete this consultation.'}
   const diagnoses=parseDiagnoses(formData); const subjectiveNotes=(formData.get('subjective_notes') as string)?.trim(); const examinationNotes=(formData.get('examination_notes') as string)?.trim(); const treatmentPlan=(formData.get('treatment_plan') as string)?.trim(); const followupDate=(formData.get('followup_date') as string)?.trim()||null; const followupTime=(formData.get('followup_time') as string)?.trim()||null; const followupReason=(formData.get('followup_reason') as string)?.trim()||null; const followupAction=(formData.get('followup_action') as string)?.trim()||null
   if(followupDate||followupTime||followupReason||followupAction){if(!followupDate||!followupTime||!followupReason||followupReason.length<3||!followupAction||followupAction.length<3)return {error:'La date, l’heure, le motif et l’action clinique du suivi sont obligatoires.'}}
   if(followupDate&&followupTime){const scheduledAt=new Date(`${followupDate}T${followupTime}:00+01:00`);if(Number.isNaN(scheduledAt.getTime())||scheduledAt.getTime()<=Date.now())return {error:'Le rendez-vous de suivi doit être programmé à une date et une heure futures (heure de Douala).'}}
