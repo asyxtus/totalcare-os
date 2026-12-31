@@ -13,6 +13,7 @@ export default function DepositForm({
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const submitLock = useRef(false)
+  const operationIdRef = useRef<string | null>(null)
 
   const inputStyle: React.CSSProperties = {
     padding: '7px 10px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
@@ -25,13 +26,21 @@ export default function DepositForm({
     setError(null)
     setSubmitting(true)
     try {
-      const result = await recordDepositAction(patientId, formData)
+      const operationId = operationIdRef.current ?? crypto.randomUUID()
+      operationIdRef.current = operationId
+      const receiptWindow = window.open('about:blank', '_blank')
+      const result = await recordDepositAction(patientId, formData, operationId)
       if (result && 'error' in result && result.error) {
+        receiptWindow?.close()
         setError(result.error)
-      } else {
+      } else if ('paymentId' in result && result.paymentId) {
+        operationIdRef.current = null
+        if (receiptWindow) receiptWindow.location.href = `/print/payments/${result.paymentId}`
         setOpen(false)
         onSuccess()
       }
+    } catch {
+      setError(lang === 'fr' ? 'Impossible d’enregistrer le dépôt. Réessayez.' : 'Unable to record deposit. Please retry.')
     } finally {
       submitLock.current = false
       setSubmitting(false)
@@ -54,13 +63,13 @@ export default function DepositForm({
       display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap',
       background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '10px',
     }}>
-      <input name="amount_xaf" type="number" step="any" placeholder={lang==="fr"?"Montant (FCFA)":"Amount (FCFA)"} required style={{ ...inputStyle, width: '130px' }} />
-      <select name="method" style={inputStyle}>
+      <input name="amount_xaf" type="number" step="0.01" min="0.01" placeholder={lang==="fr"?"Montant (FCFA)":"Amount (FCFA)"} required disabled={submitting} onChange={() => { operationIdRef.current = null }} style={{ ...inputStyle, width: '130px' }} />
+      <select name="method" disabled={submitting} onChange={() => { operationIdRef.current = null }} style={inputStyle}>
         <option value="cash">{lang==="fr"?"Comptant":"Cash"}</option>
         <option value="momo">MTN MoMo</option>
         <option value="orange_money">Orange Money</option>
       </select>
-      <input name="notes" placeholder={lang==="fr"?"Notes (optionnel)":"Notes (optional)"} style={{ ...inputStyle, flex: 1, minWidth: '140px' }} />
+      <input name="notes" placeholder={lang==="fr"?"Notes (optionnel)":"Notes (optional)"} disabled={submitting} onChange={() => { operationIdRef.current = null }} style={{ ...inputStyle, flex: 1, minWidth: '140px' }} />
       <button type="submit" disabled={submitting} style={{
         fontSize: '12px', padding: '7px 14px', borderRadius: 'var(--radius-sm)', border: 'none',
         background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer',

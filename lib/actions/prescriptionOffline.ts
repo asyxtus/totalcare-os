@@ -32,11 +32,18 @@ function isUuid(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
 }
 
-function isPermanentPrescriptionError(message: string): boolean {
+function isMissingRpcError(code: string | undefined, message: string): boolean {
+  return code === 'PGRST202' || code === '42883' ||
+    (/schema cache/i.test(message) && /function/i.test(message))
+}
+
+function isPermanentPrescriptionError(code: string | undefined, message: string): boolean {
+  if (code && /^(22|23|42501)/.test(code)) return true
   const text = message.toLowerCase()
   return [
     'operation id is required', 'operation id is already used for another operation',
-    'staff authorization failed', 'visit is invalid or belongs to another clinic',
+    'staff authorization failed', 'action restricted:', 'operation id belongs to another staff member',
+    'operation id payload does not match', 'visit is invalid or belongs to another clinic',
     'consultation is invalid or belongs to another clinic', 'consultation is assigned to another doctor',
     'invalid prescription items data', 'at least one medication is required',
     'each medication must be either a catalog product or free-text medication',
@@ -88,8 +95,70 @@ export async function createPrescriptionIdempotent(
   })
 
   if (error) {
-    if (isPermanentPrescriptionError(error.message)) {
-      return { blocked: true, error: 'This prescription could not be synchronized because its medication data, authorization, or current stock is no longer valid. Review it before retrying.' }
+    if (isMissingRpcError(error.code, error.message ?? '')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Synchronisation de l'ordonnance bloquée : la fonction requise est indisponible sur le serveur. L'ordonnance reste chiffrée sur cet appareil et n'a pas été synchronisée. Contactez l'administrateur de la clinique ; réessayez après correction du serveur."
+          : 'Prescription sync is blocked: the required database function is unavailable on the server. The prescription remains encrypted on this device and has not synchronized. Contact your clinic administrator; retry only after the server is fixed.',
+      }
+    }
+
+    if ((error.message ?? '').includes('active role must be Doctor')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Action réservée aux médecins ou à un administrateur. Votre rôle actif ne permet pas de créer cette ordonnance."
+          : 'Restricted action: only a Doctor or Administrator can create a prescription. Your active role does not permit this action.',
+      }
+    }
+    if ((error.message ?? '').includes('assigned doctor')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Ordonnance bloquée : seul le médecin responsable de cette consultation ou un administrateur peut prescrire."
+          : 'Prescription blocked: only the doctor assigned to this consultation or an Administrator may prescribe.',
+      }
+    }
+    if ((error.message ?? '').includes('Action restricted:')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Synchronisation bloquée : le compte du personnel ou la clinique est inactif, ou cet enregistrement appartient à une autre session/clinique."
+          : 'Sync blocked: the staff account or clinic is inactive, or this record belongs to another staff session or clinic.',
+      }
+    }
+    if ((error.message ?? '').includes('Operation ID belongs to another staff member')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cette opération de synchronisation appartient à un autre membre du personnel. Elle est bloquée pour protéger l'identité du prescripteur."
+          : 'This sync operation belongs to another staff member. It is blocked to protect prescriber identity and prescription integrity.',
+      }
+    }
+    if ((error.message ?? '').includes('Operation ID is already used for another operation')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cet identifiant est déjà utilisé par un autre type d'opération. La synchronisation est bloquée pour éviter une ordonnance en double."
+          : 'This sync ID is already used by a different operation type. Synchronization is blocked to prevent a duplicate prescription.',
+      }
+    }
+    if ((error.message ?? '').includes('Operation ID payload does not match')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cet identifiant de synchronisation est associé à une ordonnance différente. Pour éviter un doublon ou une modification silencieuse, l'opération est bloquée et nécessite une vérification."
+          : 'This sync ID is associated with a different prescription payload. To prevent a duplicate or silent change, the operation is blocked and requires review.',
+      }
+    }
+    if (isPermanentPrescriptionError(error.code, error.message ?? '')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "L'ordonnance n'a pas été synchronisée : les données du médicament, les autorisations ou le stock actuel ne sont plus valides. Vérifiez-la avant de réessayer."
+          : 'The prescription was not synchronized because medication data, authorization, or current stock is no longer valid. Review it before retrying.',
+      }
     }
     return { error: 'Could not save the prescription. Synchronization will retry automatically.' }
   }

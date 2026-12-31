@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { lockOfflineVault } from '@/lib/offline/vault'
 
 export default function LogoutButton({ lang, compact }: { lang: 'fr' | 'en'; compact?: boolean }) {
   const router = useRouter()
@@ -12,6 +13,9 @@ export default function LogoutButton({ lang, compact }: { lang: 'fr' | 'en'; com
 
   async function handleLogout() {
     setSigningOut(true)
+    // Lock the in-memory encryption key but preserve encrypted unsynchronized work.
+    lockOfflineVault()
+    try { localStorage.removeItem('tc-offline-context') } catch {}
     const supabase = createClient()
     await supabase.auth.signOut()
     router.push('/login')

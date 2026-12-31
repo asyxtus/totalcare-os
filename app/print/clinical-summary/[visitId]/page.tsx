@@ -115,17 +115,64 @@ export default async function PrintClinicalSummaryPage({
     .maybeSingle()
 
   // ─── Consultation (SOAP) ──────────────────────────────────────────────────
-  const { data: consultation } = await supabase
+  const { data: consultations, error: consultationsError } = await supabase
     .from('consultations')
     .select(`
-      id, started_at, completed_at,
+      id, started_at, completed_at, signed_at,
       subjective_notes, examination_notes, diagnosis, diagnosis_code, treatment_plan,
-      staff(full_name, license_number)
+      doctor:staff!consultations_doctor_id_fkey(full_name, license_number)
     `)
     .eq('visit_id', visitId)
-    .maybeSingle()
+    .order('started_at', { ascending: true })
+    .limit(50)
 
-  const doctor = (consultation as any)?.staff
+  if (consultationsError) {
+    console.error('Failed to load consultations for clinical summary:', consultationsError)
+  }
+
+  const consultationIds = (consultations ?? []).map((row: any) => row.id)
+
+  // Diagnoses are stored in consultation_diagnoses (one primary + optional
+  // secondary diagnoses). Keep the legacy consultations.diagnosis fields as
+  // a fallback and as the current primary value after an unsigned SOAP edit.
+  const { data: structuredDiagnoses, error: structuredDiagnosesError } = consultationIds.length > 0
+    ? await supabase
+        .from('consultation_diagnoses')
+        .select('id, consultation_id, diagnosis, icd10_code, is_primary, sequence')
+        .eq('clinic_id', staff.clinicId)
+        .in('consultation_id', consultationIds)
+        .order('sequence', { ascending: true })
+    : { data: [], error: null }
+
+  if (structuredDiagnosesError) {
+    console.error('Failed to load structured consultation diagnoses:', structuredDiagnosesError)
+  }
+
+  const diagnosesByConsultation = new Map<string, any[]>()
+  for (const diagnosis of structuredDiagnoses ?? []) {
+    const current = diagnosesByConsultation.get(diagnosis.consultation_id) ?? []
+    current.push(diagnosis)
+    diagnosesByConsultation.set(diagnosis.consultation_id, current)
+  }
+
+  const { data: consultationAddenda } = consultationIds.length > 0
+    ? await supabase
+        .from('consultation_addenda')
+        .select('id, consultation_id, section, reason, content, created_at')
+        .in('consultation_id', consultationIds)
+        .order('created_at', { ascending: true })
+    : { data: [] }
+  const addendaByConsultation = new Map<string, any[]>()
+  for (const addendum of consultationAddenda ?? []) {
+    const current = addendaByConsultation.get(addendum.consultation_id) ?? []
+    current.push(addendum)
+    addendaByConsultation.set(addendum.consultation_id, current)
+  }
+
+  const consultationRows = (consultations ?? []) as any[]
+  const attendingDoctor = consultationRows[consultationRows.length - 1]?.doctor ?? null
+
+  const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
 
   // ─── Prescriptions ────────────────────────────────────────────────────────
   const { data: prescriptions } = await supabase
@@ -307,44 +354,85 @@ export default async function PrintClinicalSummaryPage({
         </>
       )}
 
-      {/* ── SOAP Consultation ── */}
-      {consultation && (
+      {/* ── SOAP Consultations ── */}
+      {consultations && consultations.length > 0 && (
         <>
-          <SectionHeader lang={lang} fr="Consultation" en="Consultation" />
-          <p style={{ ...H.label, margin: '0 0 10px' }}>
-            {fmt(consultation.started_at, lang)} · {doctor?.full_name}
-            {doctor?.license_number ? ` — N° ${doctor.license_number}` : ''}
-          </p>
-          {consultation.subjective_notes && (
-            <>
-              <p style={H.subHeader}>S — Subjectif / Subjective</p>
-              <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.subjective_notes}</p>
-            </>
-          )}
-          {consultation.examination_notes && (
-            <>
-              <p style={H.subHeader}>O — Objectif / Objective</p>
-              <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.examination_notes}</p>
-            </>
-          )}
-          {(consultation.diagnosis || consultation.diagnosis_code) && (
-            <>
-              <p style={H.subHeader}>A — Évaluation / Assessment</p>
-              <p style={{ ...H.body, marginBottom: '10px' }}>
-                {consultation.diagnosis}
-                {consultation.diagnosis_code ? ` (ICD-10: ${consultation.diagnosis_code})` : ''}
-              </p>
-            </>
-          )}
-          {consultation.treatment_plan && (
-            <>
-              <p style={H.subHeader}>P — Plan</p>
-              <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.treatment_plan}</p>
-            </>
-          )}
+          <SectionHeader lang={lang} fr="Consultations et notes cliniques" en="Consultations and clinical notes" />
+          {consultations.map((consultation: any, consultationIndex: number) => {
+            const doctor = consultation.doctor
+            const rawSubjective = consultation.subjective_notes ?? ''
+            const subjectiveParts = rawSubjective.split(rosMarker)
+            const subjectiveText = subjectiveParts[0]?.trim()
+            const rosText = subjectiveParts.length > 1 ? subjectiveParts.slice(1).join(rosMarker).trim() : ''
+            const savedDiagnoses = diagnosesByConsultation.get(consultation.id) ?? []
+            // The unsigned-note editor updates the legacy primary diagnosis
+            // field. Prefer that value for the primary diagnosis, while
+            // retaining all structured secondary diagnoses.
+            const displayDiagnoses = consultation.diagnosis
+              ? [
+                  {
+                    id: 'legacy-primary',
+                    diagnosis: consultation.diagnosis,
+                    icd10_code: consultation.diagnosis_code,
+                    is_primary: true,
+                    sequence: 0,
+                  },
+                  ...savedDiagnoses.filter((d: any) =>
+                    d.diagnosis.trim().toLowerCase() !== consultation.diagnosis.trim().toLowerCase()
+                  ),
+                ]
+              : savedDiagnoses.length > 0
+                ? savedDiagnoses
+                : []
+            return (
+              <div key={consultation.id} style={{ marginBottom: '18px', paddingBottom: '14px', borderBottom: '1px solid var(--color-border)' }}>
+                <p style={{ ...H.label, margin: '0 0 10px' }}>
+                  {lang === 'fr' ? 'Consultation' : 'Consultation'} {consultationIndex + 1} · {fmt(consultation.started_at, lang)} · {doctor?.full_name}
+                  {doctor?.license_number ? ` — N° ${doctor.license_number}` : ''}
+                </p>
+                {subjectiveText && <>
+                  <p style={H.subHeader}>S — Subjectif / Subjective</p>
+                  <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{subjectiveText}</p>
+                </>}
+                {rosText && <>
+                  <p style={H.subHeader}>ROS — Revue des systèmes / Review of Systems</p>
+                  <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{rosText}</p>
+                </>}
+                {consultation.examination_notes && <>
+                  <p style={H.subHeader}>O — Objectif / Objective</p>
+                  <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.examination_notes}</p>
+                </>}
+                {displayDiagnoses.length > 0 && <>
+                  <p style={H.subHeader}>A — Évaluation / Assessment</p>
+                  <div style={{ ...H.body, marginBottom: '10px' }}>
+                    {displayDiagnoses.map((diagnosis: any, diagnosisIndex: number) => (
+                      <p key={diagnosis.id ?? diagnosisIndex} style={{ margin: '0 0 4px' }}>
+                        {diagnosis.is_primary ? '• ' : '– '}
+                        {diagnosis.diagnosis}
+                        {diagnosis.icd10_code ? ` (ICD-10: ${diagnosis.icd10_code})` : ''}
+                        {diagnosis.is_primary ? (lang === 'fr' ? ' — Principal' : ' — Primary') : ''}
+                      </p>
+                    ))}
+                  </div>
+                </>}
+                {consultation.treatment_plan && <>
+                  <p style={H.subHeader}>P — Plan</p>
+                  <p style={{ ...H.body, whiteSpace: 'pre-wrap', marginBottom: '10px' }}>{consultation.treatment_plan}</p>
+                </>}
+                {consultation.signed_at && <p style={{ ...H.label, margin: '4px 0 8px' }}>{lang === 'fr' ? 'Note signée le' : 'Note signed'} {fmt(consultation.signed_at, lang)}</p>}
+                {(addendaByConsultation.get(consultation.id) ?? []).map((addendum: any) => (
+                  <div key={addendum.id} style={{ margin: '8px 0', padding: '8px', borderLeft: '3px solid var(--color-accent)', background: 'var(--color-surface)' }}>
+                    <p style={H.subHeader}>{lang === 'fr' ? 'Addendum clinique' : 'Clinical addendum'} · {fmt(addendum.created_at, lang)} · {addendum.section}</p>
+                    <p style={{ ...H.body, marginBottom: 4 }}><strong>{lang === 'fr' ? 'Motif :' : 'Reason:'}</strong> {addendum.reason}</p>
+                    <p style={{ ...H.body, whiteSpace: 'pre-wrap', margin: 0 }}>{addendum.content}</p>
+                  </div>
+                ))}
+              </div>
+            )
+          })}
         </>
       )}
-
+      
       {/* ── Prescriptions ── */}
       {prescriptions && prescriptions.length > 0 && (
         <>
@@ -597,15 +685,15 @@ export default async function PrintClinicalSummaryPage({
 
       {/* ── Signature ── */}
       <div style={{ marginTop: '48px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        {doctor && (
+        {attendingDoctor && (
           <div style={{ textAlign: 'center' }}>
             <p style={{ fontSize: '12px', margin: '0 0 40px', color: '#5C6B65' }}>
               {lang === 'fr' ? 'Signature du médecin' : "Doctor's signature"}
             </p>
             <div style={{ borderTop: '1px solid #16211E', paddingTop: '6px', minWidth: '180px' }}>
-              <p style={{ fontSize: '13px', margin: 0 }}>{doctor.full_name}</p>
-              {doctor.license_number && (
-                <p style={{ fontSize: '11px', color: '#5C6B65', margin: '2px 0 0' }}>N° {doctor.license_number}</p>
+              <p style={{ fontSize: '13px', margin: 0 }}>{attendingDoctor.full_name}</p>
+              {attendingDoctor.license_number && (
+                <p style={{ fontSize: '11px', color: '#5C6B65', margin: '2px 0 0' }}>N° {attendingDoctor.license_number}</p>
               )}
             </div>
           </div>

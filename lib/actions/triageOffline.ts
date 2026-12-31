@@ -35,13 +35,21 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function isMissingRpcError(code: string | undefined, message: string): boolean {
+  return code === 'PGRST202' || code === '42883' ||
+    (/schema cache/i.test(message) && /function/i.test(message))
+}
+
 function isPermanentTriageError(code: string | undefined, message: string): boolean {
-  if (code && /^(22|23)/.test(code)) return true
+  if (code && /^(22|23|42501)/.test(code)) return true
 
   return [
     'Operation ID is required',
     'Operation ID is already used for another operation',
     'Staff authorization failed',
+    'Action restricted:',
+    'Operation ID belongs to another staff member',
+    'Operation ID payload does not match the original triage request',
     'Visit is invalid, already triaged, or belongs to another clinic',
     'Invalid triage priority',
     'Invalid systolic blood pressure',
@@ -93,15 +101,66 @@ export async function saveTriageIdempotent(
   })
 
   if (error) {
+    if (isMissingRpcError(error.code, error.message ?? '')) {
+      return {
+        error: staff.preferredLanguage === 'fr'
+          ? "Synchronisation du triage bloquée : la fonction requise est indisponible sur le serveur. L'enregistrement reste chiffré sur cet appareil et n'a pas été synchronisé. Contactez l'administrateur de la clinique ; réessayez après correction du serveur."
+          : 'Triage sync is blocked: the required database function is unavailable on the server. The record remains encrypted on this device and has not synchronized. Contact your clinic administrator; retry only after the server is fixed.',
+        blocked: true,
+      }
+    }
+
     console.error('saveTriageIdempotent failed:', {
       code: error.code,
       message: error.message,
       clinicId: staff.clinicId,
     })
 
+    if ((error.message ?? '').includes('active role must be Nurse')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Action réservée au personnel infirmier ou à un administrateur. Votre rôle actif ne permet pas d'enregistrer le triage."
+          : 'Restricted action: only a Nurse or Administrator can submit triage. Your active role does not permit this action.',
+      }
+    }
+    if ((error.message ?? '').includes('Action restricted:')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Synchronisation bloquée : le compte du personnel ou la clinique est inactif, ou cet enregistrement appartient à une autre session/clinique."
+          : 'Sync blocked: the staff account or clinic is inactive, or this record belongs to another staff session or clinic.',
+      }
+    }
+    if ((error.message ?? '').includes('Operation ID belongs to another staff member')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cette opération de synchronisation appartient à un autre membre du personnel. Elle est bloquée pour protéger l'identité clinique de l'auteur."
+          : 'This sync operation belongs to another staff member. It is blocked to protect clinical authorship and patient-record integrity.',
+      }
+    }
+    if ((error.message ?? '').includes('Operation ID is already used for another operation')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cet identifiant est déjà utilisé par un autre type d'opération. La synchronisation est bloquée pour éviter un doublon."
+          : 'This sync ID is already used by a different operation type. Synchronization is blocked to prevent a duplicate.',
+      }
+    }
+    if ((error.message ?? '').includes('Operation ID payload does not match')) {
+      return {
+        blocked: true,
+        error: staff.preferredLanguage === 'fr'
+          ? "Cet identifiant de synchronisation est associé à des données différentes. Pour éviter un doublon clinique, l'opération est bloquée et nécessite une vérification."
+          : 'This sync ID is associated with different data. To prevent a duplicate clinical record, the operation is blocked and requires review.',
+      }
+    }
     if (isPermanentTriageError(error.code, error.message ?? '')) {
       return {
-        error: 'This triage record could not be synchronized because its data is no longer valid. Review the triage details.',
+        error: staff.preferredLanguage === 'fr'
+          ? "Le triage n'a pas été synchronisé car les données ne sont plus valides ou nécessitent une vérification. Consultez les détails du triage."
+          : 'Triage was not synchronized because the data is no longer valid or requires review. Review the triage details.',
         blocked: true,
       }
     }

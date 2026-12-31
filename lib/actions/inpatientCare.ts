@@ -37,26 +37,58 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
   const staff = await getCurrentStaff()
   const supabase = await createClient()
 
-  const productId = formData.get('product_id') as string
-  const freetextName = (formData.get('freetext_name') as string)?.trim()
-  const dose = (formData.get('dose') as string)?.trim()
-  const route = (formData.get('route') as string)?.trim()
-  const frequency = (formData.get('frequency') as string)?.trim()
-  const durationDays = formData.get('duration_days') as string
-  const quantity = formData.get('quantity') as string
-  const instructions = (formData.get('instructions') as string)?.trim()
+  const rawItems = formData.get('items_json')
+  let submittedItems: any[] = []
+  if (typeof rawItems === 'string' && rawItems.trim()) {
+    try {
+      const parsed = JSON.parse(rawItems)
+      if (!Array.isArray(parsed)) return { error: 'La liste des médicaments est invalide.' }
+      submittedItems = parsed
+    } catch {
+      return { error: 'Impossible de lire la liste des médicaments.' }
+    }
+  } else {
+    // Backward compatibility for older clients still submitting one item.
+    submittedItems = [{
+      product_id: formData.get('product_id'),
+      freetext_name: formData.get('freetext_name'),
+      dose: formData.get('dose'),
+      route: formData.get('route'),
+      frequency: formData.get('frequency'),
+      duration_days: formData.get('duration_days'),
+      instructions: formData.get('instructions'),
+      quantity: formData.get('quantity'),
+    }]
+  }
 
-  if (!productId && !freetextName) return { error: 'Sélectionnez un médicament ou saisissez un nom.' }
-  if (!quantity || parseInt(quantity, 10) <= 0) return { error: 'La quantité est requise.' }
+  if (submittedItems.length === 0) return { error: 'Ajoutez au moins un médicament.' }
+  if (submittedItems.length > 30) return { error: 'Une ordonnance ne peut pas contenir plus de 30 médicaments.' }
 
-  const items = [{
-    product_id: productId || '',
-    freetext_name: freetextName || '',
-    dose, route, frequency,
-    duration_days: durationDays || '',
-    instructions,
-    quantity: parseInt(quantity, 10),
-  }]
+  const items = []
+  for (let index = 0; index < submittedItems.length; index++) {
+    const row = submittedItems[index] ?? {}
+    const productId = typeof row.product_id === 'string' ? row.product_id.trim() : ''
+    const freetextName = typeof row.freetext_name === 'string' ? row.freetext_name.trim() : ''
+    const quantity = Number.parseInt(String(row.quantity ?? ''), 10)
+    const durationDays = row.duration_days === '' || row.duration_days == null
+      ? null
+      : Number.parseInt(String(row.duration_days), 10)
+
+    if (!productId && !freetextName) return { error: `Médicament ${index + 1} : choisissez un produit ou saisissez un nom.` }
+    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Médicament ${index + 1} : quantité invalide.` }
+    if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays <= 0)) return { error: `Médicament ${index + 1} : durée invalide.` }
+
+    items.push({
+      product_id: productId,
+      freetext_name: freetextName,
+      dose: typeof row.dose === 'string' ? row.dose.trim() : '',
+      route: typeof row.route === 'string' ? row.route.trim() : 'PO',
+      frequency: typeof row.frequency === 'string' ? row.frequency.trim() : '',
+      duration_days: durationDays == null ? '' : String(durationDays),
+      instructions: typeof row.instructions === 'string' ? row.instructions.trim() : '',
+      quantity,
+    })
+  }
 
   const { error } = await supabase.rpc('create_inpatient_prescription', {
     p_clinic_id: staff.clinicId,
@@ -69,7 +101,8 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
 
   revalidatePath(`/admissions/${admissionId}/care`)
   revalidatePath('/pharmacy/dispensing')
-  return { success: true }
+  revalidatePath('/pharmacy')
+  return { success: true, itemCount: items.length }
 }
 
 export async function orderInpatientLabAction(admissionId: string, visitId: string, formData: FormData) {

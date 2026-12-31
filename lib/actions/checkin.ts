@@ -84,24 +84,94 @@ export async function startCheckIn(patientId: string, formData: FormData) {
   return { success: true, visitId: visit_id, serviceChargeId: service_charge_id }
 }
 
-export async function collectPaymentAndProceed(visitId: string, invoiceId: string, amount: number, formData: FormData) {
+export async function collectPaymentAndProceed(
+  visitId: string,
+  invoiceId: string,
+  serviceChargeId: string,
+  amount: number,
+  formData: FormData,
+  operationId: string,
+) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
-  const method = formData.get('payment_method') as string
-  const providerRef = (formData.get('provider_transaction_ref') as string)?.trim()
-  const splits = [{ method, amount, ...(providerRef ? { provider_transaction_ref: providerRef } : {}) }]
-  const { error: paymentError } = await supabase.rpc('create_payment', { p_invoice_id: invoiceId, p_total_amount_xaf: amount, p_received_by: staff.staffId, p_splits: splits })
-  if (paymentError) return friendlyError('create_payment', 'Le paiement n\'a pas pu être enregistré. Réessayez.', paymentError)
-  const { error: advanceError } = await supabase.rpc('advance_past_reception', { p_visit_id: visitId, p_staff_id: staff.staffId })
-  if (advanceError) return friendlyError('advance_past_reception', 'Paiement enregistré, mais la visite n\'a pas pu avancer. Contactez un administrateur.', advanceError)
-  redirect('/dashboard')
+  const method = String(formData.get('payment_method') || 'cash')
+  const providerRef = String(formData.get('provider_transaction_ref') || '').trim()
+
+  if (!visitId || !invoiceId || !serviceChargeId || !operationId) return { error: 'Visite, facture et identifiant de paiement requis.' }
+  if (!Number.isFinite(amount) || amount <= 0) return { error: 'Montant invalide.' }
+  if (!['cash', 'momo', 'orange_money'].includes(method)) return { error: 'Mode de paiement non pris en charge.' }
+
+  const { data: invoice, error: invoiceError } = await supabase
+    .from('invoices')
+    .select('patient_id, invoice_items(service_charge_id)')
+    .eq('id', invoiceId)
+    .eq('visit_id', visitId)
+    .maybeSingle()
+
+  if (invoiceError || !invoice) return friendlyError('collectPaymentAndProceed', 'Facture introuvable pour cette visite.', invoiceError)
+  const invoiceChargeIds = new Set((invoice.invoice_items ?? []).map((item: any) => item.service_charge_id))
+  if (!invoiceChargeIds.has(serviceChargeId)) return { error: 'Les frais de consultation ne correspondent pas à cette facture.' }
+
+  const splits = [{ method, amount, provider_transaction_ref: providerRef || null }]
+  let paymentId: string | null = null
+  const { data: atomicPaymentId, error: atomicPaymentError } = await supabase.rpc('collect_patient_payment', {
+    p_patient_id: invoice.patient_id,
+    p_service_charge_ids: [serviceChargeId],
+    p_total_amount_xaf: amount,
+    p_splits: splits,
+    p_operation_id: operationId,
+  })
+
+  if (!atomicPaymentError) {
+    paymentId = atomicPaymentId as string
+  } else {
+    const missingAtomicRpc =
+      atomicPaymentError.code === 'PGRST202' ||
+      atomicPaymentError.code === '42883' ||
+      /could not find the function public\.collect_patient_payment|function public\.collect_patient_payment.*does not exist/i.test(atomicPaymentError.message ?? '')
+
+    if (!missingAtomicRpc) {
+      return friendlyError('collect_patient_payment', 'Le paiement n\'a pas pu être enregistré. Réessayez.', atomicPaymentError)
+    }
+
+    // Compatibility path for databases that have not yet applied migration 186.
+    // create_payment is the pre-186 invoice payment RPC. It is deliberately
+    // attempted only when PostgREST confirms that the newer RPC is unavailable.
+    const { data: legacyPaymentId, error: legacyPaymentError } = await supabase.rpc('create_payment', {
+      p_invoice_id: invoiceId,
+      p_total_amount_xaf: amount,
+      p_received_by: staff.staffId,
+      p_splits: splits,
+    })
+    if (legacyPaymentError || !legacyPaymentId) {
+      return friendlyError('create_payment', 'Le paiement n\'a pas pu être enregistré. Réessayez.', legacyPaymentError)
+    }
+    paymentId = legacyPaymentId as string
+  }
+
+  const { error: advanceError } = await supabase.rpc('advance_past_reception', {
+    p_visit_id: visitId,
+    p_staff_id: staff.staffId,
+  })
+  if (advanceError) {
+    // The payment has already been committed. Do not invite the cashier to
+    // submit it again; the visit can be advanced from the paid-visit recovery
+    // state after refresh.
+    console.error('advance_past_reception failed after payment was recorded:', advanceError)
+  }
+
+  revalidatePath(`/patients/${invoice.patient_id}`)
+  revalidatePath('/billing')
+  revalidatePath('/reception')
+  revalidatePath('/dashboard')
+  return { success: true, paymentId: paymentId as string }
 }
 
 export async function proceedPastGateOnly(visitId: string) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
-  const { error } = await supabase.rpc('advance_past_reception', { p_visit_id: visitId, p_staff_id: staff.staffId })
-  if (error) return friendlyError('advance_past_reception', 'Impossible de continuer. Contactez un administrateur.', error)
+  const { error } = await supabase.rpc('advance_registered_visit_to_triage', { p_visit_id: visitId, p_staff_id: staff.staffId })
+  if (error) return friendlyError('advance_registered_visit_to_triage', 'Impossible de continuer vers le triage. Vérifiez que la migration 187 est appliquée.', error)
   redirect('/dashboard')
 }
 

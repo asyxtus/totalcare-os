@@ -173,6 +173,10 @@ export default function OfflineSyncManager() {
 
   useEffect(() => {
     void sync()
+    // Failed operations use backoff. Revisit the queue periodically so a
+    // transient outage can recover without requiring a page reload or a new
+    // browser 'online' event (mobile networks often flap without firing one).
+    const retryTimer = window.setInterval(() => { void sync() }, 15_000)
     const handleOnline = () => { void sync() }
     const handleSyncRequest = () => { void sync() }
     window.addEventListener('online', handleOnline)
@@ -180,6 +184,7 @@ export default function OfflineSyncManager() {
     return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener(SYNC_REQUEST_EVENT, handleSyncRequest)
+      window.clearInterval(retryTimer)
     }
   }, [sync])
 
