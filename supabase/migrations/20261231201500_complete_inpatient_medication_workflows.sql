@@ -20,12 +20,16 @@ create table if not exists public.medication_dose_schedule (
   admission_id uuid not null references public.admissions(id) on delete cascade,
   prescription_item_id uuid not null references public.prescription_items(id) on delete cascade,
   due_at timestamptz not null,
-  status text not null default 'pending' check (status in ('pending','administered','refused','missed','held')),
+  status text not null default 'pending' check (status in ('pending','administered','refused','missed')),
   medication_administration_id uuid references public.medication_administrations(id) on delete set null,
   created_by uuid references public.staff(id),
   created_at timestamptz not null default now(),
   unique (prescription_item_id,due_at)
 );
+alter table public.medication_administrations
+  add constraint medication_administrations_schedule_id_fkey
+  foreign key (schedule_id) references public.medication_dose_schedule(id) on delete restrict;
+
 create index if not exists medication_dose_schedule_admission_due_idx
   on public.medication_dose_schedule(admission_id,due_at);
 create index if not exists medication_dose_schedule_item_due_idx
@@ -360,7 +364,7 @@ set search_path = pg_catalog, public, auth
 as $function$
 declare
   v_actor record; v_admission record; v_item record; v_supply record;
-  v_schedule record; v_id uuid; v_dose text; v_route text;
+  v_schedule record; v_id uuid; v_dose text; v_route text; v_dispensing_record_id uuid;
 begin
   if auth.uid() is null then raise exception 'Authentication is required'; end if;
   select s.id,s.clinic_id,coalesce(s.active_role,s.role)::text effective_role
@@ -370,7 +374,7 @@ begin
   if v_actor.clinic_id<>p_clinic_id then raise exception 'Clinic does not match the signed-in staff member'; end if;
   if v_actor.id<>p_administered_by then raise exception 'Administering staff must match the signed-in user'; end if;
   if v_actor.effective_role not in ('admin','nurse','doctor') then raise exception 'Only authorized clinical staff may record medication administration'; end if;
-  if p_status not in ('administered','refused','missed','held') then raise exception 'Invalid administration status'; end if;
+  if p_status not in ('administered','refused','missed') then raise exception 'Invalid administration status'; end if;
 
   select * into v_admission from public.admissions
   where id=p_admission_id and clinic_id=v_actor.clinic_id and status='admitted' for update;
@@ -411,11 +415,11 @@ begin
       raise exception 'Administration unit differs from the prescription; obtain a doctor-authorized prescription change first';
     end if;
 
-    select dr.id into v_supply from public.dispensing_records dr
+    select dr.id into v_dispensing_record_id from public.dispensing_records dr
     where dr.prescription_item_id=p_prescription_item_id and dr.admission_id=p_admission_id
       and dr.patient_supplied=false
     order by dr.dispensed_at asc,dr.id asc limit 1 for update;
-    if v_supply.id is null then
+    if v_dispensing_record_id is null then
       raise exception 'No medication supply is available. Issue medication from ward or emergency stock first.';
     end if;
   else
@@ -428,7 +432,7 @@ begin
     administration_quantity,administration_unit
   ) values(
     v_actor.clinic_id,p_prescription_item_id,p_admission_id,v_actor.id,p_status,
-    nullif(trim(p_notes),''),case when p_status='administered' then v_supply.id else null end,
+    nullif(trim(p_notes),''),case when p_status='administered' then v_dispensing_record_id else null end,
     v_dose,v_route,p_schedule_id,
     case when p_status='administered' then p_administration_quantity else null end,
     case when p_status='administered' then nullif(trim(p_administration_unit),'') else null end
@@ -444,7 +448,7 @@ begin
   values(v_actor.clinic_id,v_actor.id,'inpatient.medication_administration_recorded',
     'medication_administration',v_id,
     jsonb_build_object('admission_id',p_admission_id,'prescription_item_id',p_prescription_item_id,
-      'schedule_id',p_schedule_id,'dispensing_record_id',v_supply.id,'status',p_status,
+      'schedule_id',p_schedule_id,'dispensing_record_id',v_dispensing_record_id,'status',p_status,
       'administered_dose',v_dose,'administered_route',v_route,
       'administration_quantity',p_administration_quantity,'administration_unit',p_administration_unit,'notes',p_notes));
   return v_id;
@@ -457,7 +461,7 @@ create table if not exists public.medication_administration_corrections (
   admission_id uuid not null references public.admissions(id) on delete cascade,
   medication_administration_id uuid not null references public.medication_administrations(id) on delete restrict,
   correction_kind text not null check (correction_kind in ('amend','void')),
-  corrected_status text check (corrected_status in ('administered','refused','missed','held')),
+  corrected_status text check (corrected_status in ('administered','refused','missed')),
   corrected_dose text,
   corrected_route text,
   corrected_quantity numeric(12,3),
@@ -512,7 +516,7 @@ language plpgsql
 security definer
 set search_path=pg_catalog,public,auth
 as $function$
-declare v_actor record; v_original record; v_latest record; v_id uuid;
+declare v_actor record; v_original record; v_previous_correction_id uuid; v_id uuid;
 begin
   if auth.uid() is null then raise exception 'Authentication is required'; end if;
   select s.id,s.clinic_id,coalesce(s.active_role,s.role)::text effective_role
@@ -534,12 +538,12 @@ begin
   if not exists(select 1 from public.admissions a where a.id=v_original.admission_id
     and a.clinic_id=v_actor.clinic_id) then raise exception 'Admission does not belong to this clinic'; end if;
 
-  select * into v_latest from public.medication_administration_corrections c
+  select c.id into v_previous_correction_id from public.medication_administration_corrections c
   where c.medication_administration_id=p_administration_id
   order by c.created_at desc,c.id desc limit 1;
 
   if p_correction_kind='amend' then
-    if p_corrected_status not in ('administered','refused','missed','held') then raise exception 'Select a valid corrected status'; end if;
+    if p_corrected_status not in ('administered','refused','missed') then raise exception 'Select a valid corrected status'; end if;
     if p_corrected_status='administered' and (
       nullif(trim(p_corrected_dose),'') is null
       or nullif(trim(p_corrected_route),'') is null
@@ -584,7 +588,7 @@ begin
     'medication_administration',p_administration_id,
     jsonb_build_object('correction_id',v_id,'correction_kind',p_correction_kind,
       'corrected_status',p_corrected_status,'reason',p_reason,
-      'previous_correction_id',v_latest.id));
+      'previous_correction_id',v_previous_correction_id));
   return v_id;
 end;
 $function$;
