@@ -64,8 +64,8 @@ export default async function PharmacyPage() {
   if (topProductsError) rpcErrors.push(`top_selling_products: ${topProductsError.message}`)
 
   return (
-    <div>
-      <h1 style={{ fontSize: '18px', fontWeight: 500, margin: '0 0 4px' }}>{lang === 'fr' ? 'Pharmacie' : 'Pharmacy'}</h1>
+    <div className="page-stack pharmacy-workspace">
+      <h1 className="page-title">{lang === 'fr' ? 'Pharmacie' : 'Pharmacy'}</h1>
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
         {lang==='fr'?'Aperçu et opérations':'Overview and operations'}
       </p>
