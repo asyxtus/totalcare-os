@@ -799,9 +799,9 @@ export default async function BillingPage() {
   const agingContent = <InsuranceAgingReport rows={agingRows ?? []} detailByInsurer={detailByInsurer} />
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '4px' }}>
-        <h1 style={{ fontSize: '18px', fontWeight: 500, margin: 0 }}>{lang==='fr'?'Facturation & Caisse':'Billing & Cashier'}</h1>
+    <div className="page-stack billing-workspace">
+      <div className="page-heading-row">
+        <h1 className="page-title">{lang==='fr'?'Facturation & Caisse':'Billing & Cashier'}</h1>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <a
             href={`/print/end-of-day/${new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10)}`}
