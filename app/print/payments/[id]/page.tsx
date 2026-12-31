@@ -31,7 +31,7 @@ export default async function PrintPaymentReceiptPage({
       clinics(name, city, quartier, phone),
       patients(full_name, patient_code),
       insurers(name),
-      staff(full_name),
+      cashier:staff!payments_received_by_fkey(full_name),
       payment_splits(method, amount_xaf),
       payment_allocations(amount_xaf, payer_type, service_charges(description)),
       invoices(invoice_number, invoice_items(amount_xaf, service_charges(description)))
@@ -39,7 +39,17 @@ export default async function PrintPaymentReceiptPage({
     .eq('id', id)
     .maybeSingle()
 
-  if (error || !payment) notFound()
+  // A missing payment is a genuine 404. A failed relationship/query must remain
+  // an application error so it is visible in diagnostics rather than disguised.
+  if (error) {
+    console.error('[payment-receipt] Failed to load receipt data', {
+      paymentId: id,
+      code: error.code,
+      message: error.message,
+    })
+    throw new Error('Unable to load payment receipt')
+  }
+  if (!payment) notFound()
 
   const { data: depositEntries } = await supabase
     .from('patient_deposit_ledger')
@@ -48,7 +58,7 @@ export default async function PrintPaymentReceiptPage({
 
   const clinic = payment.clinics as any
   const patient = payment.patients as any
-  const cashier = payment.staff as any
+  const cashier = payment.cashier as any
   const insurer = payment.insurers as any
   const invoice = payment.invoices as any
   const allocations = (payment.payment_allocations ?? []) as any[]
