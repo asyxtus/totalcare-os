@@ -246,6 +246,8 @@ export default async function InpatientCarePage({
     locations: locationsByProduct.get(item.product_id) ?? [],
     drug_display_name: item.products?.name ?? item.drug_name_freetext ?? (lang==='fr'?'Médicament':'Medication'),
     dose: item.dose, route: item.route, frequency: item.frequency,
+    administration_quantity: item.administration_quantity == null ? null : Number(item.administration_quantity),
+    administration_unit: item.administration_unit ?? null,
     dispensed_total: dispensedTotalByItem.get(item.id) ?? 0,
     scheduled_doses: scheduleByItem.get(item.id) ?? [],
     administrations: (administrationsRaw ?? [])
