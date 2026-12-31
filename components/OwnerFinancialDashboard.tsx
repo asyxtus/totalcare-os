@@ -31,7 +31,6 @@ interface Props {
   supplierPayables: number
   pendingExpenseCount: number
   approvedUnpaidExpenses: number
-  paidExpensesAllTime: number
 }
 
 const methodLabels: Record<string, { fr: string; en: string }> = {
@@ -55,7 +54,7 @@ function dateTime(value: string | null, lang: 'fr' | 'en') {
 export default function OwnerFinancialDashboard({
   revenue30, todayMethods, todayCashiers, todayCategories, recentSales, variances,
   reconciliation, todayExpectedByMethod, outstandingXaf, overdueXaf, unpaidChargeCount,
-  pendingShiftReviews, accountBalances, totalLiquidBalance, supplierPayables, pendingExpenseCount, approvedUnpaidExpenses, paidExpensesAllTime,
+  pendingShiftReviews, accountBalances, totalLiquidBalance, supplierPayables, pendingExpenseCount, approvedUnpaidExpenses,
 }: Props) {
   const lang = useLang()
   const todayRevenue = todayMethods.reduce((sum, row) => sum + Number(row.total_xaf || 0), 0)
