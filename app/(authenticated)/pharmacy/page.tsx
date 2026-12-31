@@ -6,7 +6,7 @@ import { StatCard, StatCardRow } from '@/components/dashboard/StatCard'
 
 function PrimaryCard({ href, icon, label, description }: { href: string; icon: string; label: string; description: string }) {
   return (
-    <Link href={href} style={{
+    <Link href={href} className="pharmacy-primary-action" style={{
       display: 'block', textDecoration: 'none', flex: 1, minWidth: '200px',
       padding: '1.1rem', borderRadius: 'var(--radius-md)', border: 'none',
       background: 'var(--color-accent)', color: 'var(--color-accent-text-on)',
@@ -20,7 +20,7 @@ function PrimaryCard({ href, icon, label, description }: { href: string; icon: s
 
 function SecondaryCard({ href, label, description }: { href: string; label: string; description: string }) {
   return (
-    <Link href={href} style={{
+    <Link href={href} className="pharmacy-secondary-action" style={{
       display: 'block', textDecoration: 'none', flex: 1, minWidth: '160px',
       padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)',
       background: 'var(--color-surface)', color: 'var(--color-text-primary)',
