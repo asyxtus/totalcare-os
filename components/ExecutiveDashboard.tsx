@@ -148,7 +148,7 @@ export default function ExecutiveDashboard({
   )
 
   return (
-    <div>
+    <div className="executive-dashboard">
       {hasActiveAlerts && (
         <div style={{
           background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)',
