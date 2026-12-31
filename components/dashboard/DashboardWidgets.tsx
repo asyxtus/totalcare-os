@@ -33,8 +33,8 @@ export function DeltaBadge({ pct, labelFr = 'vs semaine précédente', labelEn =
 
 export function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem' }}>
-      <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>{title}</p>
+    <div className="card dashboard-card">
+      <p className="dashboard-card-title">{title}</p>
       {children}
     </div>
   )
