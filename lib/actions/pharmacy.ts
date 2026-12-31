@@ -100,7 +100,11 @@ export async function createProduct(formData: FormData) {
   const reorderThreshold = formData.get('reorder_threshold') as string
   if (!salePrice || parseFloat(salePrice) <= 0) return { error: 'Le prix de vente est requis.' }
   const { data: sku } = await supabase.rpc('generate_next_sku', { p_clinic_id: staff.clinicId })
-  const { error } = await supabase.from('products').insert({ clinic_id: staff.clinicId, sku, name, name_fr: (formData.get('name_fr') as string)?.trim() || name, generic_name: (formData.get('generic_name') as string)?.trim() || null, drug_class_id: (formData.get('drug_class_id') as string) || null, dosage_form: (() => { const f = (formData.get('form') as string)?.trim(); const st = (formData.get('strength') as string)?.trim(); return st && f ? `${st} ${f}` : (st || f || null) })(), unit: (formData.get('unit') as string)?.trim() || null, barcode: (formData.get('barcode') as string)?.trim() || null, sale_price_xaf: parseFloat(salePrice), cost_price_xaf: costPrice ? parseFloat(costPrice) : null, reorder_threshold: reorderThreshold ? parseInt(reorderThreshold, 10) : 10 })
+  const stockUnit = (formData.get('unit') as string)?.trim() || 'unit'
+  const contentQuantity = Number(formData.get('dispensing_content_quantity') || 1)
+  const contentUnit = (formData.get('dispensing_content_unit') as string)?.trim() || stockUnit
+  if (!Number.isFinite(contentQuantity) || contentQuantity <= 0 || !contentUnit) return { error: 'Stock-unit content quantity and unit must be valid.' }
+  const { error } = await supabase.from('products').insert({ clinic_id: staff.clinicId, sku, name, name_fr: (formData.get('name_fr') as string)?.trim() || name, generic_name: (formData.get('generic_name') as string)?.trim() || null, drug_class_id: (formData.get('drug_class_id') as string) || null, dosage_form: (() => { const f = (formData.get('form') as string)?.trim(); const st = (formData.get('strength') as string)?.trim(); return st && f ? `${st} ${f}` : (st || f || null) })(), unit: stockUnit, dispensing_content_quantity: contentQuantity, dispensing_content_unit: contentUnit, barcode: (formData.get('barcode') as string)?.trim() || null, sale_price_xaf: parseFloat(salePrice), cost_price_xaf: costPrice ? parseFloat(costPrice) : null, reorder_threshold: reorderThreshold ? parseInt(reorderThreshold, 10) : 10 })
   if (error) return friendlyError('createProduct', 'Impossible de créer le produit — vérifiez que le code-barres n\'est pas déjà utilisé.', error)
   revalidatePath('/pharmacy/inventory')
   revalidatePath('/pharmacy')
@@ -367,5 +371,23 @@ export async function dispatchWardStockReplenishmentRequestAction(requestId: str
   })
   if (error) return friendlyError('dispatch_ward_stock_replenishment_request', 'Unable to dispatch this request.', error)
   revalidatePath('/pharmacy/ward-stock')
+  return { success: true }
+}
+
+
+export async function updateProductDispensingContentAction(productId: string, formData: FormData) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist'].includes(staff.role)) return { error: 'Only pharmacy staff or an administrator may change product packaging.' }
+  const quantity = Number(formData.get('dispensing_content_quantity'))
+  const unit = String(formData.get('dispensing_content_unit') || '').trim()
+  if (!Number.isFinite(quantity) || quantity <= 0 || !unit) return { error: 'Enter a positive content quantity and its unit.' }
+  const supabase = await createClient()
+  const { error } = await supabase.from('products').update({
+    dispensing_content_quantity: quantity,
+    dispensing_content_unit: unit,
+  }).eq('id', productId).eq('clinic_id', staff.clinicId)
+  if (error) return friendlyError('updateProductDispensingContent', 'Unable to update product packaging content.', error)
+  revalidatePath('/pharmacy/products')
+  revalidatePath('/admissions')
   return { success: true }
 }
