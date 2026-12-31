@@ -68,7 +68,9 @@ export default function ProductForm({ drugClasses }: { drugClasses: DrugClass[] 
         <input name="barcode" placeholder={lang==="fr"?"Code-barres (optionnel)":"Barcode (optional)"} style={inputStyle} />
         <input name="form" placeholder={lang==="fr"?"Forme (comprimé, sirop…)":"Form (tablet, syrup…)"} style={inputStyle} />
         <input name="strength" placeholder="Dosage (ex. 500mg)" style={inputStyle} />
-        <input name="unit" placeholder={lang==="fr"?"Unité (boîte, flacon…)":"Unit (box, bottle…)"} style={inputStyle} />
+        <input name="unit" placeholder={lang==="fr"?"Unité de stock (boîte, flacon…)":"Stock unit (box, bottle…)"} style={inputStyle} />
+        <input name="dispensing_content_quantity" type="number" min="0.001" step="0.001" defaultValue="1" placeholder={lang==="fr"?"Contenu par unité de stock":"Content per stock unit"} style={inputStyle} />
+        <input name="dispensing_content_unit" defaultValue="unit" placeholder={lang==="fr"?"Unité du contenu (comprimé, mL…)":"Content unit (tablet, mL…)"} style={inputStyle} />
         <input name="reorder_threshold" type="number" placeholder={lang==="fr"?"Seuil de réapprovisionnement":"Reorder threshold"} style={inputStyle} />
         <input name="cost_price_xaf" type="number" step="any" placeholder={lang==="fr"?"Coût de revient (FCFA)":"Purchase cost (FCFA)"} style={inputStyle} />
         <input name="sale_price_xaf" type="number" step="any" placeholder="Prix de vente (FCFA) *" required style={inputStyle} />
@@ -91,6 +93,11 @@ export default function ProductForm({ drugClasses }: { drugClasses: DrugClass[] 
       }}>
         {submitting ? (lang==='fr'?'Enregistrement…':'Saving…') : (lang==='fr'?'Ajouter le produit':'Add product')}
       </button>
+      <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
+        {lang==='fr'
+          ? 'Le contenu décrit ce que contient une unité de stock : par exemple 1 flacon = 100 mL, ou 1 boîte = 10 comprimés. Les prises MAR sont comptées dans cette unité.'
+          : 'Content describes one stock unit: for example 1 bottle = 100 mL, or 1 box = 10 tablets. MAR doses are counted in that content unit.'}
+      </p>
       <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '8px' }}>
         {lang==='fr'
           ? 'Le coût de revient est nécessaire pour calculer la marge bénéficiaire réelle sur le tableau de bord.'
