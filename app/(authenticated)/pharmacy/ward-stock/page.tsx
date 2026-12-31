@@ -87,7 +87,7 @@ export default async function WardStockPage() {
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-        <Link href="/pharmacy" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '13px' }}>← {staff.preferredLanguage === 'fr' ? 'Pharmacie' : 'Pharmacy'}</Link>
+        <Link href={staff.role === "nurse" ? "/nursing" : "/pharmacy"} style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '13px' }}>← {staff.preferredLanguage === 'fr' ? 'Pharmacie' : 'Pharmacy'}</Link>
       </div>
       <h1 style={{ fontSize: '18px', fontWeight: 600, margin: '0 0 4px' }}>{staff.preferredLanguage === 'fr' ? 'Stock des services et urgences' : 'Ward & emergency stock'}</h1>
       <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '0 0 16px' }}>
