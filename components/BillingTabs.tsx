@@ -62,7 +62,7 @@ export default function BillingTabs({
       label: fr ? 'Caisse & patients' : 'Cashier & patients',
       description: fr
         ? 'Encaisser les patients, consulter leurs comptes et retrouver les reçus.'
-        : 'Collect patient payments, review accounts and retrieve receipts.',
+        : 'Select prescribed investigations, prepare bills, collect payments and retrieve receipts.',
       icon: Wallet,
       tabs: [
         { id: 'queue' as const, label: fr ? 'File de caisse' : 'Payment queue', icon: ListOrdered },
