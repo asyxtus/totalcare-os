@@ -161,16 +161,47 @@ export default async function InpatientCarePage({
   const { data: administrationsRaw } = rxItemIds.length > 0
     ? await supabase
         .from('medication_administrations')
-        .select('id, prescription_item_id, dispensing_record_id, administered_dose, administered_route, status, administered_at, administered_by, notes')
+        .select('id, prescription_item_id, dispensing_record_id, administered_dose, administered_route, administration_quantity, administration_unit, schedule_id, status, administered_at, administered_by, notes')
         .in('prescription_item_id', rxItemIds)
         .order('administered_at', { ascending: false })
     : { data: [] }
 
+  const adminIds = (administrationsRaw ?? []).map((a) => a.id)
+  const { data: correctionsRaw, error: correctionsError } = adminIds.length > 0
+    ? await supabase.from('medication_administration_corrections')
+        .select('id, medication_administration_id, correction_kind, corrected_status, corrected_dose, corrected_route, corrected_quantity, corrected_unit, corrected_notes, reason, corrected_by, created_at')
+        .in('medication_administration_id', adminIds)
+        .order('created_at', { ascending: false })
+    : { data: [], error: null }
+  if (correctionsError) rpcErrors.push(`medication_administration_corrections: ${correctionsError.message}`)
+  const latestCorrectionByAdministration = new Map<string, any>()
+  for (const correction of correctionsRaw ?? []) {
+    if (!latestCorrectionByAdministration.has(correction.medication_administration_id)) {
+      latestCorrectionByAdministration.set(correction.medication_administration_id, correction)
+    }
+  }
+
   const adminStaffIds = [...new Set((administrationsRaw ?? []).map((a) => a.administered_by).filter(Boolean))]
-  const { data: adminStaffRows } = adminStaffIds.length > 0
-    ? await supabase.from('staff').select('id, full_name').in('id', adminStaffIds)
+  const correctionStaffIds = [...new Set((correctionsRaw ?? []).map((a) => a.corrected_by).filter(Boolean))]
+  const allMedicationStaffIds = [...new Set([...adminStaffIds, ...correctionStaffIds])]
+  const { data: adminStaffRows } = allMedicationStaffIds.length > 0
+    ? await supabase.from('staff').select('id, full_name').in('id', allMedicationStaffIds)
     : { data: [] }
   const adminStaffNameById = new Map((adminStaffRows ?? []).map((s) => [s.id, s.full_name]))
+
+  const { data: scheduledDoseRows, error: scheduleError } = rxItemIds.length > 0
+    ? await supabase.from('medication_dose_schedule')
+        .select('id, prescription_item_id, due_at, status, medication_administration_id')
+        .in('prescription_item_id', rxItemIds)
+        .order('due_at', { ascending: true })
+    : { data: [], error: null }
+  if (scheduleError) rpcErrors.push(`medication_dose_schedule: ${scheduleError.message}`)
+  const scheduleByItem = new Map<string, any[]>()
+  for (const dose of scheduledDoseRows ?? []) {
+    const rows = scheduleByItem.get(dose.prescription_item_id) ?? []
+    rows.push({ id: dose.id, due_at: dose.due_at, status: dose.status, medication_administration_id: dose.medication_administration_id })
+    scheduleByItem.set(dose.prescription_item_id, rows)
+  }
 
   // Dispensed quantities per item — lets the MAR warn the nurse before
   // she tries to log a dose pharmacy hasn't dispensed, mirroring the
@@ -212,9 +243,26 @@ export default async function InpatientCarePage({
     drug_display_name: item.products?.name ?? item.drug_name_freetext ?? (lang==='fr'?'Médicament':'Medication'),
     dose: item.dose, route: item.route, frequency: item.frequency,
     dispensed_total: dispensedTotalByItem.get(item.id) ?? 0,
+    scheduled_doses: scheduleByItem.get(item.id) ?? [],
     administrations: (administrationsRaw ?? [])
       .filter((a: any) => a.prescription_item_id === item.id)
-      .map((a: any) => ({ id: a.id, status: a.status, administered_at: a.administered_at, administered_dose: a.administered_dose, administered_route: a.administered_route, notes: a.notes, staff_name: adminStaffNameById.get(a.administered_by) ?? '—' })),
+      .map((a: any) => {
+        const correction = latestCorrectionByAdministration.get(a.id)
+        return {
+          id: a.id, status: a.status, administered_at: a.administered_at,
+          administered_dose: a.administered_dose, administered_route: a.administered_route,
+          administration_quantity: a.administration_quantity, administration_unit: a.administration_unit,
+          notes: a.notes, staff_name: adminStaffNameById.get(a.administered_by) ?? '—',
+          correction: correction ? {
+            kind: correction.correction_kind, status: correction.corrected_status,
+            dose: correction.corrected_dose, route: correction.corrected_route,
+            quantity: correction.corrected_quantity, unit: correction.corrected_unit,
+            notes: correction.corrected_notes, reason: correction.reason,
+            corrected_by_name: adminStaffNameById.get(correction.corrected_by) ?? '—',
+            created_at: correction.created_at,
+          } : null,
+        }
+      }),
   }))
 
   // Products for prescribing
