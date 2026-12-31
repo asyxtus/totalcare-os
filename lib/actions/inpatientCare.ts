@@ -77,10 +77,10 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
     const administrationUnit = typeof row.administration_unit === 'string' ? row.administration_unit.trim() : ''
     const frequency = typeof row.frequency === 'string' ? row.frequency.trim() : ''
     const isPrn = /prn|as needed|au besoin/i.test(frequency)
-    const scheduledTimes = Array.isArray(row.scheduled_times)
-      ? [...new Set(row.scheduled_times.map((value: unknown) => String(value).trim()).filter(Boolean))]
+    const scheduledTimes: string[] = Array.isArray(row.scheduled_times)
+      ? [...new Set((row.scheduled_times as unknown[]).map((value: unknown): string => String(value).trim()).filter((value: string) => value.length > 0))]
       : typeof row.scheduled_times === 'string'
-        ? [...new Set(row.scheduled_times.split(',').map((value: string) => value.trim()).filter(Boolean))]
+        ? [...new Set(row.scheduled_times.split(',').map((value: string) => value.trim()).filter((value: string) => value.length > 0))]
         : []
     const scheduleStartDate = typeof row.schedule_start_date === 'string' ? row.schedule_start_date.trim() : ''
 
