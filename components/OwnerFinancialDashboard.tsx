@@ -36,7 +36,9 @@ interface Props {
   monthExpenses: number
   monthOperatingSurplus: number
   insurerReceivables: number
-  insurerPendingCount: number
+  insurerReceivableCount: number
+  insurerAuthorizationPending: number
+  insurerAuthorizationCount: number
   expenseByCategory: Array<{ category: string; total_xaf: number }>
 }
 
@@ -62,7 +64,7 @@ export default function OwnerFinancialDashboard({
   revenue30, todayMethods, todayCashiers, todayCategories, recentSales, variances,
   reconciliation, todayExpectedByMethod, outstandingXaf, overdueXaf, unpaidChargeCount,
   pendingShiftReviews, accountBalances, totalLiquidBalance, supplierPayables, pendingExpenseCount, approvedUnpaidExpenses,
-  weekRevenue, monthRevenue, monthExpenses, monthOperatingSurplus, insurerReceivables, insurerPendingCount, expenseByCategory,
+  weekRevenue, monthRevenue, monthExpenses, monthOperatingSurplus, insurerReceivables, insurerReceivableCount, insurerAuthorizationPending, insurerAuthorizationCount, expenseByCategory,
 }: Props) {
   const lang = useLang()
   const todayRevenue = todayMethods.reduce((sum, row) => sum + Number(row.total_xaf || 0), 0)
@@ -108,7 +110,7 @@ export default function OwnerFinancialDashboard({
         <Kpi title={lang === 'fr' ? 'Trésorerie comptabilisée' : 'Posted cash & bank balance'} value={money(totalLiquidBalance, lang)} subtitle={lang === 'fr' ? 'Solde net des comptes financiers actifs' : 'Net posted balance across active financial accounts'} />
         <Kpi title={lang === 'fr' ? 'Dettes fournisseurs' : 'Supplier payables'} value={money(supplierPayables, lang)} tone={supplierPayables > 0 ? 'warning' : undefined} />
         <Kpi title={lang === 'fr' ? 'Dépenses approuvées non payées' : 'Approved unpaid expenses'} value={money(approvedUnpaidExpenses, lang)} tone={approvedUnpaidExpenses > 0 ? 'warning' : undefined} subtitle={`${pendingExpenseCount} ${lang === 'fr' ? 'demandes en attente' : 'pending requests'}`} />
-        <Kpi title={lang === 'fr' ? 'Créances assureurs' : 'Insurer receivables'} value={money(insurerReceivables, lang)} tone={insurerReceivables > 0 ? 'warning' : undefined} subtitle={`${insurerPendingCount} ${lang === 'fr' ? 'prestations en attente' : 'pending charge items'}`} />
+        <Kpi title={lang === 'fr' ? 'Créances assureurs' : 'Insurer receivables'} value={money(insurerReceivables, lang)} tone={insurerReceivables > 0 ? 'warning' : undefined} subtitle={`${insurerReceivableCount} ${lang === 'fr' ? 'prestations dues' : 'outstanding charge items'} · ${money(insurerAuthorizationPending, lang)} ${lang === 'fr' ? `en attente d’autorisation (${insurerAuthorizationCount})` : `awaiting authorisation (${insurerAuthorizationCount})`}`} />
       </div>
       <Card title={lang === 'fr' ? 'Soldes des comptes financiers' : 'Financial account balances'}>
         {accountBalances.length === 0 ? <Empty lang={lang} /> : accountBalances.map(account => <div key={account.id} style={{ ...rowStyle, padding: '7px 0', borderBottom: '1px solid var(--color-border)' }}><span>{account.name}{account.institution ? ` · ${account.institution}` : ''}<small style={{ display: 'block', color: 'var(--color-text-secondary)' }}>{account.kind.replaceAll('_', ' ')}</small></span><strong style={{ fontFamily: 'var(--font-mono)' }}>{money(account.balance_xaf, lang)}</strong></div>)}
