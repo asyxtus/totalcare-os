@@ -87,7 +87,7 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
     if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays <= 0 || durationDays > 90)) return { error: `Médicament ${index + 1} : durée invalide (1 à 90 jours).` }
     if (!Number.isFinite(administrationQuantity) || administrationQuantity <= 0 || !administrationUnit) return { error: `Médicament ${index + 1} : dose administrée par prise et unité requises.` }
     if (scheduledTimes.length > 8 || scheduledTimes.some((time: string) => !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time))) return { error: `Médicament ${index + 1} : horaires invalides (HH:MM, 24 h).` }
-    if (scheduledTimes.length > 0 && (!durationDays || !/^\\d{4}-\\d{2}-\\d{2}$/.test(scheduleStartDate))) return { error: `Médicament ${index + 1} : date de début et durée requises pour planifier les prises.` }
+    if (scheduledTimes.length > 0 && (!durationDays || !/^\d{4}-\d{2}-\d{2}$/.test(scheduleStartDate))) return { error: `Médicament ${index + 1} : date de début et durée requises pour planifier les prises.` }
 
     items.push({
       product_id: productId,
