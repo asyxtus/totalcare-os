@@ -422,6 +422,7 @@ export default function ConsultationForm({
     submissionInFlight.current = true
     setError(null)
     setSubmitting(true)
+    await draftSaveQueue.current
     const result = await completeConsultation(visitId, consultationId, formData)
     if (result?.error) {
       // Never treat a database error containing a status value as success.
@@ -535,7 +536,7 @@ export default function ConsultationForm({
               <input list={`diagnosis-options-${i}`} value={row.diagnosis} onChange={e => {
                 const value = e.target.value
                 const match = icd10Codes.find(c => c.description_fr.toLowerCase() === value.toLowerCase())
-                updateDiagnosis(i, { diagnosis: value, ...(match ? { icd10Code: match.code } : {}) })
+                updateDiagnosis(i, { diagnosis: value, icd10Code: match?.code ?? '' })
               }} placeholder={t.diagPh} style={{ ...inputStyle, flex: '2 1 280px' }} />
               <datalist id={`diagnosis-options-${i}`}>
                 {icd10Codes.map(c => <option key={c.code} value={c.description_fr} label={c.code} />)}
