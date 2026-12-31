@@ -295,11 +295,12 @@ interface ConsultationFormProps {
   availableTests: LabOption[]
   availableProcedures?: ProcedureOption[]
   initialValues: InitialValues
+  initialDiagnoses?: DiagnosisEntry[]
 }
 
 export default function ConsultationForm({
   visitId, consultationId, patientId, products, patientAllergies,
-  templates, icd10Codes, availablePanels, availableTests, availableProcedures = [], initialValues,
+  templates, icd10Codes, availablePanels, availableTests, availableProcedures = [], initialValues, initialDiagnoses = [],
 }: ConsultationFormProps) {
   const lang = useLang()
   const t = STR[lang]
@@ -324,17 +325,17 @@ export default function ConsultationForm({
     { key: 'haematological', en: 'Haematological', fr: 'Hématologique' },
   ]
   const rosMarker = '\n\n--- REVIEW OF SYSTEMS ---\n'
-  const subjectiveWithRos = subjective + (Object.keys(rosRows).length
-    ? rosMarker + rosSystems.filter(system => rosRows[system.key]).map(system => {
+  const subjectiveWithRos = Object.keys(rosRows).length
+    ? subjective.split(rosMarker)[0] + rosMarker + rosSystems.filter(system => rosRows[system.key]).map(system => {
         const row = rosRows[system.key]
         const status = row.status === 'positive' ? (lang === 'fr' ? 'Positif' : 'Positive')
           : row.status === 'negative' ? (lang === 'fr' ? 'Négatif' : 'Negative')
           : (lang === 'fr' ? 'Non évalué' : 'Not assessed')
         return `${lang === 'fr' ? system.fr : system.en}: ${status}${row.details.trim() ? ` — ${row.details.trim()}` : ''}`
       }).join('\n')
-    : '')
+    : subjective
   const [objective, setObjective] = useState(initialValues.objective)
-  const [diagnoses, setDiagnoses] = useState<DiagnosisEntry[]>(() => initialValues.diagnosis.trim() ? [{ diagnosis: initialValues.diagnosis, icd10Code: initialValues.diagnosisCode, isPrimary: true }] : [{ diagnosis: '', icd10Code: '', isPrimary: true }])
+  const [diagnoses, setDiagnoses] = useState<DiagnosisEntry[]>(() => initialDiagnoses.length ? initialDiagnoses : initialValues.diagnosis.trim() ? [{ diagnosis: initialValues.diagnosis, icd10Code: initialValues.diagnosisCode, isPrimary: true }] : [{ diagnosis: '', icd10Code: '', isPrimary: true }])
   const [treatmentPlan, setTreatmentPlan] = useState(initialValues.treatmentPlan)
   const [selectedTemplateId, setSelectedTemplateId] = useState('')
   const [rxRows, setRxRows] = useState<RxRow[]>([emptyRxRow()])
