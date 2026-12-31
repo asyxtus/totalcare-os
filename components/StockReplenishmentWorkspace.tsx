@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import { createWardStockReplenishmentRequestAction, dispatchWardStockReplenishmentRequestAction } from '@/lib/actions/pharmacy'
 import { useLang } from '@/lib/i18n/LangContext'
@@ -27,7 +27,7 @@ export default function StockReplenishmentWorkspace({
   const [message, setMessage] = useState<string | null>(null)
   const [selectedProduct, setSelectedProduct] = useState(products[0]?.id ?? '')
   const label = (en: string, fr: string) => lang === 'fr' ? fr : en
-  const fieldStyle: React.CSSProperties = {
+  const fieldStyle: CSSProperties = {
     display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: 8,
     border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
     background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 12,
