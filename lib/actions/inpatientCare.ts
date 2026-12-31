@@ -98,7 +98,7 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
       duration_days: durationDays == null ? '' : String(durationDays),
       administration_quantity: administrationQuantity,
       administration_unit: administrationUnit,
-      scheduled_times: scheduledTimes,
+      scheduled_times: scheduledTimes.length > 0 ? scheduledTimes : null,
       schedule_start_date: scheduledTimes.length > 0 ? scheduleStartDate : '',
       instructions: typeof row.instructions === 'string' ? row.instructions.trim() : '',
       quantity,
