@@ -27,6 +27,14 @@ export async function saveConsultationDraft(input: {
       .single()
     if (visitError || !visit) return { error: 'Visit not found.' }
     if (visit.status !== 'in_consultation') return { error: 'This consultation is no longer active.' }
+    const { data: consultation, error: consultationError } = await supabase
+      .from('consultations')
+      .select('id, visit_id, doctor_id, completed_at, signed_at')
+      .eq('id', input.consultationId)
+      .eq('visit_id', input.visitId)
+      .maybeSingle()
+    if (consultationError || !consultation) return { error: 'Consultation does not belong to this visit.' }
+    if (consultation.completed_at || consultation.signed_at) return { error: 'A completed or signed consultation cannot be autosaved.' }
     if (visit.clinic_id !== staff.clinicId) return { error: 'Visit belongs to another clinic.' }
     if (staff.role !== 'admin' && visit.assigned_doctor_id !== staff.staffId) return { error: 'Only the assigned doctor can save this draft.' }
     const { error } = await supabase.rpc('save_consultation_diagnoses', {
