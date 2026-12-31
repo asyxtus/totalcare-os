@@ -17,11 +17,11 @@ export default function PaymentCorrectionControls({paymentId,invoiceId,correctio
  const [patientId,setPatientId]=useState(''),[patientSearch,setPatientSearch]=useState(''),[amount,setAmount]=useState(''),[method,setMethod]=useState('cash'),[accountId,setAccountId]=useState(''),[originalPaymentId,setOriginalPaymentId]=useState('')
  const filteredPatients=useMemo(()=>{const q=patientSearch.trim().toLocaleLowerCase();return patients.filter(p=>!q||`${p.full_name} ${p.patient_code}`.toLocaleLowerCase().includes(q))},[patients,patientSearch])
  const selectedPatient=patients.find(p=>p.id===patientId)
- useEffect(()=>{let active=true;setCandidates([]);setAllocationAmounts({});if(type!=='wrong_patient'||!patientId)return;setLoadingCandidates(true);getPatientAllocationCandidatesAction(patientId,invoiceId).then(r=>{if(!active)return;setCandidates(r.charges??[]);if(r.error)setMessage(r.error);}).finally(()=>{if(active)setLoadingCandidates(false)});return()=>{active=false}},[patientId,type,invoiceId])
- const allocatedTotal=Object.values(allocationAmounts).reduce((sum,v)=>sum+(v.trim()===''?0:Number(v)||0),0)
  const [reason,setReason]=useState(''),[evidence,setEvidence]=useState(''),[notes,setNotes]=useState<Record<string,string>>({})
  const [candidates,setCandidates]=useState<AllocationCandidate[]>([]),[allocationAmounts,setAllocationAmounts]=useState<Record<string,string>>({}),[loadingCandidates,setLoadingCandidates]=useState(false)
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('')
+ useEffect(()=>{let active=true;setCandidates([]);setAllocationAmounts({});if(type!=='wrong_patient'||!patientId)return;setLoadingCandidates(true);getPatientAllocationCandidatesAction(patientId,invoiceId).then(r=>{if(!active)return;setCandidates(r.charges??[]);if(r.error)setMessage(r.error);}).finally(()=>{if(active)setLoadingCandidates(false)});return()=>{active=false}},[patientId,type,invoiceId])
+ const allocatedTotal=Object.values(allocationAmounts).reduce((sum,v)=>sum+(v.trim()===''?0:Number(v)||0),0)
  async function submit(){
   let payload:Record<string,unknown>={}
   if(type==='wrong_patient'){if(!patientId){setMessage(fr?'Sélectionnez le patient.':'Select the correct patient.');return}const allocations=candidates.filter(c=>allocationAmounts[c.id]?.trim()).map(c=>({service_charge_id:c.id,amount_xaf:Number(allocationAmounts[c.id])}));if(allocations.some(a=>!Number.isSafeInteger(a.amount_xaf)||a.amount_xaf<=0)||allocations.some(a=>a.amount_xaf>(candidates.find(c=>c.id===a.service_charge_id)?.patient_balance_xaf??0))){setMessage(fr?'Vérifiez les montants alloués.':'Check allocation amounts against each patient balance.');return}payload={patient_id:patientId,allocations}}
