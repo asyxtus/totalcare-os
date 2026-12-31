@@ -7,7 +7,7 @@ import { recordSupplierInvoice } from '@/lib/actions/procurement'
 import { useLang } from '@/lib/i18n/LangContext'
 
 interface Supplier { id: string; name: string }
-interface PostingAccount { id: string; account_code: string; account_name: string; account_type: 'asset' | 'expense'; system_key: string | null }
+interface PostingAccount { id: string; account_code: string; account_name: string; account_type: string; system_key: string | null }
 
 export default function SupplierInvoiceForm({ suppliers, accounts }: { suppliers: Supplier[]; accounts: PostingAccount[] }) {
   const lang = useLang()
