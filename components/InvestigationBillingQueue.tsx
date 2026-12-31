@@ -40,6 +40,7 @@ export default function InvestigationBillingQueue({ rows, lang, canPrepare = tru
       && !item.payment_reconciliation_required && Number(item.price_xaf) > 0)
     .map(item => ({ ...item, visitId: row.visitId }))), [rows])
   const selectedItems = selectable.filter(item => selected[item.id])
+  const selectedVisitId = selectedItems[0]?.visitId ?? null
   const total = selectedItems.reduce((sum, item) => sum + Number(item.price_xaf || 0), 0)
 
   async function prepare() {
@@ -73,8 +74,8 @@ export default function InvestigationBillingQueue({ rows, lang, canPrepare = tru
         </h2>
         <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>
           {lang === 'fr'
-            ? 'Sélectionnez avec le patient les examens qu’il souhaite régler maintenant. Les autres prescriptions restent intactes.'
-            : 'Select with the patient which prescribed investigations they wish to pay for now. Unselected orders remain unchanged.'}
+            ? 'Sélectionnez avec le patient les examens qu’il souhaite régler maintenant. Traitez un patient à la fois ; les autres prescriptions restent intactes.'
+            : 'Select with the patient which prescribed investigations they wish to pay for now. Process one patient at a time; unselected orders remain unchanged.'}
         </p>
       </div>
 
@@ -97,7 +98,8 @@ export default function InvestigationBillingQueue({ rows, lang, canPrepare = tru
             </span>
           </header>
           {row.items.map(item => {
-            const canSelect = canPrepare && ['pending_payment', 'deferred'].includes(item.billing_status)
+            const belongsToAnotherPatient = Boolean(selectedVisitId && selectedVisitId !== row.visitId)
+            const canSelect = canPrepare && !belongsToAnotherPatient && ['pending_payment', 'deferred'].includes(item.billing_status)
               && !item.payment_reconciliation_required && Number(item.price_xaf) > 0
             const statusLabel = item.payment_reconciliation_required
               ? (lang === 'fr' ? 'Rapprochement requis' : 'Reconciliation hold')
