@@ -493,3 +493,26 @@ button:active:not(:disabled) {
  .patient-record-name { font-size:18px; }
  .patient-demographics { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Clinical note editor controls */
+.consultation-editor { min-width:0; }
+.consultation-editor input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.consultation-editor textarea,.consultation-editor select {
+ border-radius:8px !important;
+ transition:border-color .15s ease,box-shadow .15s ease;
+}
+.consultation-editor input:focus-visible,.consultation-editor textarea:focus-visible,.consultation-editor select:focus-visible {
+ outline:none;
+ border-color:var(--color-accent) !important;
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 14%,transparent);
+}
+.consultation-editor textarea { line-height:1.55; }
+.consultation-editor button { min-height:34px; border-radius:8px; }
+.consultation-editor [aria-live="polite"] { min-height:20px; align-items:center; }
+@media (max-width:768px) {
+ .consultation-editor input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+ .consultation-editor textarea,.consultation-editor select { font-size:16px !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .consultation-editor input,.consultation-editor textarea,.consultation-editor select { transition:none; }
+}
