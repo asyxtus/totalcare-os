@@ -13,6 +13,7 @@ declare
   v_patient uuid := gen_random_uuid();
   v_visit uuid := gen_random_uuid();
   v_consultation uuid := gen_random_uuid();
+  v_unsigned_consultation uuid := gen_random_uuid();
   v_addendum uuid;
   v_signed timestamptz;
   v_count integer;
@@ -38,6 +39,9 @@ begin
 
   insert into public.consultations(id, clinic_id, visit_id, doctor_id, chief_complaint)
   values(v_consultation, v_clinic, v_visit, v_staff, 'Synthetic note immutability test');
+
+  insert into public.consultations(id, clinic_id, visit_id, doctor_id, chief_complaint)
+  values(v_unsigned_consultation, v_clinic, v_visit, v_staff, 'Synthetic direct-sign bypass test');
 
   perform set_config('request.jwt.claim.sub', v_auth::text, true);
 
@@ -130,13 +134,13 @@ begin
     raise exception 'FAIL: diagnosis insertion on signed note was accepted';
   exception when sqlstate '55000' then null; end;
 
-  -- Direct signature-field writes must not bypass the signing RPC.
+  -- Direct signature-field writes on an unsigned note must not bypass the signing RPC.
   begin
     update public.consultations
     set signed_at = now(), signed_by = v_staff
-    where id = v_consultation;
+    where id = v_unsigned_consultation;
     raise exception 'FAIL: direct signature write was accepted';
-  exception when sqlstate '55000' then null; end;
+  exception when sqlstate '42501' then null; end;
 
   -- Addenda are the only post-sign correction route and are append-only.
   insert into public.consultation_addenda(
