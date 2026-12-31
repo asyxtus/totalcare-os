@@ -926,6 +926,7 @@ export default async function BillingPage() {
         lang={staff.preferredLanguage}
         queueContent={<QueueTable rows={queueRows ?? []} insuranceByPatient={insuranceByPatient} lang={lang} cashierShiftOpen={Boolean(currentShift)} />}
         investigationsContent={<InvestigationBillingQueue rows={investigationBillingRows} lang={lang} canPrepare={['admin', 'billing_clerk'].includes(staff.role)} />}
+        canPrepareInvestigations={['admin', 'billing_clerk'].includes(staff.role)}
         emergencyContent={<QueueTable rows={emergencyRows} emptyLabel={lang==='fr'?"Aucune visite d'urgence impayée.":'No unpaid emergency visits.'} insuranceByPatient={insuranceByPatient} lang={lang} cashierShiftOpen={Boolean(currentShift)} />}
         accountContent={<PatientAccountTab />}
         insuranceContent={insuranceContent}
