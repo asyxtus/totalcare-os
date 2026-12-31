@@ -29,6 +29,7 @@ interface Administration {
   notes?: string | null
   staff_name?: string | null
   correction?: Correction | null
+  correction_history?: Pick<Correction, 'kind' | 'status' | 'reason' | 'corrected_by_name' | 'created_at'>[]
 }
 interface ScheduledDose { id: string; due_at: string; status: string; medication_administration_id: string | null }
 interface LocationStock { id: string; name: string; location_type: string; allow_nurse_issue: boolean; available_quantity: number }
@@ -342,11 +343,11 @@ export default function MARTab({ admissionId, items, currentStaffRole, witnessOp
                         </span>
                         <span style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{a.administered_at ? new Date(a.administered_at).toLocaleString(t.locale) : '—'}</span>
                       </div>
-                      {correction && (
-                        <div style={{ marginTop: 5, padding: '6px 8px', background: 'var(--color-bg)', borderRadius: 'var(--radius-sm)', fontSize: 10, color: 'var(--color-text-secondary)' }}>
-                          {t.original}: {a.status} · {t.correctionReason}: {correction.reason} · {correction.corrected_by_name} · {new Date(correction.created_at).toLocaleString(t.locale)}
+                      {(a.correction_history ?? []).map((entry, correctionIndex) => (
+                        <div key={correctionIndex} style={{ marginTop: 5, padding: '6px 8px', background: 'var(--color-bg)', borderRadius: 'var(--radius-sm)', fontSize: 10, color: 'var(--color-text-secondary)' }}>
+                          {t.original}: {a.status} · {entry.kind === 'void' ? t.void : t.amend} · {t.correctionReason}: {entry.reason} · {entry.corrected_by_name} · {new Date(entry.created_at).toLocaleString(t.locale)}
                         </div>
-                      )}
+                      ))}
                       {canCorrect && effectiveStatus !== 'void' && (
                         <button type="button" onClick={() => setCorrectingFor(correctingFor === a.id ? null : a.id)} style={{ marginTop: 5, border: 0, background: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 10 }}>{t.correct}</button>
                       )}
