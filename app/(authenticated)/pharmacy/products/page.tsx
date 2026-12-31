@@ -59,8 +59,8 @@ export default async function ProductsPage() {
                 <ProductDispensingContentEditor
                   productId={p.id}
                   quantity={Number(p.dispensing_content_quantity ?? 1)}
-                  unit={p.dispensing_content_unit ?? p.unit}
-                  stockUnit={p.unit}
+                  unit={p.dispensing_content_unit ?? p.unit ?? 'unit'}
+                  stockUnit={p.unit ?? 'unit'}
                   canEdit={['admin','pharmacist'].includes(staff.role)}
                 />
               </div>
