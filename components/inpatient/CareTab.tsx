@@ -60,6 +60,8 @@ interface Product {
   dosageForm?: string | null
   isAntibiotic?: boolean
   onHand?: number
+  dispensingContentQuantity?: number
+  dispensingContentUnit?: string
 }
 interface Task { id: string; task_description: string; completed_at: string; staff_name: string }
 interface RxHistoryItem {
@@ -188,7 +190,14 @@ export default function CareTab({
                 {rxRows.length > 1 && <button type="button" onClick={() => setRxRows(rows => rows.filter((_, i) => i !== index))} style={{ border: 0, background: 'none', color: 'var(--color-critical-text)', cursor: 'pointer', fontSize: 11 }}>{t.remove}</button>}
               </div>
               {row.mode === 'catalog' ? (
-                <select value={row.productId} onChange={e => updateRow(index, { productId: e.target.value })} style={{ ...inputStyle, marginBottom: 8 }}>
+                <select value={row.productId} onChange={e => {
+                  const selected = products.find(product => product.id === e.target.value)
+                  updateRow(index, {
+                    productId: e.target.value,
+                    administrationUnit: selected?.dispensingContentUnit ?? 'unit',
+                    administrationQuantity: '1',
+                  })
+                }} style={{ ...inputStyle, marginBottom: 8 }}>
                   <option value="">{t.searchInventory}</option>
                   {products.map(p => {
                     const oos = (p.onHand ?? 0) <= 0
