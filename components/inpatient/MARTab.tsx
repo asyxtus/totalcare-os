@@ -76,7 +76,7 @@ const STR = {
     locale: 'fr-FR',
   },
   en: {
-    administered: 'Administered', refused: 'Refused', missed: 'Missed', pending: 'Due', void: 'Voided by correction',
+    administered: 'Administered', refused: 'Refused', missed: 'Missed', pending: 'Pending', voidStatus: 'Voided by correction',
     notYetDispensed: '⏳ Not yet issued — issue the medication from an authorized stock location first.',
     empty: 'No medications prescribed during this stay.',
     dispensedLine: (d: number) => 'Stock units issued: ' + d,
