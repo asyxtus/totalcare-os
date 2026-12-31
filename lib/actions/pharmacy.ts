@@ -320,3 +320,52 @@ export async function searchProductTemplates(query: string, drugClassId?: string
   if (error) return { error: error.message, data: [] }
   return { data: data ?? [] }
 }
+
+
+export async function createWardStockReplenishmentRequestAction(formData: FormData) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist', 'nurse', 'doctor'].includes(staff.role)) {
+    return { error: 'You are not authorized to request ward stock.' }
+  }
+  const supabase = await createClient()
+  const locationId = String(formData.get('location_id') || '')
+  const productId = String(formData.get('product_id') || '')
+  const quantity = Number(formData.get('quantity'))
+  const urgency = String(formData.get('urgency') || 'routine')
+  const reason = String(formData.get('reason') || '').trim()
+  if (!locationId || !productId) return { error: 'Select the destination and medication.' }
+  if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Requested quantity must be a positive whole number.' }
+  if (!['routine', 'urgent', 'emergency'].includes(urgency)) return { error: 'Select a valid urgency.' }
+  if (reason.length < 3) return { error: 'Enter a reason for the request.' }
+  const { error } = await supabase.rpc('create_ward_stock_replenishment_request', {
+    p_clinic_id: staff.clinicId,
+    p_location_id: locationId,
+    p_product_id: productId,
+    p_quantity: quantity,
+    p_urgency: urgency,
+    p_reason: reason,
+  })
+  if (error) return friendlyError('create_ward_stock_replenishment_request', 'Unable to submit the stock request.', error)
+  revalidatePath('/pharmacy/ward-stock')
+  return { success: true }
+}
+
+export async function dispatchWardStockReplenishmentRequestAction(requestId: string, formData: FormData) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist'].includes(staff.role)) return { error: 'Only pharmacy staff or an administrator may dispatch requests.' }
+  const batchId = String(formData.get('batch_id') || '')
+  const quantity = Number(formData.get('quantity'))
+  const notes = String(formData.get('notes') || '').trim()
+  if (!batchId) return { error: 'Select a central-pharmacy batch.' }
+  if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Dispatch quantity must be a positive whole number.' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('dispatch_ward_stock_replenishment_request', {
+    p_request_id: requestId,
+    p_batch_id: batchId,
+    p_quantity: quantity,
+    p_notes: notes || null,
+  })
+  if (error) return friendlyError('dispatch_ward_stock_replenishment_request', 'Unable to dispatch this request.', error)
+  revalidatePath('/pharmacy/ward-stock')
+  return { success: true }
+}
