@@ -457,7 +457,7 @@ export default function ConsultationForm({
   }, {})
 
   return (
-    <form action={handleSubmit}>
+    <form action={handleSubmit} className="consultation-editor">
       {/* Hidden SOAP fields */}
       <input type="hidden" name="subjective_notes" value={subjectiveWithRos} />
       <input type="hidden" name="examination_notes" value={objective} />
