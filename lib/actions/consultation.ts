@@ -5,6 +5,45 @@ import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { redirect } from 'next/navigation'
 
 export interface CompleteConsultationResult { error?: string; alreadyCompleted?: boolean }
+
+export async function saveConsultationDraft(input: {
+  visitId: string
+  consultationId: string
+  subjective: string
+  objective: string
+  diagnosis: string
+  diagnosisCode: string
+  treatmentPlan: string
+  diagnoses: ConsultationDiagnosisInput[]
+}): Promise<{ ok?: boolean; error?: string }> {
+  try {
+    const staff = await getCurrentStaff()
+    if (!['doctor', 'admin'].includes(staff.role)) return { error: 'Only a doctor or administrator can save this consultation draft.' }
+    const supabase = await createClient()
+    const { data: visit, error: visitError } = await supabase
+      .from('visits')
+      .select('clinic_id, status, assigned_doctor_id')
+      .eq('id', input.visitId)
+      .single()
+    if (visitError || !visit) return { error: 'Visit not found.' }
+    if (visit.status !== 'in_consultation') return { error: 'This consultation is no longer active.' }
+    if (visit.clinic_id !== staff.clinicId) return { error: 'Visit belongs to another clinic.' }
+    if (staff.role !== 'admin' && visit.assigned_doctor_id !== staff.staffId) return { error: 'Only the assigned doctor can save this draft.' }
+    const { error } = await supabase.rpc('save_consultation_diagnoses', {
+      p_clinic_id: staff.clinicId,
+      p_consultation_id: input.consultationId,
+      p_staff_id: staff.staffId,
+      p_subjective_notes: input.subjective || null,
+      p_examination_notes: input.objective || null,
+      p_treatment_plan: input.treatmentPlan || null,
+      p_diagnoses: input.diagnoses,
+    })
+    if (error) return { error: error.message }
+    return { ok: true }
+  } catch (error: any) {
+    return { error: error?.message ?? 'Unable to save consultation draft.' }
+  }
+}
 interface ConsultationDiagnosisInput { diagnosis: string; icd10Code: string | null; isPrimary: boolean; sequence: number }
 function parseDiagnoses(formData: FormData): ConsultationDiagnosisInput[] {
   const raw = formData.get('diagnoses_json')

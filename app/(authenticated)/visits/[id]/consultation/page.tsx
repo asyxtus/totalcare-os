@@ -235,7 +235,7 @@ export default async function ConsultationPage({
     : (lang === 'fr' ? 'Obésité classe III' : 'Obesity class III')
 
   return (
-    <div style={{ maxWidth: '640px' }}>
+    <div style={{ width: '100%', maxWidth: '1280px', margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <Link href="/dashboard" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '14px' }}>←</Link>
@@ -254,16 +254,6 @@ export default async function ConsultationPage({
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-          <Link
-            href={`/visits/${id}/consultation-note`}
-            style={{
-              fontSize: '12px', padding: '7px 12px', borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--color-border)', background: 'var(--color-surface)',
-              color: 'var(--color-text-primary)', textDecoration: 'none', whiteSpace: 'nowrap',
-            }}
-          >
-            {lang === 'fr' ? '📝 Voir / modifier la note SOAP' : '📝 View/Edit SOAP Note'}
-          </Link>
           <a
             href={`/print/clinical-summary/${id}`}
             target="_blank"

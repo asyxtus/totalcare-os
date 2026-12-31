@@ -2,8 +2,8 @@
 
 // components/ConsultationForm.tsx
 
-import { useState, useRef } from 'react'
-import { completeConsultation } from '@/lib/actions/consultation'
+import { useState, useRef, useEffect } from 'react'
+import { completeConsultation, saveConsultationDraft } from '@/lib/actions/consultation'
 import { useLang } from '@/lib/i18n/LangContext'
 import ReferralForm from '@/components/ReferralForm'
 
@@ -346,6 +346,31 @@ export default function ConsultationForm({
   const [selectedProcedureIds, setSelectedProcedureIds] = useState<string[]>([])
   const [admitPatient, setAdmitPatient] = useState(false)
   const [admissionReason, setAdmissionReason] = useState('')
+  const [draftSaveState, setDraftSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
+  const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const draftSaveSequence = useRef(0)
+
+  useEffect(() => {
+    if (submitting || alreadyCompleted) return
+    const sequence = ++draftSaveSequence.current
+    if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current)
+    draftSaveTimer.current = setTimeout(async () => {
+      setDraftSaveState('saving')
+      const primary = diagnoses.find(d => d.isPrimary) ?? diagnoses[0]
+      const result = await saveConsultationDraft({
+        visitId, consultationId, subjective: subjectiveWithRos, objective,
+        diagnosis: primary?.diagnosis ?? '', diagnosisCode: primary?.icd10Code ?? '',
+        treatmentPlan,
+        diagnoses: diagnoses.filter(d => d.diagnosis.trim()).map((d, index) => ({
+          diagnosis: d.diagnosis.trim(), icd10Code: d.icd10Code || null,
+          isPrimary: d.isPrimary, sequence: index + 1,
+        })),
+      })
+      if (sequence !== draftSaveSequence.current) return
+      setDraftSaveState(result.error ? 'error' : 'saved')
+    }, 1000)
+    return () => { if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current) }
+  }, [visitId, consultationId, subjectiveWithRos, objective, diagnoses, treatmentPlan, submitting, alreadyCompleted])
 
   function applyTemplate(templateId: string) {
     setSelectedTemplateId(templateId)
@@ -355,11 +380,8 @@ export default function ConsultationForm({
     const useEn = lang === 'en'
     setSubjective(useEn && tpl.subjective_prompt_en ? tpl.subjective_prompt_en : (tpl.subjective_prompt ?? ''))
     setObjective(useEn && tpl.objective_prompt_en ? tpl.objective_prompt_en : (tpl.objective_prompt ?? ''))
-    setDiagnoses(rows => {
-      const primary = rows.find(r => r.isPrimary) ?? rows[0]
-      if (!primary) return [{ diagnosis: useEn && tpl.assessment_prompt_en ? tpl.assessment_prompt_en : (tpl.assessment_prompt ?? ''), icd10Code: tpl.suggested_icd10_code ?? '', isPrimary: true }]
-      return rows.map(r => r.isPrimary ? { ...r, diagnosis: useEn && tpl.assessment_prompt_en ? tpl.assessment_prompt_en : (tpl.assessment_prompt ?? ''), icd10Code: tpl.suggested_icd10_code ?? r.icd10Code } : r)
-    })
+    // Template assessment prompts are guidance, not a confirmed diagnosis.
+    // The doctor must explicitly enter a diagnosis before it is recorded.
     setTreatmentPlan(useEn && tpl.plan_prompt_en ? tpl.plan_prompt_en : (tpl.plan_prompt ?? ''))
   }
 
@@ -433,6 +455,10 @@ export default function ConsultationForm({
       <input type="hidden" name="diagnoses_json" value={JSON.stringify(diagnoses.filter(d => d.diagnosis.trim()).map((d, i) => ({ ...d, sequence: i + 1 })))} />
       <input type="hidden" name="treatment_plan" value={treatmentPlan} />
 
+      <div aria-live="polite" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px', fontSize: '11px', color: draftSaveState === 'error' ? 'var(--color-critical-text)' : 'var(--color-text-secondary)' }}>
+        {draftSaveState === 'saving' ? (lang === 'fr' ? 'Enregistrement du brouillon…' : 'Saving draft…') : draftSaveState === 'error' ? (lang === 'fr' ? 'Brouillon non enregistré — modifiez un champ pour réessayer.' : 'Draft not saved — edit a field to retry.') : (lang === 'fr' ? '✓ Brouillon enregistré automatiquement' : '✓ Draft saved automatically')}
+      </div>
+
       {/* Template selector */}
       <div style={{ marginBottom: '1.25rem' }}>
         <label style={labelStyle}>{t.template}</label>
@@ -459,8 +485,8 @@ export default function ConsultationForm({
       <textarea value={subjective} onChange={e => setSubjective(e.target.value)} rows={3}
         placeholder={t.subjectivePh} style={{ ...inputStyle, resize: 'vertical', marginBottom: '1rem' }} />
 
-      <div style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '12px', marginBottom: '1rem' }}>
-        <p style={{ fontSize: '13px', fontWeight: 600, margin: '0 0 8px' }}>{lang === 'fr' ? 'Revue des systèmes (ROS)' : 'Review of Systems (ROS)'}</p>
+      <details style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '12px', marginBottom: '1rem' }}>
+        <summary style={{ fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>{lang === 'fr' ? 'Revue des systèmes (ROS) — facultatif' : 'Review of Systems (ROS) — optional'}</summary>
         <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>
           {lang === 'fr' ? 'Choisissez un statut pour chaque système évalué. Non évalué ne signifie pas normal.' : 'Choose a status for each system assessed. Not assessed does not mean normal.'}
         </p>
@@ -476,7 +502,7 @@ export default function ConsultationForm({
             <input value={row.details} onChange={e => setRosRows(current => ({ ...current, [system.key]: { ...row, details: e.target.value } }))} placeholder={lang === 'fr' ? 'Détails / symptômes' : 'Details / symptoms'} style={inputStyle} />
           </div>
         })}
-      </div>
+      </details>
 
       <p style={{ fontSize: '13px', fontWeight: 500, margin: '0 0 8px' }}>{t.objective}</p>
       <textarea value={objective} onChange={e => setObjective(e.target.value)} rows={3}
