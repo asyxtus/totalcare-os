@@ -4,10 +4,19 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { issueInpatientMedicationAction, recordMedicationAdministrationAction } from '@/lib/actions/inpatientCare'
+import { issueInpatientMedicationAction } from '@/lib/actions/inpatientCare'
+import { recordMedicationAdministrationAction } from '@/lib/actions/medicationAdministration'
 import { useLang } from '@/lib/i18n/LangContext'
 
-interface Administration { id: string; status: string; administered_at?: string | null; notes?: string | null; staff_name?: string | null }
+interface Administration {
+  id: string
+  status: string
+  administered_at?: string | null
+  administered_dose?: string | null
+  administered_route?: string | null
+  notes?: string | null
+  staff_name?: string | null
+}
 interface LocationStock { id: string; name: string; location_type: string; allow_nurse_issue: boolean; available_quantity: number }
 interface StaffOption { id: string; full_name: string }
 interface PrescriptionItem {
@@ -34,14 +43,16 @@ const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
 const STR = {
   fr: {
     administered: 'Administré',
-    notYetDispensed: '⏳ Pas encore délivré par la pharmacie — « Administré » est désactivé en attendant.',
+    notYetDispensed: '⏳ Pas encore délivré — délivrez d’abord le médicament depuis un stock autorisé.',
     notDispensedSuffix: ' (pas encore délivré)',
     empty: 'Aucun médicament prescrit pendant ce séjour.',
     dispensedLine: (d: number, a: number) => `Délivré ${d} · Administré ${a}`,
-    awaitingLine: (d: number, a: number) => `⏳ En attente de la pharmacie — ${d} délivré(s), ${a} déjà administré(s)`,
+    awaitingLine: (d: number, a: number) => `⏳ ${d} délivré(s), ${a} déjà administré(s)`,
     log: 'Enregistrer',
     logAdministration: 'Enregistrer une administration',
-    notesPh: 'Notes (optionnel)',
+    notesPh: 'Motif / notes (requis si refusé ou manqué)',
+    dose: 'Dose réellement administrée',
+    route: 'Voie réellement utilisée',
     refused: 'Refusé',
     missed: 'Manqué',
     statusLabel: { administered: 'administré', refused: 'refusé', missed: 'manqué' } as Record<string, string>,
@@ -49,14 +60,16 @@ const STR = {
   },
   en: {
     administered: 'Administered',
-    notYetDispensed: '⏳ Not yet dispensed by pharmacy — «Administered» is disabled until then.',
-    notDispensedSuffix: ' (not yet dispensed)',
+    notYetDispensed: '⏳ Not yet issued — issue the medication from an authorized stock location first.',
+    notDispensedSuffix: ' (not yet issued)',
     empty: 'No medications prescribed during this stay.',
-    dispensedLine: (d: number, a: number) => `Dispensed ${d} · Administered ${a}`,
-    awaitingLine: (d: number, a: number) => `⏳ Awaiting pharmacy — ${d} dispensed, ${a} already administered`,
+    dispensedLine: (d: number, a: number) => `Issued ${d} · Administered ${a}`,
+    awaitingLine: (d: number, a: number) => `⏳ ${d} issued, ${a} already administered`,
     log: 'Record',
     logAdministration: 'Record administration',
-    notesPh: 'Notes (optional)',
+    notesPh: 'Reason / notes (required if refused or missed)',
+    dose: 'Actual dose administered',
+    route: 'Actual route used',
     refused: 'Refused',
     missed: 'Missed',
     statusLabel: { administered: 'administered', refused: 'refused', missed: 'missed' } as Record<string, string>,
@@ -65,8 +78,8 @@ const STR = {
 } as const
 
 function LogAdministrationForm({
-  admissionId, itemId, onDone, canLogAdministered,
-}: { admissionId: string; itemId: string; onDone: () => void; canLogAdministered: boolean }) {
+  admissionId, item, onDone, canLogAdministered,
+}: { admissionId: string; item: PrescriptionItem; onDone: () => void; canLogAdministered: boolean }) {
   const lang = useLang()
   const t = STR[lang]
   const router = useRouter()
@@ -76,7 +89,7 @@ function LogAdministrationForm({
   async function handleSubmit(formData: FormData) {
     setError(null)
     setSubmitting(true)
-    const result = await recordMedicationAdministrationAction(admissionId, itemId, formData)
+    const result = await recordMedicationAdministrationAction(admissionId, item.id, formData)
     if (result && 'error' in result && result.error) {
       setError(result.error)
       setSubmitting(false)
@@ -87,24 +100,34 @@ function LogAdministrationForm({
   }
 
   return (
-    <form action={handleSubmit} style={{ display: 'flex', gap: '6px', alignItems: 'center', padding: '8px 0', flexWrap: 'wrap' }}>
-      <select name="status" defaultValue={canLogAdministered ? 'administered' : 'missed'} style={{ fontSize: '12px', padding: '5px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }}>
-        <option value="administered" disabled={!canLogAdministered}>
-          {t.administered}{canLogAdministered ? '' : t.notDispensedSuffix}
-        </option>
-        <option value="refused">{t.refused}</option>
-        <option value="missed">{t.missed}</option>
-      </select>
-      <input name="notes" placeholder={t.notesPh} style={{ fontSize: '12px', padding: '5px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)', flex: 1, minWidth: '120px' }} />
-      <button type="submit" disabled={submitting} style={{ fontSize: '11px', padding: '5px 12px', borderRadius: 'var(--radius-sm)', border: 'none', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>
+    <form action={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '7px', alignItems: 'end', padding: '9px 0' }}>
+      <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+        {lang === 'fr' ? 'Statut' : 'Status'}
+        <select name="status" defaultValue={canLogAdministered ? 'administered' : 'missed'} style={{ display: 'block', width: '100%', marginTop: '3px', fontSize: '12px', padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }}>
+          <option value="administered" disabled={!canLogAdministered}>{t.administered}{canLogAdministered ? '' : t.notDispensedSuffix}</option>
+          <option value="refused">{t.refused}</option>
+          <option value="missed">{t.missed}</option>
+        </select>
+      </label>
+      <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+        {t.dose}
+        <input name="administered_dose" defaultValue={item.dose ?? ''} placeholder={item.dose ?? 'e.g. 500 mg'} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: '3px', fontSize: '12px', padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
+      </label>
+      <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+        {t.route}
+        <input name="administered_route" defaultValue={item.route ?? ''} placeholder={item.route ?? 'PO / IV / IM'} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: '3px', fontSize: '12px', padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
+      </label>
+      <label style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+        {t.notesPh}
+        <input name="notes" placeholder={t.notesPh} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: '3px', fontSize: '12px', padding: '6px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
+      </label>
+      {!canLogAdministered && (
+        <span style={{ gridColumn: '1 / -1', fontSize: '10px', color: 'var(--color-warning-text)' }}>{t.notYetDispensed}</span>
+      )}
+      {error && <span style={{ gridColumn: '1 / -1', fontSize: '10px', color: 'var(--color-critical-text)' }}>{error}</span>}
+      <button type="submit" disabled={submitting} style={{ gridColumn: '1 / -1', fontSize: '11px', padding: '7px 12px', borderRadius: 'var(--radius-sm)', border: 'none', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>
         {submitting ? '…' : t.log}
       </button>
-      {!canLogAdministered && (
-        <span style={{ fontSize: '10px', color: 'var(--color-warning-text)', width: '100%' }}>
-          {t.notYetDispensed}
-        </span>
-      )}
-      {error && <span style={{ fontSize: '10px', color: 'var(--color-critical-text)', width: '100%' }}>{error}</span>}
     </form>
   )
 }
@@ -192,8 +215,8 @@ function IssueFromWardStockForm({
       {error && <p style={{ gridColumn: '1 / -1', fontSize: '10px', color: 'var(--color-critical-text)', margin: 0 }}>{error}</p>}
       <p style={{ gridColumn: '1 / -1', fontSize: '10px', color: 'var(--color-text-secondary)', margin: 0 }}>
         {lang === 'fr'
-          ? 'La délivrance déduit le lot, crée une seule charge patient et rend la dose disponible dans le dossier d’administration.'
-          : 'Issuing deducts the batch, creates one patient charge and makes the supply available in the medication administration record.'}
+          ? 'La délivrance déduit le lot et crée la charge patient. Chaque dose administrée sera ensuite liée à cette délivrance dans le dossier MAR.'
+          : 'Issuing deducts the batch and creates the patient charge. Each administered dose is then linked to this supply in the MAR.'}
       </p>
     </form>
   )
@@ -210,6 +233,7 @@ export default function MARTab({
   const lang = useLang()
   const t = STR[lang]
   const [loggingFor, setLoggingFor] = useState<string | null>(null)
+  const canRecordAdministration = ['admin','nurse','doctor'].includes(currentStaffRole)
 
   if (items.length === 0) {
     return <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{t.empty}</p>
@@ -221,50 +245,55 @@ export default function MARTab({
         const administeredCount = item.administrations.filter((a) => a.status === 'administered').length
         const canLogAdministered = administeredCount < item.dispensed_total
         return (
-        <div key={item.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '10px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-            <div>
-              <p style={{ fontSize: '13px', fontWeight: 600, margin: 0 }}>{item.drug_display_name}</p>
-              <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>
-                {[item.dose, item.route, item.frequency].filter(Boolean).join(' · ') || '—'}
-              </p>
-              <p style={{ fontSize: '11px', margin: '4px 0 0', color: canLogAdministered ? 'var(--color-text-secondary)' : 'var(--color-warning-text)' }}>
-                {canLogAdministered
-                  ? t.dispensedLine(item.dispensed_total, administeredCount)
-                  : t.awaitingLine(item.dispensed_total, administeredCount)}
-              </p>
+          <div key={item.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+              <div>
+                <p style={{ fontSize: '13px', fontWeight: 600, margin: 0 }}>{item.drug_display_name}</p>
+                <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>
+                  {[item.dose, item.route, item.frequency].filter(Boolean).join(' · ') || '—'}
+                </p>
+                <p style={{ fontSize: '11px', margin: '4px 0 0', color: canLogAdministered ? 'var(--color-text-secondary)' : 'var(--color-warning-text)' }}>
+                  {canLogAdministered
+                    ? t.dispensedLine(item.dispensed_total, administeredCount)
+                    : t.awaitingLine(item.dispensed_total, administeredCount)}
+                </p>
+              </div>
+              {canRecordAdministration && (
+                <button onClick={() => setLoggingFor((l) => l === item.id ? null : item.id)} style={{
+                  fontSize: '11px', padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: 'none',
+                  background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer',
+                }}>
+                  {t.logAdministration}
+                </button>
+              )}
             </div>
-            <button onClick={() => setLoggingFor((l) => l === item.id ? null : item.id)} style={{
-              fontSize: '11px', padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: 'none',
-              background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer',
-            }}>
-              {t.logAdministration}
-            </button>
+
+            <IssueFromWardStockForm admissionId={admissionId} item={item} currentStaffRole={currentStaffRole} witnessOptions={witnessOptions} />
+
+            {loggingFor === item.id && canRecordAdministration && (
+              <LogAdministrationForm admissionId={admissionId} item={item} onDone={() => setLoggingFor(null)} canLogAdministered={canLogAdministered} />
+            )}
+
+            {item.administrations.length > 0 && (
+              <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid var(--color-border-subtle)' }}>
+                {item.administrations.map((a) => {
+                  const colors = STATUS_COLORS[a.status] ?? STATUS_COLORS.administered
+                  return (
+                    <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '12px', padding: '4px 0' }}>
+                      <span>
+                        <span style={{ padding: '1px 8px', borderRadius: '999px', background: colors.bg, color: colors.text, marginRight: '6px', fontSize: '11px' }}>{t.statusLabel[a.status] ?? a.status}</span>
+                        {a.staff_name}
+                        {a.administered_dose ? ` · ${a.administered_dose}` : ''}
+                        {a.administered_route ? ` · ${a.administered_route}` : ''}
+                        {a.notes ? ` — ${a.notes}` : ''}
+                      </span>
+                      <span style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{a.administered_at ? new Date(a.administered_at).toLocaleString(t.locale) : '—'}</span>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
-
-          <IssueFromWardStockForm admissionId={admissionId} item={item} currentStaffRole={currentStaffRole} witnessOptions={witnessOptions} />
-
-          {loggingFor === item.id && (
-            <LogAdministrationForm admissionId={admissionId} itemId={item.id} onDone={() => setLoggingFor(null)} canLogAdministered={canLogAdministered} />
-          )}
-
-          {item.administrations.length > 0 && (
-            <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid var(--color-border-subtle)' }}>
-              {item.administrations.map((a) => {
-                const colors = STATUS_COLORS[a.status] ?? STATUS_COLORS.administered
-                return (
-                  <div key={a.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', padding: '3px 0' }}>
-                    <span>
-                      <span style={{ padding: '1px 8px', borderRadius: '999px', background: colors.bg, color: colors.text, marginRight: '6px', fontSize: '11px' }}>{t.statusLabel[a.status] ?? a.status}</span>
-                      {a.staff_name}{a.notes ? ` — ${a.notes}` : ''}
-                    </span>
-                    <span style={{ color: 'var(--color-text-secondary)' }}>{a.administered_at ? new Date(a.administered_at).toLocaleString(t.locale) : '—'}</span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
         )
       })}
     </div>
