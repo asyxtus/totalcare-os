@@ -87,7 +87,7 @@ export default async function WardStockPage() {
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-        <Link href={staff.role === "nurse" ? "/nursing" : "/pharmacy"} style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '13px' }}>← {staff.preferredLanguage === 'fr' ? 'Pharmacie' : 'Pharmacy'}</Link>
+        <Link href={staff.role === "nurse" ? "/nursing" : "/pharmacy"} style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '13px' }}>← {staff.role === 'nurse' ? (staff.preferredLanguage === 'fr' ? 'Soins infirmiers' : 'Nursing') : (staff.preferredLanguage === 'fr' ? 'Pharmacie' : 'Pharmacy')}</Link>
       </div>
       <h1 style={{ fontSize: '18px', fontWeight: 600, margin: '0 0 4px' }}>{staff.preferredLanguage === 'fr' ? 'Stock des services et urgences' : 'Ward & emergency stock'}</h1>
       <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '0 0 16px' }}>
@@ -114,7 +114,7 @@ export default async function WardStockPage() {
         canReceive={['admin','pharmacist','nurse'].includes(staff.role)}
       />
       <StockReplenishmentWorkspace
-        locations={(locations ?? []).filter(location => ['ward','emergency'].includes(location.location_type)).map(location => ({
+        locations={(locations ?? []).filter(location => ['ward','emergency'].includes(location.location_type) && (staff.role !== 'nurse' || location.allow_nurse_issue)).map(location => ({
           id: location.id, name: location.name, location_type: location.location_type, allow_nurse_issue: location.allow_nurse_issue,
         }))}
         products={(productRows ?? []).map(product => ({ id: product.id, name: product.name, unit: product.unit }))}
