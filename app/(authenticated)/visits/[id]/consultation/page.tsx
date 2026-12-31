@@ -275,8 +275,8 @@ export default async function ConsultationPage({
         </div>
       </div>
 
-      <div className="consultation-workspace">
-        <aside className="consultation-context" aria-label={lang === 'fr' ? 'Contexte du patient' : 'Patient context'}>
+      <div className="consultation-workspace" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: '16px', alignItems: 'start' }}>
+        <aside className="consultation-context" aria-label={lang === 'fr' ? 'Contexte du patient' : 'Patient context'} style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       {patient?.allergies && (
         <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '10px', fontSize: '13px', fontWeight: 500 }}>
           ⚠ Allergies : {patient.allergies}
@@ -344,7 +344,7 @@ export default async function ConsultationPage({
       </div>
 
         </aside>
-        <main className="consultation-editor">
+        <main className="consultation-editor" style={{ minWidth: 0 }}>
       <ConsultationForm
         visitId={id}
         consultationId={consultationId}
@@ -375,12 +375,6 @@ export default async function ConsultationPage({
       />
         </main>
       </div>
-      <style jsx>{`
-        .consultation-workspace { display: grid; grid-template-columns: minmax(280px, 0.82fr) minmax(0, 1.8fr); gap: 16px; align-items: start; }
-        .consultation-context { min-width: 0; display: flex; flex-direction: column; gap: 0; }
-        .consultation-editor { min-width: 0; }
-        @media (max-width: 900px) { .consultation-workspace { grid-template-columns: minmax(0, 1fr); } }
-      `}</style>
     </div>
   )
 }
