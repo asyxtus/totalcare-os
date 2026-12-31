@@ -75,6 +75,8 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
       : Number.parseInt(String(row.duration_days), 10)
     const administrationQuantity = Number(row.administration_quantity)
     const administrationUnit = typeof row.administration_unit === 'string' ? row.administration_unit.trim() : ''
+    const frequency = typeof row.frequency === 'string' ? row.frequency.trim() : ''
+    const isPrn = /prn|as needed|au besoin/i.test(frequency)
     const scheduledTimes = Array.isArray(row.scheduled_times)
       ? [...new Set(row.scheduled_times.map((value: unknown) => String(value).trim()).filter(Boolean))]
       : typeof row.scheduled_times === 'string'
@@ -88,13 +90,14 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
     if (!Number.isFinite(administrationQuantity) || administrationQuantity <= 0 || !administrationUnit) return { error: `Médicament ${index + 1} : dose administrée par prise et unité requises.` }
     if (scheduledTimes.length > 8 || scheduledTimes.some((time: string) => !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time))) return { error: `Médicament ${index + 1} : horaires invalides (HH:MM, 24 h).` }
     if (scheduledTimes.length > 0 && (!durationDays || !/^\d{4}-\d{2}-\d{2}$/.test(scheduleStartDate))) return { error: `Médicament ${index + 1} : date de début et durée requises pour planifier les prises.` }
+    if (frequency && !isPrn && scheduledTimes.length === 0) return { error: `Médicament ${index + 1} : ajoutez les heures de prise ou indiquez explicitement PRN / si besoin.` }
 
     items.push({
       product_id: productId,
       freetext_name: freetextName,
       dose: typeof row.dose === 'string' ? row.dose.trim() : '',
       route: typeof row.route === 'string' ? row.route.trim() : 'PO',
-      frequency: typeof row.frequency === 'string' ? row.frequency.trim() : '',
+      frequency,
       duration_days: durationDays == null ? '' : String(durationDays),
       administration_quantity: administrationQuantity,
       administration_unit: administrationUnit,
