@@ -5,7 +5,7 @@
 import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
-import { LayoutDashboard, Siren, ConciergeBell, HeartPulse, Stethoscope, Users, Pill, Microscope, ScanLine, Receipt, Wallet, BedDouble, ShieldCheck, BookOpen, RefreshCw, ClipboardCheck, CalendarDays, type LucideIcon } from 'lucide-react'
+import { LayoutDashboard, Siren, ConciergeBell, HeartPulse, Stethoscope, Users, Pill, Microscope, ScanLine, Receipt, Wallet, BedDouble, ShieldCheck, BookOpen, Package, RefreshCw, ClipboardCheck, CalendarDays, type LucideIcon } from 'lucide-react'
 import { useNetworkStatus, usePendingSyncCount, useBlockedSyncCount } from '@/lib/hooks/useNetworkStatus'
 import PreferenceToggles from '@/components/PreferenceToggles'
 import RoleSwitcher from '@/components/RoleSwitcher'
@@ -28,6 +28,7 @@ const NAV_ITEMS: { href:string; labelFr:string; labelEn:string; icon:LucideIcon;
   { href:'/doctor', labelFr:'Médecin', labelEn:'Doctor', icon:Stethoscope, roles:['admin','doctor'] },
   { href:'/patients', labelFr:'Patients', labelEn:'Patients', icon:Users, roles:['admin','doctor','nurse','receptionist'] },
   { href:'/pharmacy', labelFr:'Pharmacie', labelEn:'Pharmacy', icon:Pill, roles:['admin','pharmacist'] },
+  { href:'/pharmacy/ward-stock', labelFr:'Stock des services', labelEn:'Ward & emergency stock', icon:Package, roles:['admin','pharmacist','nurse'] },
   { href:'/laboratory', labelFr:'Laboratoire', labelEn:'Laboratory', icon:Microscope, roles:['admin','lab_technician'] },
   { href:'/offline-lab.html', labelFr:'Labo hors ligne', labelEn:'Offline Lab', icon:Microscope, roles:['admin','doctor'] },
   { href:'/imaging', labelFr:'Imagerie', labelEn:'Imaging', icon:ScanLine, roles:['admin','doctor','lab_technician'] },
