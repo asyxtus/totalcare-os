@@ -5,7 +5,7 @@
 import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
-import { LayoutDashboard, Siren, ConciergeBell, HeartPulse, Stethoscope, Users, Pill, Microscope, ScanLine, Receipt, BedDouble, ShieldCheck, BookOpen, RefreshCw, ClipboardCheck, CalendarDays, type LucideIcon } from 'lucide-react'
+import { LayoutDashboard, Siren, ConciergeBell, HeartPulse, Stethoscope, Users, Pill, Microscope, ScanLine, Receipt, Wallet, BedDouble, ShieldCheck, BookOpen, RefreshCw, ClipboardCheck, CalendarDays, type LucideIcon } from 'lucide-react'
 import { useNetworkStatus, usePendingSyncCount, useBlockedSyncCount } from '@/lib/hooks/useNetworkStatus'
 import PreferenceToggles from '@/components/PreferenceToggles'
 import RoleSwitcher from '@/components/RoleSwitcher'
@@ -32,6 +32,7 @@ const NAV_ITEMS: { href:string; labelFr:string; labelEn:string; icon:LucideIcon;
   { href:'/offline-lab.html', labelFr:'Labo hors ligne', labelEn:'Offline Lab', icon:Microscope, roles:['admin','doctor'] },
   { href:'/imaging', labelFr:'Imagerie', labelEn:'Imaging', icon:ScanLine, roles:['admin','doctor','lab_technician'] },
   { href:'/billing', labelFr:'Facturation', labelEn:'Billing', icon:Receipt, roles:['admin','receptionist','billing_clerk'] },
+  { href:'/financial', labelFr:'Contrôle financier', labelEn:'Financial Control', icon:Wallet, roles:['admin'] },
   { href:'/admissions', labelFr:'Admissions', labelEn:'Admissions', icon:BedDouble, roles:['admin','nurse','doctor'] },
   { href:'/admin', labelFr:'Administration', labelEn:'Administration', icon:ShieldCheck, roles:['admin','auditor'] },
   { href:'/sync', labelFr:'Synchronisation', labelEn:'Sync Center', icon:RefreshCw, roles:['admin','doctor','nurse','receptionist','billing_clerk','auditor'] },
