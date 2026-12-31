@@ -6,6 +6,7 @@ import PaymentCorrectionControls from '@/components/PaymentCorrectionControls'
 
 type PaymentTransaction = {
   id: string
+  invoice_id?: string | null
   total_amount_xaf: number
   status: string
   created_at: string
