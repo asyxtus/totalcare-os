@@ -7,6 +7,7 @@ import { StatCard, StatCardRow } from '@/components/dashboard/StatCard'
 import OpenShiftForm from '@/components/OpenShiftForm'
 import CloseShiftForm from '@/components/CloseShiftForm'
 import BillingTabs from '@/components/BillingTabs'
+import InvestigationBillingQueue from '@/components/InvestigationBillingQueue'
 import CashierCollectForm from '@/components/CashierCollectForm'
 import DiscountApprovalRow from '@/components/DiscountApprovalRow'
 import ShiftVarianceRow from '@/components/ShiftVarianceRow'
@@ -44,6 +45,60 @@ export default async function BillingPage() {
     .eq('status', 'open')
     .maybeSingle()
   if (shiftError) rpcErrors.push(`cashier_shifts lookup: ${shiftError.message}`)
+
+  // Doctor-ordered investigations awaiting a cashier's selection and bill preparation.
+  // Keep this queue clinic-scoped and exclude completed/cancelled items.
+  const { data: pendingLabItems, error: pendingLabItemsError } = await supabase
+    .from('lab_order_items')
+    .select('id,item_type,status,billing_status,service_charge_id,lab_panel_id,lab_test_catalog_id,external_test_name,service_charges(amount_xaf,patient_portion_xaf,patient_paid_xaf,payment_reconciliation_required),lab_panels(name_fr,name_en),lab_test_catalog(name_fr,name_en),lab_orders!inner(id,visit_id,clinic_id,billing_mode,ordered_at,visits!inner(id,is_emergency,patients!inner(id,full_name,patient_code)))')
+    .eq('clinic_id', staff.clinicId)
+    .eq('status', 'pending')
+    .in('billing_status', ['pending_payment', 'deferred'])
+    .order('created_at', { ascending: true })
+  if (pendingLabItemsError) rpcErrors.push(`pending investigation billing queue: ${pendingLabItemsError.message}`)
+
+  const [{ data: labTestPrices }, { data: labPanelPrices }] = await Promise.all([
+    supabase.from('clinic_lab_tests').select('id,price_xaf').eq('clinic_id', staff.clinicId).eq('is_active', true),
+    supabase.from('clinic_lab_panels').select('id,price_xaf').eq('clinic_id', staff.clinicId).eq('is_active', true),
+  ])
+  const labTestPriceById = new Map((labTestPrices ?? []).map((row: any) => [row.id, Number(row.price_xaf ?? 0)]))
+  const labPanelPriceById = new Map((labPanelPrices ?? []).map((row: any) => [row.id, Number(row.price_xaf ?? 0)]))
+  const investigationRowsByVisit = new Map<string, any>()
+  for (const item of (pendingLabItems ?? []) as any[]) {
+    const order = Array.isArray(item.lab_orders) ? item.lab_orders[0] : item.lab_orders
+    const visit = Array.isArray(order?.visits) ? order.visits[0] : order?.visits
+    const patient = Array.isArray(visit?.patients) ? visit.patients[0] : visit?.patients
+    if (!order?.visit_id || !patient?.id) continue
+    const row = investigationRowsByVisit.get(order.visit_id) ?? {
+      visitId: order.visit_id,
+      patientId: patient.id,
+      patientName: patient.full_name,
+      patientCode: patient.patient_code,
+      isEmergency: Boolean(visit.is_emergency),
+      items: [],
+    }
+    const charge = Array.isArray(item.service_charges) ? item.service_charges[0] : item.service_charges
+    const catalogPrice = item.item_type === 'panel'
+      ? labPanelPriceById.get(item.lab_panel_id)
+      : labTestPriceById.get(item.lab_test_catalog_id)
+    const grossPrice = Number(charge?.amount_xaf ?? catalogPrice ?? 0)
+    const patientPortion = Number(charge?.patient_portion_xaf ?? grossPrice)
+    const paid = Number(charge?.patient_paid_xaf ?? 0)
+    const name = item.external_test_name
+      || (item.item_type === 'panel' ? item.lab_panels?.name_fr || item.lab_panels?.name_en : item.lab_test_catalog?.name_fr || item.lab_test_catalog?.name_en)
+      || (lang === 'fr' ? 'Examen de laboratoire' : 'Laboratory investigation')
+    row.items.push({
+      id: item.id,
+      status: item.status,
+      billing_status: item.billing_status,
+      item_type: item.item_type,
+      price_xaf: Math.max(0, patientPortion - paid),
+      payment_reconciliation_required: Boolean(charge?.payment_reconciliation_required),
+      name,
+    })
+    investigationRowsByVisit.set(order.visit_id, row)
+  }
+  const investigationBillingRows = [...investigationRowsByVisit.values()]
 
   // Expected amounts are calculated from completed payment splits, not from
   // the payment header's method (which may be mixed or funded by a deposit).
@@ -861,6 +916,7 @@ export default async function BillingPage() {
       <BillingTabs
         lang={staff.preferredLanguage}
         queueContent={<QueueTable rows={queueRows ?? []} insuranceByPatient={insuranceByPatient} lang={lang} cashierShiftOpen={Boolean(currentShift)} />}
+        investigationsContent={<InvestigationBillingQueue rows={investigationBillingRows} lang={lang} canPrepare={['admin', 'billing_clerk'].includes(staff.role)} />}
         emergencyContent={<QueueTable rows={emergencyRows} emptyLabel={lang==='fr'?"Aucune visite d'urgence impayée.":'No unpaid emergency visits.'} insuranceByPatient={insuranceByPatient} lang={lang} cashierShiftOpen={Boolean(currentShift)} />}
         accountContent={<PatientAccountTab />}
         insuranceContent={insuranceContent}
