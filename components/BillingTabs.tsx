@@ -5,17 +5,18 @@
 
 import { useMemo, useState } from 'react'
 import {
-  ListOrdered, Siren, UserSearch, ShieldPlus, BadgeCheck,
+  ListOrdered, Siren, UserSearch, ShieldPlus, BadgeCheck, FlaskConical,
   Scale, TrendingUp, ReceiptText, Clock, Wallet, Settings2,
 } from 'lucide-react'
 import { TabBar, type TabDef } from './ui'
 
-type BillingTab = 'queue' | 'emergency' | 'account' | 'insurance' | 'aging' | 'approvals' | 'reconciliation' | 'legacyReconciliation' | 'accounts' | 'expenses' | 'revenue' | 'receipts'
+type BillingTab = 'queue' | 'investigations' | 'emergency' | 'account' | 'insurance' | 'aging' | 'approvals' | 'reconciliation' | 'legacyReconciliation' | 'accounts' | 'expenses' | 'revenue' | 'receipts'
 type BillingArea = 'cashier' | 'insurance' | 'controls' | 'finance'
 
 interface Props {
   lang?: 'fr' | 'en'
   queueContent: React.ReactNode
+  investigationsContent: React.ReactNode
   emergencyContent: React.ReactNode
   accountContent: React.ReactNode
   insuranceContent: React.ReactNode
@@ -31,7 +32,7 @@ interface Props {
 }
 
 export default function BillingTabs({
-  lang = 'fr', queueContent, emergencyContent, accountContent, insuranceContent, agingContent,
+  lang = 'fr', queueContent, investigationsContent, emergencyContent, accountContent, insuranceContent, agingContent,
   approvalsContent, reconciliationContent, legacyReconciliationContent, financialAccountsContent, expensesContent, revenueContent,
   receiptsContent, showLegacyReconciliation,
 }: Props) {
@@ -41,6 +42,7 @@ export default function BillingTabs({
 
   const contentByTab: Record<BillingTab, React.ReactNode> = {
     queue: queueContent,
+    investigations: investigationsContent,
     emergency: emergencyContent,
     account: accountContent,
     insurance: insuranceContent,
@@ -64,6 +66,7 @@ export default function BillingTabs({
       icon: Wallet,
       tabs: [
         { id: 'queue' as const, label: fr ? 'File de caisse' : 'Payment queue', icon: ListOrdered },
+        { id: 'investigations' as const, label: fr ? 'Examens à facturer' : 'Investigations', icon: FlaskConical },
         { id: 'emergency' as const, label: fr ? 'Urgences' : 'Emergency', icon: Siren },
         { id: 'account' as const, label: fr ? 'Comptes patients' : 'Patient accounts', icon: UserSearch },
         { id: 'receipts' as const, label: fr ? 'Reçus' : 'Receipts', icon: ReceiptText },
