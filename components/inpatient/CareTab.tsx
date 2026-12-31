@@ -15,7 +15,8 @@ const STR = {
     fromCatalog: '← Choisir depuis le catalogue', offCatalog: 'Médicament hors catalogue →',
     dose: 'Dose', dosePh: 'ex. 500 mg', route: 'Voie', topical: 'Topique',
     frequency: 'Fréquence', freqPh: 'ex. 2 fois/jour',
-    duration: 'Durée (jours)', quantity: 'Quantité *', instructions: 'Instructions',
+    duration: 'Durée (jours)', quantity: 'Quantité de stock / boîtes *', instructions: 'Instructions',
+    administrationQuantity: 'Quantité par prise', administrationUnit: 'Unité de prise', scheduledTimes: 'Heures prévues (HH:MM, séparées par des virgules)', scheduleStartDate: 'Début du traitement',
     addMedication: '+ Ajouter un médicament',
     remove: 'Retirer',
     rxSent: 'Ordonnance groupée envoyée à la pharmacie.',
@@ -36,7 +37,8 @@ const STR = {
     fromCatalog: '← Choose from catalog', offCatalog: 'Off-catalog medication →',
     dose: 'Dose', dosePh: 'e.g. 500 mg', route: 'Route', topical: 'Topical',
     frequency: 'Frequency', freqPh: 'e.g. twice daily',
-    duration: 'Duration (days)', quantity: 'Quantity *', instructions: 'Instructions',
+    duration: 'Duration (days)', quantity: 'Stock quantity / packs *', instructions: 'Instructions',
+    administrationQuantity: 'Quantity per dose', administrationUnit: 'Dose unit', scheduledTimes: 'Scheduled times (HH:MM, comma-separated)', scheduleStartDate: 'Schedule start date',
     addMedication: '+ Add another medication',
     remove: 'Remove',
     rxSent: 'Grouped prescription sent to pharmacy.',
@@ -83,11 +85,20 @@ interface RxRow {
   frequency: string
   durationDays: string
   quantity: string
+  administrationQuantity: string
+  administrationUnit: string
+  scheduledTimes: string
+  scheduleStartDate: string
   instructions: string
+}
+const localDate = () => {
+  const d = new Date()
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
 }
 const emptyRow = (): RxRow => ({
   mode: 'catalog', productId: '', freetextName: '', dose: '', route: 'PO',
-  frequency: '', durationDays: '', quantity: '', instructions: '',
+  frequency: '', durationDays: '', quantity: '', administrationQuantity: '1',
+  administrationUnit: 'unit', scheduledTimes: '', scheduleStartDate: localDate(), instructions: '',
 })
 
 export default function CareTab({
@@ -133,6 +144,10 @@ export default function CareTab({
       duration_days: row.durationDays,
       instructions: row.instructions.trim(),
       quantity: row.quantity,
+      administration_quantity: row.administrationQuantity,
+      administration_unit: row.administrationUnit,
+      scheduled_times: row.scheduledTimes.split(',').map(value => value.trim()).filter(Boolean),
+      schedule_start_date: row.scheduleStartDate,
     }))))
     const result = await createInpatientPrescriptionAction(admissionId, formData)
     if (result && 'error' in result && result.error) {
@@ -193,6 +208,10 @@ export default function CareTab({
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.frequency}<input value={row.frequency} onChange={e => updateRow(index, { frequency: e.target.value })} placeholder={t.freqPh} style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.duration}<input value={row.durationDays} onChange={e => updateRow(index, { durationDays: e.target.value })} type="number" min="1" style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.quantity}<input value={row.quantity} onChange={e => updateRow(index, { quantity: e.target.value })} type="number" min="1" required style={inputStyle} /></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.administrationQuantity}<input value={row.administrationQuantity} onChange={e => updateRow(index, { administrationQuantity: e.target.value })} type="number" min="0.001" step="0.001" required style={inputStyle} /></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.administrationUnit}<input value={row.administrationUnit} onChange={e => updateRow(index, { administrationUnit: e.target.value })} placeholder="tablet, mL, mg, vial…" required style={inputStyle} /></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)', gridColumn: '1 / -1' }}>{t.scheduledTimes}<input value={row.scheduledTimes} onChange={e => updateRow(index, { scheduledTimes: e.target.value })} placeholder="08:00, 14:00, 20:00 (leave blank for PRN)" style={inputStyle} /></label>
+                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.scheduleStartDate}<input value={row.scheduleStartDate} onChange={e => updateRow(index, { scheduleStartDate: e.target.value })} type="date" style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.instructions}<input value={row.instructions} onChange={e => updateRow(index, { instructions: e.target.value })} style={inputStyle} /></label>
               </div>
             </div>
