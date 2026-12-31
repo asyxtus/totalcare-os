@@ -28,7 +28,7 @@ export default async function MyConsultationsPage() {
     .order('started_at', { ascending: false })
 
   return (
-    <div style={{ maxWidth: '1000px' }}>
+    <div className="page-stack consultation-history" style={{ maxWidth: '1000px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 20, flexWrap: 'wrap' }}>
         <div>
           <Link href="/doctor" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: 13 }}>
@@ -50,19 +50,19 @@ export default async function MyConsultationsPage() {
       )}
 
       {!error && (!consultations || consultations.length === 0) && (
-        <div style={{ padding: 24, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', color: 'var(--color-text-secondary)', fontSize: 13 }}>
+        <div className="surface-list empty-state" style={{ padding: 24, color: 'var(--color-text-secondary)', fontSize: 13 }}>
           {lang === 'fr' ? 'Aucune consultation enregistrée pour ce médecin.' : 'No consultations recorded for this doctor.'}
         </div>
       )}
 
       {consultations && consultations.length > 0 && (
-        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', overflow: 'hidden' }}>
+        <div className="surface-list consultation-list">
           {consultations.map((c: any, i: number) => {
             const patient = c.visits?.patients
             const signed = Boolean(c.signed_at)
             const completed = Boolean(c.completed_at)
             return (
-              <div key={c.id} style={{ padding: '14px 16px', borderBottom: i < consultations.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}>
+              <div key={c.id} className="consultation-row" style={{ padding: '14px 16px', borderBottom: i < consultations.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 14, fontWeight: 600 }}>{patient?.full_name ?? '—'}</div>
