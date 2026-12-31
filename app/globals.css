@@ -467,3 +467,15 @@ button:active:not(:disabled) {
  .executive-dashboard { gap:12px; }
  .executive-dashboard > div[style*="grid-template-columns"] { grid-template-columns:minmax(0,1fr) !important; }
 }
+
+/* Consistent module heading rhythm across finance, diagnostics and inpatient care */
+.billing-workspace > .page-heading-row { margin-bottom:4px; }
+.billing-workspace > .page-heading-row h1 { line-height:1.25; }
+.laboratory-workspace > .page-title,.admissions-workspace > .page-title,.pharmacy-workspace > .page-title { line-height:1.25; margin-bottom:-10px; }
+.laboratory-workspace > p:first-of-type,.admissions-workspace > p:first-of-type,.pharmacy-workspace > p:first-of-type { max-width:760px; line-height:1.5; }
+.billing-workspace .surface-list,.laboratory-workspace .surface-list,.admissions-workspace .surface-list { border-radius:11px; }
+.billing-workspace button,.billing-workspace a,.laboratory-workspace button,.admissions-workspace button { -webkit-tap-highlight-color:transparent; }
+@media (max-width:768px) {
+ .billing-workspace,.laboratory-workspace,.admissions-workspace,.pharmacy-workspace { gap:13px; }
+ .billing-workspace > .page-heading-row { align-items:flex-start; }
+}
