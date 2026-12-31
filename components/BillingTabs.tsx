@@ -17,6 +17,7 @@ interface Props {
   lang?: 'fr' | 'en'
   queueContent: React.ReactNode
   investigationsContent: React.ReactNode
+  canPrepareInvestigations?: boolean
   emergencyContent: React.ReactNode
   accountContent: React.ReactNode
   insuranceContent: React.ReactNode
@@ -32,7 +33,7 @@ interface Props {
 }
 
 export default function BillingTabs({
-  lang = 'fr', queueContent, investigationsContent, emergencyContent, accountContent, insuranceContent, agingContent,
+  lang = 'fr', queueContent, investigationsContent, canPrepareInvestigations = false, emergencyContent, accountContent, insuranceContent, agingContent,
   approvalsContent, reconciliationContent, legacyReconciliationContent, financialAccountsContent, expensesContent, revenueContent,
   receiptsContent, showLegacyReconciliation,
 }: Props) {
@@ -66,7 +67,9 @@ export default function BillingTabs({
       icon: Wallet,
       tabs: [
         { id: 'queue' as const, label: fr ? 'File de caisse' : 'Payment queue', icon: ListOrdered },
-        { id: 'investigations' as const, label: fr ? 'Examens à facturer' : 'Investigations', icon: FlaskConical },
+        ...(canPrepareInvestigations
+          ? [{ id: 'investigations' as const, label: fr ? 'Examens à facturer' : 'Investigations', icon: FlaskConical }]
+          : []),
         { id: 'emergency' as const, label: fr ? 'Urgences' : 'Emergency', icon: Siren },
         { id: 'account' as const, label: fr ? 'Comptes patients' : 'Patient accounts', icon: UserSearch },
         { id: 'receipts' as const, label: fr ? 'Reçus' : 'Receipts', icon: ReceiptText },
@@ -112,7 +115,7 @@ export default function BillingTabs({
         { id: 'revenue' as const, label: fr ? 'Encaissements' : 'Collections', icon: TrendingUp },
       ],
     },
-  ], [fr, showLegacyReconciliation])
+  ], [fr, showLegacyReconciliation, canPrepareInvestigations])
 
   const currentArea = areas.find((area) => area.id === activeArea) ?? areas[0]
   const currentTab = currentArea.tabs.some((tab) => tab.id === activeTab)
