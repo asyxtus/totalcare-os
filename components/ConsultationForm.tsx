@@ -349,6 +349,7 @@ export default function ConsultationForm({
   const [draftSaveState, setDraftSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
   const draftSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const draftSaveSequence = useRef(0)
+  const draftSaveQueue = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
     if (submitting || alreadyCompleted) return
@@ -356,18 +357,23 @@ export default function ConsultationForm({
     if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current)
     draftSaveTimer.current = setTimeout(async () => {
       setDraftSaveState('saving')
-      const primary = diagnoses.find(d => d.isPrimary) ?? diagnoses[0]
-      const result = await saveConsultationDraft({
+      const snapshot = {
         visitId, consultationId, subjective: subjectiveWithRos, objective,
-        diagnosis: primary?.diagnosis ?? '', diagnosisCode: primary?.icd10Code ?? '',
+        diagnosis: (diagnoses.find(d => d.isPrimary) ?? diagnoses[0])?.diagnosis ?? '',
+        diagnosisCode: (diagnoses.find(d => d.isPrimary) ?? diagnoses[0])?.icd10Code ?? '',
         treatmentPlan,
         diagnoses: diagnoses.filter(d => d.diagnosis.trim()).map((d, index) => ({
           diagnosis: d.diagnosis.trim(), icd10Code: d.icd10Code || null,
           isPrimary: d.isPrimary, sequence: index + 1,
         })),
+      }
+      draftSaveQueue.current = draftSaveQueue.current.then(async () => {
+        const result = await saveConsultationDraft(snapshot)
+        if (sequence === draftSaveSequence.current) setDraftSaveState(result.error ? 'error' : 'saved')
+      }).catch(() => {
+        if (sequence === draftSaveSequence.current) setDraftSaveState('error')
       })
-      if (sequence !== draftSaveSequence.current) return
-      setDraftSaveState(result.error ? 'error' : 'saved')
+      await draftSaveQueue.current
     }, 1000)
     return () => { if (draftSaveTimer.current) clearTimeout(draftSaveTimer.current) }
   }, [visitId, consultationId, subjectiveWithRos, objective, diagnoses, treatmentPlan, submitting, alreadyCompleted])
@@ -526,15 +532,18 @@ export default function ConsultationForm({
               </div>
             </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <input value={row.diagnosis} onChange={e => updateDiagnosis(i, { diagnosis: e.target.value })} placeholder={t.diagPh} style={{ ...inputStyle, flex: '2 1 280px' }} />
-              <select value={row.icd10Code} onChange={e => updateDiagnosis(i, { icd10Code: e.target.value })} style={{ ...inputStyle, flex: '1 1 220px' }}>
-                <option value="">{t.icd}</option>
-                {Object.entries(icd10ByCategory).map(([category, codes]) => (
-                  <optgroup key={category} label={category}>
-                    {codes.map(c => <option key={c.code} value={c.code}>{c.code} — {c.description_fr}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+              <input list={`diagnosis-options-${i}`} value={row.diagnosis} onChange={e => {
+                const value = e.target.value
+                const match = icd10Codes.find(c => c.description_fr.toLowerCase() === value.toLowerCase())
+                updateDiagnosis(i, { diagnosis: value, ...(match ? { icd10Code: match.code } : {}) })
+              }} placeholder={t.diagPh} style={{ ...inputStyle, flex: '2 1 280px' }} />
+              <datalist id={`diagnosis-options-${i}`}>
+                {icd10Codes.map(c => <option key={c.code} value={c.description_fr} label={c.code} />)}
+              </datalist>
+              <input list={`icd10-options-${i}`} value={row.icd10Code} onChange={e => updateDiagnosis(i, { icd10Code: e.target.value.toUpperCase() })} placeholder={t.icd} style={{ ...inputStyle, flex: '1 1 160px' }} />
+              <datalist id={`icd10-options-${i}`}>
+                {icd10Codes.map(c => <option key={c.code} value={c.code} label={c.description_fr} />)}
+              </datalist>
             </div>
           </div>
         ))}
@@ -544,6 +553,13 @@ export default function ConsultationForm({
       <p style={{ fontSize: '13px', fontWeight: 500, margin: '0 0 8px' }}>{t.plan}</p>
       <textarea value={treatmentPlan} onChange={e => setTreatmentPlan(e.target.value)} rows={2}
         placeholder={t.planPh} style={{ ...inputStyle, resize: 'vertical', marginBottom: '1.25rem' }} />
+
+      <div aria-live="polite" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '8px 10px', marginBottom: '12px', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', border: '1px solid var(--color-border)', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+        <strong style={{ color: 'var(--color-text-primary)' }}>{lang === 'fr' ? 'Demandes sélectionnées :' : 'Selected orders:'}</strong>
+        <span>{rxRows.filter(r => r.productId || r.freetextName.trim()).length} {lang === 'fr' ? 'médicament(s)' : 'medication(s)'}</span>
+        <span>· {selectedPanelIds.length + selectedTestIds.length + externalTests.length} {lang === 'fr' ? 'examen(s)' : 'test(s)'}</span>
+        <span>· {selectedProcedureIds.length} {lang === 'fr' ? 'acte(s)' : 'procedure(s)'}</span>
+      </div>
 
       {/* Prescription — one card per medication */}
       <p style={{ fontSize: '13px', fontWeight: 500, color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>
