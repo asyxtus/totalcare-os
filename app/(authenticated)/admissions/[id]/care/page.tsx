@@ -171,11 +171,15 @@ export default async function InpatientCarePage({
     ? await supabase.from('medication_administration_corrections')
         .select('id, medication_administration_id, correction_kind, corrected_status, corrected_dose, corrected_route, corrected_quantity, corrected_unit, corrected_notes, reason, corrected_by, created_at')
         .in('medication_administration_id', adminIds)
-        .order('created_at', { ascending: false })
+        .order('created_at', { ascending: false }).order('id', { ascending: false })
     : { data: [], error: null }
   if (correctionsError) rpcErrors.push(`medication_administration_corrections: ${correctionsError.message}`)
   const latestCorrectionByAdministration = new Map<string, any>()
+  const correctionHistoryByAdministration = new Map<string, any[]>()
   for (const correction of correctionsRaw ?? []) {
+    const history = correctionHistoryByAdministration.get(correction.medication_administration_id) ?? []
+    history.push(correction)
+    correctionHistoryByAdministration.set(correction.medication_administration_id, history)
     if (!latestCorrectionByAdministration.has(correction.medication_administration_id)) {
       latestCorrectionByAdministration.set(correction.medication_administration_id, correction)
     }
@@ -261,6 +265,10 @@ export default async function InpatientCarePage({
             corrected_by_name: adminStaffNameById.get(correction.corrected_by) ?? '—',
             created_at: correction.created_at,
           } : null,
+          correction_history: (correctionHistoryByAdministration.get(a.id) ?? []).map((entry: any) => ({
+            kind: entry.correction_kind, status: entry.corrected_status, reason: entry.reason,
+            corrected_by_name: adminStaffNameById.get(entry.corrected_by) ?? '—', created_at: entry.created_at,
+          })),
         }
       }),
   }))
