@@ -73,10 +73,21 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
     const durationDays = row.duration_days === '' || row.duration_days == null
       ? null
       : Number.parseInt(String(row.duration_days), 10)
+    const administrationQuantity = Number(row.administration_quantity)
+    const administrationUnit = typeof row.administration_unit === 'string' ? row.administration_unit.trim() : ''
+    const scheduledTimes = Array.isArray(row.scheduled_times)
+      ? [...new Set(row.scheduled_times.map((value: unknown) => String(value).trim()).filter(Boolean))]
+      : typeof row.scheduled_times === 'string'
+        ? [...new Set(row.scheduled_times.split(',').map((value: string) => value.trim()).filter(Boolean))]
+        : []
+    const scheduleStartDate = typeof row.schedule_start_date === 'string' ? row.schedule_start_date.trim() : ''
 
     if (!productId && !freetextName) return { error: `Médicament ${index + 1} : choisissez un produit ou saisissez un nom.` }
-    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Médicament ${index + 1} : quantité invalide.` }
-    if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays <= 0)) return { error: `Médicament ${index + 1} : durée invalide.` }
+    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Médicament ${index + 1} : quantité de stock invalide.` }
+    if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays <= 0 || durationDays > 90)) return { error: `Médicament ${index + 1} : durée invalide (1 à 90 jours).` }
+    if (!Number.isFinite(administrationQuantity) || administrationQuantity <= 0 || !administrationUnit) return { error: `Médicament ${index + 1} : dose administrée par prise et unité requises.` }
+    if (scheduledTimes.length > 8 || scheduledTimes.some((time: string) => !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time))) return { error: `Médicament ${index + 1} : horaires invalides (HH:MM, 24 h).` }
+    if (scheduledTimes.length > 0 && (!durationDays || !/^\\d{4}-\\d{2}-\\d{2}$/.test(scheduleStartDate))) return { error: `Médicament ${index + 1} : date de début et durée requises pour planifier les prises.` }
 
     items.push({
       product_id: productId,
@@ -85,6 +96,10 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
       route: typeof row.route === 'string' ? row.route.trim() : 'PO',
       frequency: typeof row.frequency === 'string' ? row.frequency.trim() : '',
       duration_days: durationDays == null ? '' : String(durationDays),
+      administration_quantity: administrationQuantity,
+      administration_unit: administrationUnit,
+      scheduled_times: scheduledTimes,
+      schedule_start_date: scheduledTimes.length > 0 ? scheduleStartDate : '',
       instructions: typeof row.instructions === 'string' ? row.instructions.trim() : '',
       quantity,
     })
