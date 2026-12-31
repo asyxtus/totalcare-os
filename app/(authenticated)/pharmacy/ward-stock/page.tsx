@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import StockTransferWorkspace from '@/components/StockTransferWorkspace'
+import StockReplenishmentWorkspace from '@/components/StockReplenishmentWorkspace'
 
 export default async function WardStockPage() {
   const staff = await getCurrentStaff()
@@ -27,12 +28,36 @@ export default async function WardStockPage() {
       .order('dispatched_at', { ascending: true }),
   ])
 
+  const [{ data: requestRows, error: requestsError }, { data: productRows, error: productsError }] = await Promise.all([
+    supabase.from('stock_replenishment_requests')
+      .select('id, product_id, location_id, requested_quantity, dispatched_quantity, received_quantity, urgency, reason, status, requested_at')
+      .eq('clinic_id', staff.clinicId)
+      .in('status', ['open','in_transit','partially_fulfilled'])
+      .order('requested_at', { ascending: false }),
+    supabase.from('products').select('id, name, unit').eq('clinic_id', staff.clinicId).eq('is_active', true).order('name'),
+  ])
+
   const batchIds = [...new Set((transferRows ?? []).map(row => row.batch_id))]
   const { data: transferBatches } = batchIds.length
     ? await supabase.from('batches').select('id, batch_number, products(name)').in('id', batchIds)
     : { data: [] }
   const batchById = new Map((transferBatches ?? []).map((batch: any) => [batch.id, batch]))
   const locationById = new Map((locations ?? []).map(location => [location.id, location]))
+  const productById = new Map((productRows ?? []).map(product => [product.id, product]))
+  const requests = (requestRows ?? []).map(row => ({
+    id: row.id,
+    product_id: row.product_id,
+    product_name: productById.get(row.product_id)?.name ?? 'Medication',
+    location_id: row.location_id,
+    location_name: locationById.get(row.location_id)?.name ?? '—',
+    requested_quantity: row.requested_quantity,
+    dispatched_quantity: row.dispatched_quantity,
+    received_quantity: row.received_quantity,
+    urgency: row.urgency,
+    reason: row.reason,
+    status: row.status,
+    requested_at: row.requested_at,
+  }))
 
   const transfers = (transferRows ?? []).map(row => {
     const batch: any = batchById.get(row.batch_id)
@@ -55,6 +80,8 @@ export default async function WardStockPage() {
     batchesError?.message,
     stockError?.message,
     transfersError?.message,
+    requestsError?.message,
+    productsError?.message,
   ].filter(Boolean)
 
   return (
@@ -85,6 +112,16 @@ export default async function WardStockPage() {
         stockRows={(stockRows ?? []) as any}
         canDispatch={['admin','pharmacist'].includes(staff.role)}
         canReceive={['admin','pharmacist','nurse'].includes(staff.role)}
+      />
+      <StockReplenishmentWorkspace
+        locations={(locations ?? []).filter(location => ['ward','emergency'].includes(location.location_type)).map(location => ({
+          id: location.id, name: location.name, location_type: location.location_type, allow_nurse_issue: location.allow_nurse_issue,
+        }))}
+        products={(productRows ?? []).map(product => ({ id: product.id, name: product.name, unit: product.unit }))}
+        batches={(centralBatches ?? []) as any}
+        requests={requests}
+        canRequest={['admin','pharmacist','nurse','doctor'].includes(staff.role)}
+        canDispatch={['admin','pharmacist'].includes(staff.role)}
       />
     </div>
   )
