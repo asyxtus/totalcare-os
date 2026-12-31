@@ -62,7 +62,7 @@ const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
 
 const STR = {
   fr: {
-    administered: 'Administré', refused: 'Refusé', missed: 'Manqué', pending: 'À faire', void: 'Annulé par correction',
+    administered: 'Administré', refused: 'Refusé', missed: 'Manqué', pending: 'À faire', voidStatus: 'Annulé par correction',
     notYetDispensed: '⏳ Pas encore délivré — délivrez d’abord le médicament depuis un stock autorisé.',
     empty: 'Aucun médicament prescrit pendant ce séjour.',
     dispensedLine: (d: number) => 'Unités de stock délivrées : ' + d,
@@ -71,7 +71,7 @@ const STR = {
     dose: 'Dose réellement administrée', route: 'Voie réellement utilisée',
     quantity: 'Quantité administrée', unit: 'Unité (comprimé, mL, mg…)',
     correct: 'Corriger', correctionTitle: 'Correction du dossier MAR',
-    reason: 'Motif obligatoire de la correction', amend: 'Modifier l’entrée', void: 'Annuler l’entrée erronée',
+    reason: 'Motif obligatoire de la correction', amend: 'Modifier l’entrée', voidAction: 'Annuler l’entrée erronée',
     original: 'Entrée initiale conservée', correctionReason: 'Motif de correction',
     locale: 'fr-FR',
   },
@@ -85,7 +85,7 @@ const STR = {
     dose: 'Actual dose administered', route: 'Actual route used',
     quantity: 'Quantity administered', unit: 'Unit (tablet, mL, mg…)',
     correct: 'Correct', correctionTitle: 'MAR record correction',
-    reason: 'Correction reason (required)', amend: 'Amend entry', void: 'Void incorrect entry',
+    reason: 'Correction reason (required)', amend: 'Amend entry', voidAction: 'Void incorrect entry',
     original: 'Original entry preserved', correctionReason: 'Correction reason',
     locale: 'en-US',
   },
@@ -167,7 +167,7 @@ function CorrectionForm({ admissionId, administration, onDone }: {
       <strong style={{ gridColumn: '1 / -1', fontSize: 12 }}>{t.correctionTitle}</strong>
       <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Action' : 'Action'}
         <select name="correction_kind" defaultValue="amend" style={{ display: 'block', width: '100%', marginTop: 3, padding: 7, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }}>
-          <option value="amend">{t.amend}</option><option value="void">{t.void}</option>
+          <option value="amend">{t.amend}</option><option value="void">{t.voidAction}</option>
         </select>
       </label>
       <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Statut corrigé' : 'Corrected status'}
@@ -337,7 +337,7 @@ export default function MARTab({ admissionId, items, currentStaffRole, witnessOp
                     <div key={a.id} style={{ padding: '7px 0', borderTop: '1px solid var(--color-border-subtle)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 11 }}>
                         <span>
-                          <span style={{ padding: '1px 7px', borderRadius: 999, background: colors.bg, color: colors.text, marginRight: 6 }}>{effectiveStatus === 'administered' ? t.administered : effectiveStatus === 'refused' ? t.refused : effectiveStatus === 'missed' ? t.missed : t.void}</span>
+                          <span style={{ padding: '1px 7px', borderRadius: 999, background: colors.bg, color: colors.text, marginRight: 6 }}>{effectiveStatus === 'administered' ? t.administered : effectiveStatus === 'refused' ? t.refused : effectiveStatus === 'missed' ? t.missed  : t.voidStatus}</span>
                           {a.staff_name} · {displayDose ?? '—'} · {displayRoute ?? '—'} · {displayQuantity ?? '—'} {displayUnit ?? ''}
                           {displayNotes ? ' — ' + displayNotes : ''}
                         </span>
@@ -345,7 +345,7 @@ export default function MARTab({ admissionId, items, currentStaffRole, witnessOp
                       </div>
                       {(a.correction_history ?? []).map((entry, correctionIndex) => (
                         <div key={correctionIndex} style={{ marginTop: 5, padding: '6px 8px', background: 'var(--color-bg)', borderRadius: 'var(--radius-sm)', fontSize: 10, color: 'var(--color-text-secondary)' }}>
-                          {t.original}: {a.status} · {entry.kind === 'void' ? t.void : t.amend} · {t.correctionReason}: {entry.reason} · {entry.corrected_by_name} · {new Date(entry.created_at).toLocaleString(t.locale)}
+                          {t.original}: {a.status} · {entry.kind === 'void' ? t.voidStatus : t.amend} · {t.correctionReason}: {entry.reason} · {entry.corrected_by_name} · {new Date(entry.created_at).toLocaleString(t.locale)}
                         </div>
                       ))}
                       {canCorrect && effectiveStatus !== 'void' && (
