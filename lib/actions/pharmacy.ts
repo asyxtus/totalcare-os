@@ -176,6 +176,13 @@ export async function createStockTransferAction(formData: FormData) {
   const notes = String(formData.get('notes') || '').trim()
 
   if (!fromLocationId || !toLocationId || !batchId) return { error: 'Select the source, destination and batch.' }
+  const { data: transferLocations } = await supabase.from('stock_locations')
+    .select('id, code, location_type').eq('clinic_id', staff.clinicId).in('id', [fromLocationId, toLocationId])
+  const sourceLocation = transferLocations?.find(location => location.id === fromLocationId)
+  const destinationLocation = transferLocations?.find(location => location.id === toLocationId)
+  if (sourceLocation?.code !== 'CENTRAL_PHARMACY' || destinationLocation?.location_type !== 'emergency') {
+    return { error: 'Only central-pharmacy to emergency-stock transfers are allowed in this workspace.' }
+  }
   if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Transfer quantity must be a positive whole number.' }
 
   const { data, error } = await supabase.rpc('create_stock_transfer', {
@@ -199,6 +206,12 @@ export async function receiveStockTransferAction(transferId: string) {
     return { error: 'You are not authorized to receive ward stock.' }
   }
   const supabase = await createClient()
+  const { data: transfer } = await supabase.from('stock_transfers')
+    .select('id, to_location_id').eq('id', transferId).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (!transfer) return { error: 'Stock transfer not found.' }
+  const { data: destination } = await supabase.from('stock_locations')
+    .select('location_type').eq('id', transfer.to_location_id).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (destination?.location_type !== 'emergency') return { error: 'Only emergency-stock transfers can be received here.' }
   const { error } = await supabase.rpc('receive_stock_transfer', { p_transfer_id: transferId })
   if (error) return friendlyError('receive_stock_transfer', 'Unable to confirm receipt of this stock transfer.', error)
 
@@ -338,6 +351,9 @@ export async function createWardStockReplenishmentRequestAction(formData: FormDa
   const urgency = String(formData.get('urgency') || 'routine')
   const reason = String(formData.get('reason') || '').trim()
   if (!locationId || !productId) return { error: 'Select the destination and medication.' }
+  const { data: destination } = await supabase.from('stock_locations')
+    .select('location_type').eq('id', locationId).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (destination?.location_type !== 'emergency') return { error: 'Replenishment requests are limited to emergency stock.' }
   if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Requested quantity must be a positive whole number.' }
   if (!['routine', 'urgent', 'emergency'].includes(urgency)) return { error: 'Select a valid urgency.' }
   if (reason.length < 3) return { error: 'Enter a reason for the request.' }
@@ -363,6 +379,12 @@ export async function dispatchWardStockReplenishmentRequestAction(requestId: str
   if (!batchId) return { error: 'Select a central-pharmacy batch.' }
   if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Dispatch quantity must be a positive whole number.' }
   const supabase = await createClient()
+  const { data: request } = await supabase.from('stock_replenishment_requests')
+    .select('id, location_id').eq('id', requestId).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (!request) return { error: 'Emergency replenishment request not found.' }
+  const { data: destination } = await supabase.from('stock_locations')
+    .select('location_type').eq('id', request.location_id).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (destination?.location_type !== 'emergency') return { error: 'Only emergency-stock replenishment requests can be dispatched here.' }
   const { error } = await supabase.rpc('dispatch_ward_stock_replenishment_request', {
     p_request_id: requestId,
     p_batch_id: batchId,
