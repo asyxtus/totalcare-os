@@ -169,34 +169,6 @@ export async function recordVitalSignsAction(admissionId: string, formData: Form
   return { success: true }
 }
 
-export async function recordVitalSignsAction(admissionId: string, formData: FormData) {
-  const staff = await getCurrentStaff()
-  const supabase = await createClient()
-
-  const toIntOrNull = (v: FormDataEntryValue | null) => v && v !== '' ? parseInt(v as string, 10) : null
-  const toFloatOrNull = (v: FormDataEntryValue | null) => v && v !== '' ? parseFloat(v as string) : null
-
-  const { error } = await supabase.rpc('record_vital_signs', {
-    p_clinic_id: staff.clinicId,
-    p_admission_id: admissionId,
-    p_recorded_by: staff.staffId,
-    p_bp_systolic: toIntOrNull(formData.get('bp_systolic')),
-    p_bp_diastolic: toIntOrNull(formData.get('bp_diastolic')),
-    p_heart_rate: toIntOrNull(formData.get('heart_rate')),
-    p_temperature_celsius: toFloatOrNull(formData.get('temperature_celsius')),
-    p_respiratory_rate: toIntOrNull(formData.get('respiratory_rate')),
-    p_oxygen_saturation: toIntOrNull(formData.get('oxygen_saturation')),
-    p_notes: (formData.get('notes') as string)?.trim() || null,
-  })
-
-  if (error) return friendlyError('record_vital_signs', 'Impossible d\'enregistrer ces signes vitaux.', error)
-
-  revalidatePath(`/admissions/${admissionId}/care`)
-  return { success: true }
-}
-
-)
-
 export async function recordCareTaskAction(admissionId: string, formData: FormData) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
