@@ -232,17 +232,6 @@ export default async function InpatientCarePage({
   // Products for prescribing
   const { data: products } = await supabase
     .rpc('get_products_with_stock', { p_clinic_id: staff.clinicId })
-  const { data: productDoseUnits } = (products ?? []).length > 0
-    ? await supabase.from('products')
-        .select('id, dispensing_content_quantity, dispensing_content_unit')
-        .eq('clinic_id', staff.clinicId)
-        .in('id', (products ?? []).map((p: any) => p.product_id))
-    : { data: [] }
-  const productDoseUnitById = new Map((productDoseUnits ?? []).map((p: any) => [p.id, {
-    quantity: Number(p.dispensing_content_quantity ?? 1),
-    unit: p.dispensing_content_unit ?? 'unit',
-  }]))
-
   // Lab catalog for in-stay ordering — reusing the exact same data the
   // consultation screen's lab ordering already uses.
   const { data: clinicPanels } = await supabase
@@ -335,8 +324,6 @@ export default async function InpatientCarePage({
     dosageForm: p.dosage_form ?? null,
     isAntibiotic: p.is_antibiotic ?? false,
     onHand: p.on_hand ?? 0,
-    dispensingContentQuantity: productDoseUnitById.get(p.product_id)?.quantity ?? 1,
-    dispensingContentUnit: productDoseUnitById.get(p.product_id)?.unit ?? p.unit ?? 'unit',
   }))} tasks={tasks} />
   const vitalsContent = <VitalsTab admissionId={id} vitals={vitals} />
   const labsContent = <LabsTab admissionId={id} visitId={admission.visit_id} panels={panels} tests={tests} recentResults={recentResults} pendingResults={pendingResults} attachmentResults={attachmentResults} />
