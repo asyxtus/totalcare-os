@@ -374,7 +374,7 @@ export default async function InpatientCarePage({
     .map((item: any) => ({ id: item.id, test_name: testDisplayName(item) }))
 
   const roundsContent = <RoundsTab admissionId={id} notes={notes} canEdit={isAdmitted} />
-  const marContent = <MARTab admissionId={id} items={marItems} currentStaffRole={staff.role} witnessOptions={medicationWitnesses ?? []} />
+  const marContent = <MARTab admissionId={id} items={marItems} currentStaffRole={staff.role} />
   const careContent = <CareTab admissionId={id} prescriptionHistory={prescriptionHistory} products={(products ?? []).map((p: any) => ({
     id: p.product_id,
     name: p.name,
