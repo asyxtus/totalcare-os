@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { issueInpatientMedicationAction } from '@/lib/actions/inpatientCare'
-import { recordMedicationAdministrationAction, correctMedicationAdministrationAction } from '@/lib/actions/medicationAdministration'
+import { recordMedicationAdministrationAction, correctMedicationAdministrationAction, correctInpatientPrescriptionPackageSnapshotAction } from '@/lib/actions/medicationAdministration'
 import { useLang } from '@/lib/i18n/LangContext'
 
 interface Correction {
@@ -260,6 +260,75 @@ function IssueFromWardStockForm({ admissionId, item, currentStaffRole, witnessOp
   )
 }
 
+
+function PrescriptionPackageCorrectionForm({ admissionId, item, onDone }: {
+  admissionId: string
+  item: PrescriptionItem
+  onDone: () => void
+}) {
+  const lang = useLang()
+  const router = useRouter()
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  async function handleSubmit(formData: FormData) {
+    setError(null)
+    setSubmitting(true)
+    const result = await correctInpatientPrescriptionPackageSnapshotAction(admissionId, item.id, formData)
+    if (result && 'error' in result && result.error) {
+      setError(result.error)
+      setSubmitting(false)
+      return
+    }
+    onDone()
+    router.refresh()
+  }
+
+  const labelStyle: React.CSSProperties = { display: 'block', fontSize: 10, color: 'var(--color-text-secondary)' }
+  const inputStyle: React.CSSProperties = {
+    display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7,
+    border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
+    background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 11,
+  }
+
+  return (
+    <form action={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, padding: 10, marginTop: 8, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)' }}>
+      <strong style={{ gridColumn: '1 / -1', fontSize: 12 }}>
+        {lang === 'fr' ? 'Correction du conditionnement de l’ordonnance' : 'Prescription package-content correction'}
+      </strong>
+      <p style={{ gridColumn: '1 / -1', margin: 0, fontSize: 10, color: 'var(--color-text-secondary)' }}>
+        {lang === 'fr'
+          ? 'Corrige uniquement le contenu mémorisé sur cette ordonnance. Le catalogue doit déjà être corrigé. Aucun stock, délivrance ou frais patient ne sera modifié. Disponible uniquement avant toute entrée MAR.'
+          : 'Corrects only the package snapshot on this prescription. The product catalogue must already be corrected. Stock, dispensing and patient charges will not change. Available only before any MAR entry exists.'}
+      </p>
+      <label style={labelStyle}>
+        {lang === 'fr' ? 'Contenu par boîte' : 'Contents per pack'}
+        <input name="content_quantity" type="number" min="0.001" step="0.001" required placeholder="6" style={inputStyle} />
+      </label>
+      <label style={labelStyle}>
+        {lang === 'fr' ? 'Unité du contenu' : 'Content unit'}
+        <input name="content_unit" required placeholder="tablet" style={inputStyle} />
+      </label>
+      <label style={labelStyle}>
+        {lang === 'fr' ? 'Quantité par prise' : 'Quantity per dose'}
+        <input name="administration_quantity" type="number" min="0.001" step="0.001" required defaultValue="1" style={inputStyle} />
+      </label>
+      <label style={labelStyle}>
+        {lang === 'fr' ? 'Unité de prise' : 'Dose unit'}
+        <input name="administration_unit" required placeholder="tablet" style={inputStyle} />
+      </label>
+      <label style={{ ...labelStyle, gridColumn: '1 / -1' }}>
+        {lang === 'fr' ? 'Motif précis de la correction' : 'Specific reason for correction'}
+        <input name="reason" required minLength={5} placeholder={lang === 'fr' ? 'Ex. conditionnement réel : 6 comprimés par boîte' : 'e.g. Actual pack contains 6 tablets'} style={inputStyle} />
+      </label>
+      {error && <p style={{ gridColumn: '1 / -1', margin: 0, color: 'var(--color-critical-text)', fontSize: 11 }}>{error}</p>}
+      <button type="submit" disabled={submitting} style={{ gridColumn: '1 / -1', padding: 8, border: 0, borderRadius: 'var(--radius-sm)', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer', fontSize: 11 }}>
+        {submitting ? '…' : (lang === 'fr' ? 'Enregistrer la correction auditée' : 'Save audited correction')}
+      </button>
+    </form>
+  )
+}
+
 export default function MARTab({ admissionId, items, currentStaffRole, witnessOptions = [] }: {
   admissionId: string; items: PrescriptionItem[]; currentStaffRole: string; witnessOptions?: StaffOption[]
 }) {
@@ -294,6 +363,16 @@ export default function MARTab({ admissionId, items, currentStaffRole, witnessOp
             </div>
 
             <IssueFromWardStockForm admissionId={admissionId} item={item} currentStaffRole={currentStaffRole} witnessOptions={witnessOptions} />
+            {canCorrect && item.product_id && item.administrations.length === 0 && (
+              <div style={{ marginTop: 8 }}>
+                <button type="button" onClick={() => setCorrectingPackageFor(correctingPackageFor === item.id ? null : item.id)} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer', padding: '6px 9px', fontSize: 10 }}>
+                  {lang === 'fr' ? 'Corriger le conditionnement mémorisé' : 'Correct prescription package snapshot'}
+                </button>
+                {correctingPackageFor === item.id && (
+                  <PrescriptionPackageCorrectionForm admissionId={admissionId} item={item} onDone={() => setCorrectingPackageFor(null)} />
+                )}
+              </div>
+            )}
 
             {scheduled.length > 0 && (
               <div style={{ marginTop: 10, borderTop: '1px solid var(--color-border-subtle)', paddingTop: 8 }}>
