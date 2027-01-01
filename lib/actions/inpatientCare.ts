@@ -196,3 +196,23 @@ export async function recordVitalSignsAction(admissionId: string, formData: Form
 }
 
 )
+
+export async function recordCareTaskAction(admissionId: string, formData: FormData) {
+  const staff = await getCurrentStaff()
+  const supabase = await createClient()
+
+  const task = (formData.get('task_description') as string)?.trim()
+  if (!task) return { error: 'La description de la tâche est requise.' }
+
+  const { error } = await supabase.rpc('record_care_task', {
+    p_clinic_id: staff.clinicId,
+    p_admission_id: admissionId,
+    p_completed_by: staff.staffId,
+    p_task_description: task,
+  })
+
+  if (error) return friendlyError('record_care_task', 'Impossible d\'enregistrer cette tâche.', error)
+
+  revalidatePath(`/admissions/${admissionId}/care`)
+  return { success: true }
+}
