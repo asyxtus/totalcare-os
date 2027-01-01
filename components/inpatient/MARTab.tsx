@@ -2,8 +2,7 @@
 
 import { useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
-import { issueInpatientMedicationAction } from '@/lib/actions/inpatientCare'
-import { recordMedicationAdministrationAction, correctMedicationAdministrationAction, correctInpatientPrescriptionPackageSnapshotAction } from '@/lib/actions/medicationAdministration'
+import { recordMedicationAdministrationAction, correctMedicationAdministrationAction } from '@/lib/actions/medicationAdministration'
 import { useLang } from '@/lib/i18n/LangContext'
 
 interface Correction {
@@ -91,33 +90,24 @@ const STR = {
   },
 } as const
 
-function LogAdministrationForm({
-  admissionId, item, scheduleId, onDone,
-}: { admissionId: string; item: PrescriptionItem; scheduleId: string | null; onDone: () => void }) {
+function LogAdministrationForm({ admissionId, item, onDone }: { admissionId: string; item: PrescriptionItem; onDone: () => void }) {
   const lang = useLang()
   const t = STR[lang]
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-
   async function handleSubmit(formData: FormData) {
     setError(null); setSubmitting(true)
-    const result = await recordMedicationAdministrationAction(admissionId, item.id, scheduleId, formData)
-    if (result && 'error' in result && result.error) {
-      setError(result.error); setSubmitting(false)
-    } else {
-      onDone(); router.refresh()
-    }
+    const result = await recordMedicationAdministrationAction(admissionId, item.id, null, formData)
+    if (result && 'error' in result && result.error) { setError(result.error); setSubmitting(false) }
+    else { onDone(); router.refresh() }
   }
-
   return (
     <form action={handleSubmit} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7, alignItems: 'end', padding: '9px 0' }}>
       <label style={{ gridColumn: '1 / -1', fontSize: 10, color: 'var(--color-text-secondary)' }}>
         {lang === 'fr' ? 'Statut' : 'Status'}
         <select name="status" defaultValue="administered" style={{ display: 'block', width: '100%', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }}>
-          <option value="administered">{t.administered}</option>
-          <option value="refused">{t.refused}</option>
-          <option value="missed">{t.missed}</option>
+          <option value="administered">{t.administered}</option><option value="refused">{t.refused}</option><option value="missed">{t.missed}</option>
         </select>
       </label>
       <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.dose}
@@ -126,19 +116,11 @@ function LogAdministrationForm({
       <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.route}
         <input name="administered_route" defaultValue={item.route ?? ''} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
       </label>
-      <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.quantity}
-        <input name="administration_quantity" type="number" min="0.001" step="0.001" defaultValue={item.administration_quantity ?? 1} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
-      </label>
-      <label style={{ fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.unit}
-        <input name="administration_unit" defaultValue={item.administration_unit ?? 'unit'} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
-      </label>
       <label style={{ gridColumn: '1 / -1', fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.notesPh}
         <input name="notes" placeholder={t.notesPh} style={{ display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7, fontSize: 12, border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg)', color: 'var(--color-text-primary)' }} />
       </label>
       {error && <span style={{ gridColumn: '1 / -1', fontSize: 11, color: 'var(--color-critical-text)' }}>{error}</span>}
-      <button type="submit" disabled={submitting} style={{ gridColumn: '1 / -1', padding: 8, border: 0, borderRadius: 'var(--radius-sm)', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer', fontSize: 11 }}>
-        {submitting ? '…' : t.log}
-      </button>
+      <button type="submit" disabled={submitting} style={{ gridColumn: '1 / -1', padding: 8, border: 0, borderRadius: 'var(--radius-sm)', background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer', fontSize: 11 }}>{submitting ? '…' : t.log}</button>
     </form>
   )
 }
@@ -329,78 +311,29 @@ function PrescriptionPackageCorrectionForm({ admissionId, item, onDone }: {
   )
 }
 
-export default function MARTab({ admissionId, items, currentStaffRole, witnessOptions = [] }: {
-  admissionId: string; items: PrescriptionItem[]; currentStaffRole: string; witnessOptions?: StaffOption[]
-}) {
+export default function MARTab({ admissionId, items, currentStaffRole }: { admissionId: string; items: PrescriptionItem[]; currentStaffRole: string }) {
   const lang = useLang()
   const t = STR[lang]
   const [loggingFor, setLoggingFor] = useState<string | null>(null)
   const [correctingFor, setCorrectingFor] = useState<string | null>(null)
-  const [correctingPackageFor, setCorrectingPackageFor] = useState<string | null>(null)
   const canRecord = ['admin','nurse','doctor'].includes(currentStaffRole)
   const canCorrect = ['admin','doctor'].includes(currentStaffRole)
-
   if (items.length === 0) return <p style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{t.empty}</p>
-
   return (
     <div>
       {items.map(item => {
-        const scheduled = item.scheduled_doses ?? []
-        const administeredCount = item.administrations.filter(a => (a.correction?.kind === 'void' ? false : (a.correction?.status ?? a.status) === 'administered')).length
-        const effectiveDispensed = item.dispensed_total
+        const administeredCount = item.administrations.filter(a => a.correction?.kind === 'void' ? false : (a.correction?.status ?? a.status) === 'administered').length
         return (
           <div key={item.id} style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '1rem', marginBottom: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start', marginBottom: 8 }}>
               <div>
                 <p style={{ fontSize: 13, fontWeight: 600, margin: 0 }}>{item.drug_display_name}</p>
-                <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>
-                  {[item.dose, item.route, item.frequency].filter(Boolean).join(' · ') || '—'} · {item.administration_quantity ?? '—'} {item.administration_unit ?? ''}
-                </p>
-                <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>{t.dispensedLine(effectiveDispensed)} · {lang === 'fr' ? 'Prises administrées' : 'Doses administered'}: {administeredCount}</p>
+                <p style={{ fontSize: 12, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{[item.dose, item.route, item.frequency].filter(Boolean).join(' · ') || '—'}</p>
+                <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>{lang === 'fr' ? 'Prises enregistrées' : 'Recorded administrations'}: {administeredCount}</p>
               </div>
-              {canRecord && scheduled.length === 0 && (
-                <button onClick={() => setLoggingFor(loggingFor === item.id ? null : item.id)} style={{ fontSize: 11, padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: 0, background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>{t.logAdministration}</button>
-              )}
+              {canRecord && <button onClick={() => setLoggingFor(loggingFor === item.id ? null : item.id)} style={{ fontSize: 11, padding: '5px 10px', borderRadius: 'var(--radius-sm)', border: 0, background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: 'pointer' }}>{t.logAdministration}</button>}
             </div>
-
-            <IssueFromWardStockForm admissionId={admissionId} item={item} currentStaffRole={currentStaffRole} witnessOptions={witnessOptions} />
-            {canCorrect && item.product_id && item.administrations.length === 0 && (
-              <div style={{ marginTop: 8 }}>
-                <button type="button" onClick={() => setCorrectingPackageFor(correctingPackageFor === item.id ? null : item.id)} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer', padding: '6px 9px', fontSize: 10 }}>
-                  {lang === 'fr' ? 'Corriger le conditionnement mémorisé' : 'Correct prescription package snapshot'}
-                </button>
-                {correctingPackageFor === item.id && (
-                  <PrescriptionPackageCorrectionForm admissionId={admissionId} item={item} onDone={() => setCorrectingPackageFor(null)} />
-                )}
-              </div>
-            )}
-
-            {scheduled.length > 0 && (
-              <div style={{ marginTop: 10, borderTop: '1px solid var(--color-border-subtle)', paddingTop: 8 }}>
-                <strong style={{ fontSize: 11 }}>{lang === 'fr' ? 'Calendrier des prises' : 'Dose schedule'}</strong>
-                {scheduled.map(dose => (
-                  <div key={dose.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid var(--color-border-subtle)' }}>
-                    <div style={{ fontSize: 11 }}>
-                      <div>{new Date(dose.due_at).toLocaleString(t.locale)}</div>
-                      <span style={{ color: (STATUS_COLORS[dose.status] ?? STATUS_COLORS.pending).text }}>{dose.status === 'pending' ? t.pending : dose.status === 'administered' ? t.administered : dose.status === 'refused' ? t.refused : t.missed}</span>
-                    </div>
-                    {canRecord && dose.status === 'pending' && (
-                      <button type="button" onClick={() => setLoggingFor(loggingFor === dose.id ? null : dose.id)} style={{ fontSize: 10, padding: '5px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer' }}>{t.log}</button>
-                    )}
-                    {loggingFor === dose.id && canRecord && (
-                      <div style={{ flexBasis: '100%' }}>
-                        <LogAdministrationForm admissionId={admissionId} item={item} scheduleId={dose.id} onDone={() => setLoggingFor(null)} />
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {loggingFor === item.id && canRecord && scheduled.length === 0 && (
-              <LogAdministrationForm admissionId={admissionId} item={item} scheduleId={null} onDone={() => setLoggingFor(null)} />
-            )}
-
+            {loggingFor === item.id && canRecord && <LogAdministrationForm admissionId={admissionId} item={item} onDone={() => setLoggingFor(null)} />}
             {item.administrations.length > 0 && (
               <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--color-border-subtle)' }}>
                 <strong style={{ fontSize: 11 }}>{lang === 'fr' ? 'Historique MAR' : 'MAR history'}</strong>
@@ -409,31 +342,17 @@ export default function MARTab({ admissionId, items, currentStaffRole, witnessOp
                   const effectiveStatus = correction?.kind === 'void' ? 'void' : (correction?.status ?? a.status)
                   const displayDose = correction?.kind === 'amend' ? correction.dose : a.administered_dose
                   const displayRoute = correction?.kind === 'amend' ? correction.route : a.administered_route
-                  const displayQuantity = correction?.kind === 'amend' ? correction.quantity : a.administration_quantity
-                  const displayUnit = correction?.kind === 'amend' ? correction.unit : a.administration_unit
                   const displayNotes = correction?.kind === 'amend' ? correction.notes : a.notes
                   const colors = STATUS_COLORS[effectiveStatus] ?? STATUS_COLORS.administered
                   return (
                     <div key={a.id} style={{ padding: '7px 0', borderTop: '1px solid var(--color-border-subtle)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 11 }}>
-                        <span>
-                          <span style={{ padding: '1px 7px', borderRadius: 999, background: colors.bg, color: colors.text, marginRight: 6 }}>{effectiveStatus === 'administered' ? t.administered : effectiveStatus === 'refused' ? t.refused : effectiveStatus === 'missed' ? t.missed  : t.voidStatus}</span>
-                          {a.staff_name} · {displayDose ?? '—'} · {displayRoute ?? '—'} · {displayQuantity ?? '—'} {displayUnit ?? ''}
-                          {displayNotes ? ' — ' + displayNotes : ''}
-                        </span>
+                        <span><span style={{ padding: '1px 7px', borderRadius: 999, background: colors.bg, color: colors.text, marginRight: 6 }}>{effectiveStatus === 'administered' ? t.administered : effectiveStatus === 'refused' ? t.refused : effectiveStatus === 'missed' ? t.missed : t.voidStatus}</span>{a.staff_name} · {displayDose ?? '—'} · {displayRoute ?? '—'}{displayNotes ? ' — ' + displayNotes : ''}</span>
                         <span style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{a.administered_at ? new Date(a.administered_at).toLocaleString(t.locale) : '—'}</span>
                       </div>
-                      {(a.correction_history ?? []).map((entry, correctionIndex) => (
-                        <div key={correctionIndex} style={{ marginTop: 5, padding: '6px 8px', background: 'var(--color-bg)', borderRadius: 'var(--radius-sm)', fontSize: 10, color: 'var(--color-text-secondary)' }}>
-                          {t.original}: {a.status} · {entry.kind === 'void' ? t.voidStatus : t.amend} · {t.correctionReason}: {entry.reason} · {entry.corrected_by_name} · {new Date(entry.created_at).toLocaleString(t.locale)}
-                        </div>
-                      ))}
-                      {canCorrect && effectiveStatus !== 'void' && (
-                        <button type="button" onClick={() => setCorrectingFor(correctingFor === a.id ? null : a.id)} style={{ marginTop: 5, border: 0, background: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 10 }}>{t.correct}</button>
-                      )}
-                      {correctingFor === a.id && canCorrect && (
-                        <CorrectionForm admissionId={admissionId} administration={a} onDone={() => setCorrectingFor(null)} />
-                      )}
+                      {(a.correction_history ?? []).map((entry, index) => <div key={index} style={{ marginTop: 5, padding: '6px 8px', background: 'var(--color-bg)', borderRadius: 'var(--radius-sm)', fontSize: 10, color: 'var(--color-text-secondary)' }}>{t.original}: {a.status} · {entry.kind === 'void' ? t.voidStatus : t.amend} · {t.correctionReason}: {entry.reason} · {entry.corrected_by_name} · {new Date(entry.created_at).toLocaleString(t.locale)}</div>)}
+                      {canCorrect && effectiveStatus !== 'void' && <button type="button" onClick={() => setCorrectingFor(correctingFor === a.id ? null : a.id)} style={{ marginTop: 5, border: 0, background: 'none', color: 'var(--color-accent)', cursor: 'pointer', fontSize: 10 }}>{t.correct}</button>}
+                      {correctingFor === a.id && canCorrect && <CorrectionForm admissionId={admissionId} administration={a} onDone={() => setCorrectingFor(null)} />}
                     </div>
                   )
                 })}
