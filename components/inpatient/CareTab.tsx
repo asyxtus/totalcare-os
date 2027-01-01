@@ -148,8 +148,8 @@ export default function CareTab({
       quantity: row.quantity,
       administration_quantity: row.administrationQuantity,
       administration_unit: row.administrationUnit,
-      scheduled_times: row.scheduledTimes.split(',').map(value => value.trim()).filter(Boolean),
-      schedule_start_date: row.scheduleStartDate,
+      scheduled_times: [],
+      schedule_start_date: '',
     }))))
     const result = await createInpatientPrescriptionAction(admissionId, formData)
     if (result && 'error' in result && result.error) {
@@ -194,7 +194,7 @@ export default function CareTab({
                   const selected = products.find(product => product.id === e.target.value)
                   updateRow(index, {
                     productId: e.target.value,
-                    administrationUnit: selected?.dispensingContentUnit ?? 'unit',
+                    administrationUnit: 'unit',
                     administrationQuantity: '1',
                   })
                 }} style={{ ...inputStyle, marginBottom: 8 }}>
@@ -219,8 +219,6 @@ export default function CareTab({
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.quantity}<input value={row.quantity} onChange={e => updateRow(index, { quantity: e.target.value })} type="number" min="1" required style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.administrationQuantity}<input value={row.administrationQuantity} onChange={e => updateRow(index, { administrationQuantity: e.target.value })} type="number" min="0.001" step="0.001" required style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.administrationUnit}<input value={row.administrationUnit} onChange={e => updateRow(index, { administrationUnit: e.target.value })} placeholder="tablet, mL, mg, vial…" required style={inputStyle} /></label>
-                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)', gridColumn: '1 / -1' }}>{t.scheduledTimes}<input value={row.scheduledTimes} onChange={e => updateRow(index, { scheduledTimes: e.target.value })} placeholder="08:00, 14:00, 20:00 (leave blank for PRN)" style={inputStyle} /></label>
-                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.scheduleStartDate}<input value={row.scheduleStartDate} onChange={e => updateRow(index, { scheduleStartDate: e.target.value })} type="date" style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.instructions}<input value={row.instructions} onChange={e => updateRow(index, { instructions: e.target.value })} style={inputStyle} /></label>
               </div>
             </div>
