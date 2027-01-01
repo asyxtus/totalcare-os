@@ -178,11 +178,7 @@ export default function CareTab({
               </div>
               {row.mode === 'catalog' ? (
                 <select value={row.productId} onChange={e => {
-                  updateRow(index, {
-                    productId: e.target.value,
-                    administrationUnit: 'unit',
-                    administrationQuantity: '1',
-                  })
+                  updateRow(index, { productId: e.target.value })
                 }} style={{ ...inputStyle, marginBottom: 8 }}>
                   <option value="">{t.searchInventory}</option>
                   {products.map(p => {
