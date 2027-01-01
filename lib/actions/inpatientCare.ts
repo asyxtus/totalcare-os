@@ -77,11 +77,15 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
     const administrationUnit = typeof row.administration_unit === 'string' ? row.administration_unit.trim() : ''
     const frequency = typeof row.frequency === 'string' ? row.frequency.trim() : ''
     const isPrn = /prn|as needed|au besoin/i.test(frequency)
-    const scheduledTimes: string[] = Array.isArray(row.scheduled_times)
-      ? [...new Set((row.scheduled_times as unknown[]).map((value: unknown): string => String(value).trim()).filter((value: string) => value.length > 0))]
+    const rawScheduledTimes: unknown[] = Array.isArray(row.scheduled_times)
+      ? row.scheduled_times as unknown[]
       : typeof row.scheduled_times === 'string'
-        ? [...new Set(row.scheduled_times.split(',').map((value: string) => value.trim()).filter((value: string) => value.length > 0))]
+        ? row.scheduled_times.split(',')
         : []
+    const normalizedScheduledTimes: string[] = rawScheduledTimes
+      .map((value: unknown): string => String(value).trim())
+      .filter((value: string): value is string => value.length > 0)
+    const scheduledTimes: string[] = Array.from(new Set<string>(normalizedScheduledTimes))
     const scheduleStartDate = typeof row.schedule_start_date === 'string' ? row.schedule_start_date.trim() : ''
 
     if (!productId && !freetextName) return { error: `Médicament ${index + 1} : choisissez un produit ou saisissez un nom.` }
@@ -89,7 +93,7 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
     if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays <= 0 || durationDays > 90)) return { error: `Médicament ${index + 1} : durée invalide (1 à 90 jours).` }
     if (!Number.isFinite(administrationQuantity) || administrationQuantity <= 0 || !administrationUnit) return { error: `Médicament ${index + 1} : dose administrée par prise et unité requises.` }
     if (scheduledTimes.length > 8 || scheduledTimes.some((time: string) => !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time))) return { error: `Médicament ${index + 1} : horaires invalides (HH:MM, 24 h).` }
-    if (scheduledTimes.length > 0 && (!durationDays || !/^\d{4}-\d{2}-\d{2}$/.test(scheduleStartDate))) return { error: `Médicament ${index + 1} : date de début et durée requises pour planifier les prises.` }
+    if (scheduledTimes.length > 0 && (!durationDays || !/^\\d{4}-\\d{2}-\\d{2}$/.test(scheduleStartDate))) return { error: `Médicament ${index + 1} : date de début et durée requises pour planifier les prises.` }
     if (frequency && !isPrn && scheduledTimes.length === 0) return { error: `Médicament ${index + 1} : ajoutez les heures de prise ou indiquez explicitement PRN / si besoin.` }
 
     items.push({
