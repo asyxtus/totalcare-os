@@ -80,8 +80,8 @@ export default async function LaboratoryPage() {
   const myDeltaPct = computeDeltaPct(myWeekTotal, lastWeekTotal)
 
   return (
-    <div>
-      <h1 style={{ fontSize: '18px', fontWeight: 500, margin: '0 0 4px' }}>{lang === 'fr' ? 'Laboratoire' : 'Laboratory'}</h1>
+    <div className="page-stack laboratory-workspace">
+      <h1 className="page-title">{lang === 'fr' ? 'Laboratoire' : 'Laboratory'}</h1>
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
         {lang === 'fr' ? 'Examens autorisés — payés ou pris en charge par la clinique' : 'Authorized tests — paid or charged to the encounter'}
       </p>

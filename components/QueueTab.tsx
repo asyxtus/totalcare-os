@@ -1,7 +1,6 @@
 // components/QueueTab.tsx
 import QueueList from './QueueList'
 import TransferControl from './TransferControl'
-import ReceptionLabPaymentQueue from './ReceptionLabPaymentQueue'
 import { StatCard, StatCardRow } from './dashboard/StatCard'
 
 function timeAgo(dateStr: string, lang: 'fr' | 'en'): string {
@@ -27,11 +26,8 @@ const STR = {
 
 interface Visit { id: string; status?: string; visit_reason: string | null; created_at: string; is_emergency: boolean; assigned_doctor_id?: string | null; patients: { id: string; full_name: string; patient_code: string } | null }
 interface Doctor { id: string; full_name: string }
-interface LabPaymentItem { id: string; status: string; billing_status: string; item_type: string; price_xaf: number; name: string }
-interface LabPaymentVisit { visitId: string; patientName: string; patientCode: string; isEmergency: boolean; items: LabPaymentItem[] }
-
-export default function QueueTab({ awaitingPayment, waitingForDoctor, doctorList, newPatientsToday, lang, labPaymentRows = [] }: {
-  awaitingPayment: Visit[]; waitingForDoctor: Visit[]; doctorList: Doctor[]; newPatientsToday: number; lang: 'fr' | 'en'; labPaymentRows?: LabPaymentVisit[]
+export default function QueueTab({ awaitingPayment, waitingForDoctor, doctorList, newPatientsToday, lang }: {
+  awaitingPayment: Visit[]; waitingForDoctor: Visit[]; doctorList: Doctor[]; newPatientsToday: number; lang: 'fr' | 'en'
 }) {
   const t = STR[lang]
   return (
@@ -39,8 +35,6 @@ export default function QueueTab({ awaitingPayment, waitingForDoctor, doctorList
       <StatCardRow><StatCard label={t.awaitingPayment} value={awaitingPayment.length} /><StatCard label={t.awaitingDoctor} value={waitingForDoctor.length} /><StatCard label={t.newPatientsToday} value={newPatientsToday} /></StatCardRow>
 
       <QueueList visits={awaitingPayment as any} lang={lang} getHref={(v) => `/patients/${v.patients?.id}`} emptyMessage={t.emptyPayment} />
-
-      <ReceptionLabPaymentQueue rows={labPaymentRows} lang={lang} />
 
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '1.5rem 0 8px' }}>{t.waitingDoctorHeader}</p>
       {waitingForDoctor.length === 0 && <p style={{ color: 'var(--color-text-secondary)', fontSize: '14px' }}>{t.emptyConsult}</p>}

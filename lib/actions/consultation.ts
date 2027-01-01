@@ -5,6 +5,54 @@ import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import { redirect } from 'next/navigation'
 
 export interface CompleteConsultationResult { error?: string; alreadyCompleted?: boolean }
+
+export async function saveConsultationDraft(input: {
+  visitId: string
+  consultationId: string
+  subjective: string
+  objective: string
+  diagnosis: string
+  diagnosisCode: string
+  treatmentPlan: string
+  diagnoses: ConsultationDiagnosisInput[]
+}): Promise<{ ok?: boolean; error?: string }> {
+  try {
+    const staff = await getCurrentStaff()
+    if (!['doctor', 'admin'].includes(staff.role)) return { error: 'Only a doctor or administrator can save this consultation draft.' }
+    const supabase = await createClient()
+    const { data: visit, error: visitError } = await supabase
+      .from('visits')
+      .select('clinic_id, status, assigned_doctor_id')
+      .eq('id', input.visitId)
+      .single()
+    if (visitError || !visit) return { error: 'Visit not found.' }
+    if (visit.status !== 'in_consultation') return { error: 'This consultation is no longer active.' }
+    const { data: consultation, error: consultationError } = await supabase
+      .from('consultations')
+      .select('id, visit_id, doctor_id, completed_at, signed_at')
+      .eq('id', input.consultationId)
+      .eq('visit_id', input.visitId)
+      .maybeSingle()
+    if (consultationError || !consultation) return { error: 'Consultation does not belong to this visit.' }
+    if (consultation.completed_at || consultation.signed_at) return { error: 'A completed or signed consultation cannot be autosaved.' }
+    if (staff.role !== 'admin' && consultation.doctor_id !== staff.staffId) return { error: 'Only the consulting doctor can save this draft.' }
+    if (visit.clinic_id !== staff.clinicId) return { error: 'Visit belongs to another clinic.' }
+    if (staff.role !== 'admin' && visit.assigned_doctor_id !== staff.staffId) return { error: 'Only the assigned doctor can save this draft.' }
+    const { error } = await supabase.rpc('save_consultation_diagnoses', {
+      p_clinic_id: staff.clinicId,
+      p_consultation_id: input.consultationId,
+      p_staff_id: staff.staffId,
+      p_subjective_notes: input.subjective || null,
+      p_examination_notes: input.objective || null,
+      p_treatment_plan: input.treatmentPlan || null,
+      p_diagnoses: input.diagnoses,
+    })
+    if (error) return { error: error.message }
+    return { ok: true }
+  } catch (error: any) {
+    return { error: error?.message ?? 'Unable to save consultation draft.' }
+  }
+}
 interface ConsultationDiagnosisInput { diagnosis: string; icd10Code: string | null; isPrimary: boolean; sequence: number }
 function parseDiagnoses(formData: FormData): ConsultationDiagnosisInput[] {
   const raw = formData.get('diagnoses_json')
@@ -14,8 +62,15 @@ function parseDiagnoses(formData: FormData): ConsultationDiagnosisInput[] {
 }
 export async function completeConsultation(visitId:string, consultationId:string, formData:FormData):Promise<CompleteConsultationResult>{
   const staff=await getCurrentStaff(); const supabase=await createClient()
-  const {data:currentVisit}=await supabase.from('visits').select('status, patient_id, is_emergency').eq('id',visitId).single()
+  const {data:currentVisit}=await supabase.from('visits').select('status, patient_id, is_emergency, clinic_id, assigned_doctor_id').eq('id',visitId).single()
   if(currentVisit?.status!=='in_consultation') return {error:'Cette consultation a déjà été terminée — aucune action supplémentaire nécessaire.',alreadyCompleted:true}
+  if(!currentVisit || currentVisit.clinic_id !== staff.clinicId) return {error:'Visit not found in your clinic.'}
+  if(!['doctor','admin'].includes(staff.role)) return {error:'Only a doctor or administrator can complete a consultation.'}
+  if(staff.role !== 'admin' && currentVisit.assigned_doctor_id !== staff.staffId) return {error:'Only the assigned doctor can complete this consultation.'}
+  const {data:activeConsultation,error:activeConsultationError}=await supabase.from('consultations').select('id,visit_id,doctor_id,completed_at,signed_at').eq('id',consultationId).eq('visit_id',visitId).maybeSingle()
+  if(activeConsultationError || !activeConsultation) return {error:'Consultation does not belong to this visit.'}
+  if(activeConsultation.completed_at || activeConsultation.signed_at) return {error:'This consultation is already completed or signed.'}
+  if(staff.role !== 'admin' && activeConsultation.doctor_id !== staff.staffId) return {error:'Only the consulting doctor can complete this consultation.'}
   const diagnoses=parseDiagnoses(formData); const subjectiveNotes=(formData.get('subjective_notes') as string)?.trim(); const examinationNotes=(formData.get('examination_notes') as string)?.trim(); const treatmentPlan=(formData.get('treatment_plan') as string)?.trim(); const followupDate=(formData.get('followup_date') as string)?.trim()||null; const followupTime=(formData.get('followup_time') as string)?.trim()||null; const followupReason=(formData.get('followup_reason') as string)?.trim()||null; const followupAction=(formData.get('followup_action') as string)?.trim()||null
   if(followupDate||followupTime||followupReason||followupAction){if(!followupDate||!followupTime||!followupReason||followupReason.length<3||!followupAction||followupAction.length<3)return {error:'La date, l’heure, le motif et l’action clinique du suivi sont obligatoires.'}}
   if(followupDate&&followupTime){const scheduledAt=new Date(`${followupDate}T${followupTime}:00+01:00`);if(Number.isNaN(scheduledAt.getTime())||scheduledAt.getTime()<=Date.now())return {error:'Le rendez-vous de suivi doit être programmé à une date et une heure futures (heure de Douala).'}}

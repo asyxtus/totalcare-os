@@ -66,14 +66,35 @@ export async function recordSupplierInvoice(formData: FormData) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
 
-  const supplierId = formData.get('supplier_id') as string
-  const purchaseOrderId = (formData.get('purchase_order_id') as string) || null
-  const invoiceNumber = (formData.get('invoice_number') as string)?.trim()
-  const invoiceDate = formData.get('invoice_date') as string
-  const totalAmount = formData.get('total_amount_xaf') as string
+  const supplierId = String(formData.get('supplier_id') ?? '').trim()
+  const purchaseOrderId = String(formData.get('purchase_order_id') ?? '').trim() || null
+  const invoiceNumber = String(formData.get('invoice_number') ?? '').trim()
+  const invoiceDate = String(formData.get('invoice_date') ?? '').trim()
+  const totalAmountRaw = String(formData.get('total_amount_xaf') ?? '').trim()
+  const debitAccountId = String(formData.get('debit_account_id') ?? '').trim()
 
   if (!supplierId) return { error: 'Sélectionnez un fournisseur.' }
-  if (!totalAmount || parseFloat(totalAmount) <= 0) return { error: 'Montant invalide.' }
+  if (!debitAccountId) return { error: 'Choisissez le compte de stock ou de charge à débiter.' }
+
+  const totalAmount = Number(totalAmountRaw)
+  if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0) {
+    return { error: 'Le montant doit être un nombre entier positif en FCFA.' }
+  }
+
+  // Validate the selected posting account in the active clinic before invoking
+  // the RPC. The database repeats this validation as the authoritative guard.
+  const { data: account, error: accountError } = await supabase
+    .from('chart_of_accounts')
+    .select('id, account_type, system_key, is_active, is_postable')
+    .eq('id', debitAccountId)
+    .eq('clinic_id', staff.clinicId)
+    .maybeSingle()
+
+  if (accountError || !account || !account.is_active || !account.is_postable ||
+      !(account.system_key === 'medical_inventory' && account.account_type === 'asset') &&
+      account.account_type !== 'expense') {
+    return { error: 'Le compte sélectionné est invalide ou ne peut pas recevoir cette facture.' }
+  }
 
   const { error } = await supabase.rpc('record_supplier_invoice', {
     p_clinic_id: staff.clinicId,
@@ -81,13 +102,16 @@ export async function recordSupplierInvoice(formData: FormData) {
     p_purchase_order_id: purchaseOrderId,
     p_invoice_number: invoiceNumber || null,
     p_invoice_date: invoiceDate || null,
-    p_total_amount_xaf: parseFloat(totalAmount),
+    p_total_amount_xaf: totalAmount,
     p_created_by: staff.staffId,
+    p_debit_account_id: debitAccountId,
   })
 
   if (error) return friendlyError('record_supplier_invoice', 'Impossible d\'enregistrer la facture.', error)
 
   revalidatePath('/pharmacy/supplier-invoices')
+  revalidatePath('/pharmacy/suppliers')
+  revalidatePath('/financial')
   return { success: true }
 }
 

@@ -16,11 +16,17 @@ export default async function SupplierInvoicesPage() {
   const lang = staff.preferredLanguage
   const supabase = await createClient()
 
-  const { data: suppliers } = await supabase.from('suppliers').select('id, name').eq('is_active', true).order('name')
-  const { data: invoices } = await supabase
-    .from('supplier_invoices')
-    .select('id, invoice_number, invoice_date, due_date, total_amount_xaf, amount_paid_xaf, status, suppliers(name)')
-    .order('invoice_date', { ascending: false })
+  const [{ data: suppliers }, { data: accounts }, { data: invoices }] = await Promise.all([
+    supabase.from('suppliers').select('id, name').eq('is_active', true).order('name'),
+    supabase.from('chart_of_accounts')
+      .select('id, account_code, account_name, account_type, system_key')
+      .eq('is_active', true).eq('is_postable', true)
+      .or('system_key.eq.medical_inventory,account_type.eq.expense')
+      .order('account_code'),
+    supabase.from('supplier_invoices')
+      .select('id, invoice_number, invoice_date, due_date, total_amount_xaf, amount_paid_xaf, status, suppliers(name)')
+      .order('invoice_date', { ascending: false }),
+  ])
 
   const totalOutstanding = (invoices ?? [])
     .filter((i) => i.status !== 'paid')
@@ -38,14 +44,17 @@ export default async function SupplierInvoicesPage() {
         </div>
       </div>
 
-      <SupplierInvoiceForm suppliers={suppliers ?? []} />
+      <SupplierInvoiceForm suppliers={suppliers ?? []} accounts={(accounts ?? []) as Array<{
+        id: string; account_code: string; account_name: string;
+        account_type: 'asset' | 'expense'; system_key: string | null
+      }>} />
 
-      <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>Factures</p>
+      <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>{lang === 'fr' ? 'Factures' : 'Invoices'}</p>
       {(!invoices || invoices.length === 0) && <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{lang === 'fr' ? 'Aucune facture enregistrée.' : 'No invoices recorded.'}</p>}
       {invoices && invoices.length > 0 && (
         <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
           {invoices.map((inv: any, i: number) => {
-            const colors = STATUS_COLORS[inv.status]
+            const colors = STATUS_COLORS[inv.status] ?? STATUS_COLORS.unpaid
             return (
               <div key={inv.id} style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px',
@@ -55,7 +64,7 @@ export default async function SupplierInvoicesPage() {
                   <div style={{ fontSize: '13px' }}>{inv.suppliers?.name}{inv.invoice_number ? ` · ${inv.invoice_number}` : ''}</div>
                   <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
                     {inv.amount_paid_xaf.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} / {inv.total_amount_xaf.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} FCFA
-                    {inv.due_date ? ` · lang==='fr'?'Échéance':'Due'} ${new Date(inv.due_date).toLocaleDateString(lang==='fr'?'fr-FR':'en-US')}` : ''}
+                    {inv.due_date ? ` · ${lang === 'fr' ? 'Échéance' : 'Due'} ${new Date(inv.due_date).toLocaleDateString(lang==='fr'?'fr-FR':'en-US')}` : ''}
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

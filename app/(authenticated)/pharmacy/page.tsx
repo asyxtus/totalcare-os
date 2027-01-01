@@ -6,7 +6,7 @@ import { StatCard, StatCardRow } from '@/components/dashboard/StatCard'
 
 function PrimaryCard({ href, icon, label, description }: { href: string; icon: string; label: string; description: string }) {
   return (
-    <Link href={href} style={{
+    <Link href={href} className="pharmacy-primary-action" style={{
       display: 'block', textDecoration: 'none', flex: 1, minWidth: '200px',
       padding: '1.1rem', borderRadius: 'var(--radius-md)', border: 'none',
       background: 'var(--color-accent)', color: 'var(--color-accent-text-on)',
@@ -20,7 +20,7 @@ function PrimaryCard({ href, icon, label, description }: { href: string; icon: s
 
 function SecondaryCard({ href, label, description }: { href: string; label: string; description: string }) {
   return (
-    <Link href={href} style={{
+    <Link href={href} className="pharmacy-secondary-action" style={{
       display: 'block', textDecoration: 'none', flex: 1, minWidth: '160px',
       padding: '10px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)',
       background: 'var(--color-surface)', color: 'var(--color-text-primary)',
@@ -64,8 +64,8 @@ export default async function PharmacyPage() {
   if (topProductsError) rpcErrors.push(`top_selling_products: ${topProductsError.message}`)
 
   return (
-    <div>
-      <h1 style={{ fontSize: '18px', fontWeight: 500, margin: '0 0 4px' }}>{lang === 'fr' ? 'Pharmacie' : 'Pharmacy'}</h1>
+    <div className="page-stack pharmacy-workspace">
+      <h1 className="page-title">{lang === 'fr' ? 'Pharmacie' : 'Pharmacy'}</h1>
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
         {lang==='fr'?'Aperçu et opérations':'Overview and operations'}
       </p>
@@ -117,6 +117,7 @@ export default async function PharmacyPage() {
           <SecondaryCard href="/pharmacy/inventory" label={lang === 'fr' ? 'Inventaire' : 'Inventory'} description={lang === 'fr' ? 'Produits, prix, niveaux de stock' : 'Products, prices, stock levels'} />
           <SecondaryCard href="/pharmacy/receiving" label={lang === 'fr' ? 'Réception de stock' : 'Stock receiving'} description={lang === 'fr' ? 'Enregistrer une livraison reçue' : 'Record a received delivery'} />
           <SecondaryCard href="/pharmacy/adjustments" label={lang === 'fr' ? 'Ajustements' : 'Adjustments'} description={lang === 'fr' ? 'Historique des corrections de stock' : 'History of stock corrections'} />
+          <SecondaryCard href="/pharmacy/ward-stock" label={lang === 'fr' ? 'Stock d’urgence' : 'Emergency stock'} description={lang === 'fr' ? 'Transferts vers le stock d’urgence' : 'Transfer stock to emergency storage'} />
           <SecondaryCard href="/pharmacy/recalls" label={lang === 'fr' ? 'Rappels de lots' : 'Batch recalls'} description={lang === 'fr' ? "Retrait d'un lot défectueux" : 'Withdrawal of a defective batch'} />
         </div>
       </div>

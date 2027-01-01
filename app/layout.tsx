@@ -1,6 +1,5 @@
 // app/layout.tsx
 import './globals.css'
-import { plexSans, plexMono } from '@/lib/fonts'
 
 export const metadata = {
   title: 'TotalCare OS',
@@ -34,7 +33,7 @@ export const viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${plexSans.variable} ${plexMono.variable}`} suppressHydrationWarning>
+    <html lang="fr" suppressHydrationWarning>
       <head>
         {/* Applies the saved theme before first paint — without this, a
             user who chose light on a dark-OS machine sees a dark flash

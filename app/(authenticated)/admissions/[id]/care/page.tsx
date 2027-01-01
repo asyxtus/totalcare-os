@@ -127,7 +127,7 @@ export default async function InpatientCarePage({
   const { data: rxItemsRaw, error: rxItemsError } = prescriptionIds.length > 0
     ? await supabase
         .from('prescription_items')
-        .select('id, prescription_id, drug_name_freetext, dose, route, frequency, quantity_prescribed, products(name)')
+        .select('id, prescription_id, product_id, drug_name_freetext, dose, route, frequency, quantity_prescribed, quantity_dispensed, administration_quantity, administration_unit, scheduled_times, schedule_start_date, products(name, drug_classes(is_controlled))')
         .in('prescription_id', prescriptionIds)
     : { data: [], error: null }
   if (rxItemsError) rpcErrors.push(`prescription_items: ${rxItemsError.message}`)
@@ -136,14 +136,35 @@ export default async function InpatientCarePage({
   const { data: administrationsRaw } = rxItemIds.length > 0
     ? await supabase
         .from('medication_administrations')
-        .select('id, prescription_item_id, status, administered_at, administered_by, notes')
+        .select('id, prescription_item_id, dispensing_record_id, administered_dose, administered_route, administration_quantity, administration_unit, schedule_id, status, administered_at, administered_by, notes')
         .in('prescription_item_id', rxItemIds)
         .order('administered_at', { ascending: false })
     : { data: [] }
 
+  const adminIds = (administrationsRaw ?? []).map((a) => a.id)
+  const { data: correctionsRaw, error: correctionsError } = adminIds.length > 0
+    ? await supabase.from('medication_administration_corrections')
+        .select('id, medication_administration_id, correction_kind, corrected_status, corrected_dose, corrected_route, corrected_quantity, corrected_unit, corrected_notes, reason, corrected_by, created_at')
+        .in('medication_administration_id', adminIds)
+        .order('created_at', { ascending: false }).order('id', { ascending: false })
+    : { data: [], error: null }
+  if (correctionsError) rpcErrors.push(`medication_administration_corrections: ${correctionsError.message}`)
+  const latestCorrectionByAdministration = new Map<string, any>()
+  const correctionHistoryByAdministration = new Map<string, any[]>()
+  for (const correction of correctionsRaw ?? []) {
+    const history = correctionHistoryByAdministration.get(correction.medication_administration_id) ?? []
+    history.push(correction)
+    correctionHistoryByAdministration.set(correction.medication_administration_id, history)
+    if (!latestCorrectionByAdministration.has(correction.medication_administration_id)) {
+      latestCorrectionByAdministration.set(correction.medication_administration_id, correction)
+    }
+  }
+
   const adminStaffIds = [...new Set((administrationsRaw ?? []).map((a) => a.administered_by).filter(Boolean))]
-  const { data: adminStaffRows } = adminStaffIds.length > 0
-    ? await supabase.from('staff').select('id, full_name').in('id', adminStaffIds)
+  const correctionStaffIds = [...new Set((correctionsRaw ?? []).map((a) => a.corrected_by).filter(Boolean))]
+  const allMedicationStaffIds = [...new Set([...adminStaffIds, ...correctionStaffIds])]
+  const { data: adminStaffRows } = allMedicationStaffIds.length > 0
+    ? await supabase.from('staff').select('id, full_name').in('id', allMedicationStaffIds)
     : { data: [] }
   const adminStaffNameById = new Map((adminStaffRows ?? []).map((s) => [s.id, s.full_name]))
 
@@ -179,18 +200,38 @@ export default async function InpatientCarePage({
 
   const marItems = (rxItemsRaw ?? []).map((item: any) => ({
     id: item.id,
-    drug_display_name: item.products?.name ?? item.drug_name_freetext ?? (lang==='fr'?'Médicament':'Medication'),
-    dose: item.dose, route: item.route, frequency: item.frequency,
-    dispensed_total: dispensedTotalByItem.get(item.id) ?? 0,
+    drug_display_name: item.products?.name ?? item.drug_name_freetext ?? (lang === 'fr' ? 'Médicament' : 'Medication'),
+    dose: item.dose,
+    route: item.route,
+    frequency: item.frequency,
     administrations: (administrationsRaw ?? [])
       .filter((a: any) => a.prescription_item_id === item.id)
-      .map((a: any) => ({ id: a.id, status: a.status, administered_at: a.administered_at, notes: a.notes, staff_name: adminStaffNameById.get(a.administered_by) ?? '—' })),
+      .map((a: any) => {
+        const correction = latestCorrectionByAdministration.get(a.id)
+        return {
+          id: a.id, status: a.status, administered_at: a.administered_at,
+          administered_dose: a.administered_dose, administered_route: a.administered_route,
+          administration_quantity: a.administration_quantity, administration_unit: a.administration_unit,
+          notes: a.notes, staff_name: adminStaffNameById.get(a.administered_by) ?? '—',
+          correction: correction ? {
+            kind: correction.correction_kind, status: correction.corrected_status,
+            dose: correction.corrected_dose, route: correction.corrected_route,
+            quantity: correction.corrected_quantity, unit: correction.corrected_unit,
+            notes: correction.corrected_notes, reason: correction.reason,
+            corrected_by_name: adminStaffNameById.get(correction.corrected_by) ?? '—',
+            created_at: correction.created_at,
+          } : null,
+          correction_history: (correctionHistoryByAdministration.get(a.id) ?? []).map((entry: any) => ({
+            kind: entry.correction_kind, status: entry.corrected_status, reason: entry.reason,
+            corrected_by_name: adminStaffNameById.get(entry.corrected_by) ?? '—', created_at: entry.created_at,
+          })),
+        }
+      }),
   }))
 
   // Products for prescribing
   const { data: products } = await supabase
     .rpc('get_products_with_stock', { p_clinic_id: staff.clinicId })
-
   // Lab catalog for in-stay ordering — reusing the exact same data the
   // consultation screen's lab ordering already uses.
   const { data: clinicPanels } = await supabase
@@ -276,7 +317,7 @@ export default async function InpatientCarePage({
     .map((item: any) => ({ id: item.id, test_name: testDisplayName(item) }))
 
   const roundsContent = <RoundsTab admissionId={id} notes={notes} canEdit={isAdmitted} />
-  const marContent = <MARTab admissionId={id} items={marItems} />
+  const marContent = <MARTab admissionId={id} items={marItems} currentStaffRole={staff.role} />
   const careContent = <CareTab admissionId={id} prescriptionHistory={prescriptionHistory} products={(products ?? []).map((p: any) => ({
     id: p.product_id,
     name: p.name,

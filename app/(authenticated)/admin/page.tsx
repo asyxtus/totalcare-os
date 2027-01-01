@@ -15,7 +15,7 @@ export default async function AdminPage() {
   const isAdmin = staff.role === 'admin'
   const { entries: auditEntries } = await fetchAuditLogAction({})
 
-  if (!isAdmin) return <div style={{ maxWidth: '1100px' }}><h1 style={{ fontSize:18,fontWeight:500,margin:'0 0 4px' }}>Administration</h1><p style={{fontSize:13,color:'var(--color-text-secondary)',margin:'0 0 1.25rem'}}>{staff.clinicName} · Journal d'audit (lecture seule)</p><AdminHub role="auditor" staff={[]} currentStaffId={staff.staffId} services={[]} clinicTests={[]} clinicPanels={[]} fullCatalog={[]} imagingCatalog={[]} wards={[]} nursingRate={null} auditEntries={auditEntries} lang={lang} /></div>
+  if (!isAdmin) return <div style={{ maxWidth: '1100px' }}><h1 style={{ fontSize:18,fontWeight:500,margin:'0 0 4px' }}>Administration</h1><p style={{fontSize:13,color:'var(--color-text-secondary)',margin:'0 0 1.25rem'}}>{staff.clinicName} · Journal d'audit (lecture seule)</p><AdminHub role="auditor" staff={[]} currentStaffId={staff.staffId} services={[]} clinicTests={[]} clinicPanels={[]} fullCatalog={[]} imagingCatalog={[]} wards={[]} nursingRate={null} insurers={[]} insuranceContracts={[]} insurancePlans={[]} insuranceRules={[]} auditEntries={auditEntries} lang={lang} /></div>
 
   const { data: staffRows, error: staffError } = await supabase.from('staff').select('id, full_name, role, is_active, preferred_language, auth_user_id, created_at').eq('clinic_id', staff.clinicId).order('full_name')
   const adminClient = createAdminClient()
@@ -37,11 +37,16 @@ export default async function AdminPage() {
   const { data: imagingCatalog } = await supabase.from('imaging_catalog').select('id, code, name_en, name_fr, modality, price_xaf, direct_cost_xaf, turnaround_minutes, preparation_instructions, clinical_notes, is_active').eq('clinic_id', staff.clinicId).order('modality').order('name_en')
   const { data: wards } = await supabase.from('wards').select('id, name, code, daily_rate_xaf, is_active').eq('clinic_id', staff.clinicId).order('name')
   const { data: clinicRow } = await supabase.from('clinics').select('nursing_daily_rate_xaf').eq('id', staff.clinicId).maybeSingle()
+  const { data: insurers } = await supabase.from('insurers').select('id, name').eq('clinic_id', staff.clinicId).order('name')
+  const { data: insuranceContracts } = await supabase.from('insurance_contracts').select('id, insurer_id, contract_code, name, status, effective_from, effective_to, default_coverage_percentage, contract_reference, notes').eq('clinic_id', staff.clinicId).order('created_at', { ascending: false })
+  const contractIds = (insuranceContracts ?? []).map(c => c.id)
+  const { data: insurancePlans } = contractIds.length ? await supabase.from('insurance_contract_plans').select('id, contract_id, plan_code, name, status, default_coverage_percentage, deductible_per_visit_xaf, annual_benefit_limit_xaf, per_visit_limit_xaf, default_copay_percentage, default_copay_fixed_xaf, requires_member_card').eq('clinic_id', staff.clinicId).in('contract_id', contractIds).order('plan_code') : { data: [] }
+  const { data: insuranceRules } = contractIds.length ? await supabase.from('insurance_contract_rules').select('id, contract_id, plan_id, service_category, service_code, rule_name, priority, is_excluded, coverage_percentage, copay_percentage, copay_fixed_xaf, deductible_xaf, per_visit_limit_xaf, annual_limit_xaf, preauthorization_required, effective_from, effective_to, notes').eq('clinic_id', staff.clinicId).in('contract_id', contractIds).order('priority') : { data: [] }
 
   return <div style={{ maxWidth:'1100px' }}>
     <h1 style={{fontSize:18,fontWeight:500,margin:'0 0 4px'}}>Administration</h1>
     <p style={{fontSize:13,color:'var(--color-text-secondary)',margin:'0 0 1.25rem'}}>{staff.clinicName}</p>
     {staffError && <div style={{background:'var(--color-critical-bg)',color:'var(--color-critical-text)',padding:'10px 14px',borderRadius:'var(--radius-sm)',marginBottom:'1rem',fontSize:12}}>{staffError.message}</div>}
-    <AdminHub role="admin" staff={staffWithRoles} currentStaffId={staff.staffId} services={services ?? []} clinicTests={(clinicTests ?? []) as any} clinicPanels={(clinicPanels ?? []) as any} fullCatalog={fullCatalog ?? []} imagingCatalog={(imagingCatalog ?? []) as any} wards={wards ?? []} nursingRate={clinicRow?.nursing_daily_rate_xaf ?? null} auditEntries={auditEntries} lang={lang} />
+    <AdminHub role="admin" staff={staffWithRoles} currentStaffId={staff.staffId} services={services ?? []} clinicTests={(clinicTests ?? []) as any} clinicPanels={(clinicPanels ?? []) as any} fullCatalog={fullCatalog ?? []} imagingCatalog={(imagingCatalog ?? []) as any} wards={wards ?? []} nursingRate={clinicRow?.nursing_daily_rate_xaf ?? null} insurers={insurers ?? []} insuranceContracts={insuranceContracts ?? []} insurancePlans={insurancePlans ?? []} insuranceRules={insuranceRules ?? []} auditEntries={auditEntries} lang={lang} />
   </div>
 }

@@ -36,9 +36,9 @@ export default async function PatientsPage({
         empty: 'No patients found.', errorMsg: 'Could not load patients.' }
 
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
-        <h1 style={{ fontSize: '18px', fontWeight: 500, margin: 0 }}>{copy.title}</h1>
+    <div className="page-stack patient-directory">
+      <div className="page-heading-row">
+        <h1 className="page-title">{copy.title}</h1>
         <Link href="/patients/new" style={{
           background: 'var(--color-accent)', color: 'var(--color-accent-text-on)',
           padding: '8px 14px', borderRadius: 'var(--radius-sm)', fontSize: '13px',
@@ -48,7 +48,7 @@ export default async function PatientsPage({
         </Link>
       </div>
 
-      <form style={{ marginBottom: '1rem' }}>
+      <form className="patient-search">
         <input
           type="search"
           name="q"
@@ -71,9 +71,9 @@ export default async function PatientsPage({
       )}
 
       {!error && patients && patients.length > 0 && (
-        <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
+        <div className="surface-list patient-list">
           {patients.map((p, i) => (
-            <Link key={p.id} href={`/patients/${p.id}`} style={{
+            <Link key={p.id} href={`/patients/${p.id}`} className="patient-row" style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               padding: '12px 16px', textDecoration: 'none', color: 'inherit',
               borderBottom: i < patients.length - 1 ? '1px solid var(--color-border-subtle)' : 'none',

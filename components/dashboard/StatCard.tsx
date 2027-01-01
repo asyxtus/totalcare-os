@@ -7,7 +7,7 @@
 export function StatCard({ label, value, accent }: { label: string; value: number | string; accent?: 'warning' | 'critical' }) {
   const color = accent === 'critical' ? 'var(--color-critical-text)' : accent === 'warning' ? 'var(--color-warning-text)' : 'var(--color-text-primary)'
   return (
-    <div style={{
+    <div className="card dashboard-stat-card" style={{
       background: 'var(--color-surface)', border: '1px solid var(--color-border)',
       borderLeft: accent ? `3px solid ${color}` : '1px solid var(--color-border)',
       borderRadius: 'var(--radius-md)', padding: '0.85rem 1rem', minWidth: '120px',

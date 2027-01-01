@@ -273,8 +273,8 @@ export default async function AdmissionsPage() {
   )
 
   return (
-    <div>
-      <h1 style={{ fontSize: '18px', fontWeight: 500, margin: '0 0 4px' }}>{lang==='fr'?'Admissions & Gestion des lits':'Admissions & Bed Management'}</h1>
+    <div className="page-stack admissions-workspace">
+      <h1 className="page-title">{lang==='fr'?'Admissions & Gestion des lits':'Admissions & Bed Management'}</h1>
       <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
         {lang==='fr'?'Admissions, services, lits, transferts et sorties':'Admissions, wards, beds, transfers, and discharges'}
       </p>

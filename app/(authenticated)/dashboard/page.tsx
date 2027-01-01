@@ -130,10 +130,10 @@ export default async function DashboardPage() {
 
     return (
       <div>
-        <h1 style={{ fontSize: '18px', fontWeight: 500, margin: '0 0 4px' }}>
+        <p className="dashboard-welcome">
           {lang === 'fr' ? `Bonjour, ${staff.fullName}` : `Hello, ${staff.fullName}`}
-        </h1>
-        <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
+        </p>
+        <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
           {staff.clinicName}
         </p>
 
@@ -217,10 +217,10 @@ export default async function DashboardPage() {
 
   return (
     <div>
-      <h1 style={{ fontSize: '18px', fontWeight: 500, margin: '0 0 4px' }}>
+      <p className="dashboard-welcome">
         {lang === 'fr' ? `Bonjour, ${staff.fullName}` : `Hello, ${staff.fullName}`}
-      </h1>
-      <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
+      </p>
+      <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '0 0 1.25rem' }}>
         {staff.clinicName}
       </p>
 

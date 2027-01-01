@@ -232,22 +232,16 @@ export async function savePosDailyReconciliation(date: string, formData: FormDat
     return { error: 'Les montants comptés doivent être des nombres positifs ou nuls.' }
   }
 
-  const { error } = await supabase
-    .from('pos_daily_reconciliations')
-    .upsert({
-      clinic_id: staff.clinicId,
-      reconciliation_date: date,
-      cash_counted_xaf: cash,
-      momo_counted_xaf: momo,
-      orange_money_counted_xaf: orange,
-      notes,
-      reconciled_by: staff.staffId,
-      reconciled_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'clinic_id,reconciliation_date' })
+  const { data, error } = await supabase.rpc('save_pos_daily_reconciliation_controlled', {
+    p_date: date,
+    p_cash_counted_xaf: cash,
+    p_momo_counted_xaf: momo,
+    p_orange_money_counted_xaf: orange,
+    p_notes: notes,
+  })
 
   if (error) {
-    console.error('[POS RECONCILIATION] save failed', {
+    console.error('[POS RECONCILIATION] controlled save failed', {
       clinicId: staff.clinicId,
       date,
       staffId: staff.staffId,
@@ -257,5 +251,6 @@ export async function savePosDailyReconciliation(date: string, formData: FormDat
   }
 
   revalidatePath('/pharmacy/pos/sales')
-  return { success: true }
+  revalidatePath('/billing')
+  return { success: true, reconciliation: data }
 }

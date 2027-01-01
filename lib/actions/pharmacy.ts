@@ -100,7 +100,11 @@ export async function createProduct(formData: FormData) {
   const reorderThreshold = formData.get('reorder_threshold') as string
   if (!salePrice || parseFloat(salePrice) <= 0) return { error: 'Le prix de vente est requis.' }
   const { data: sku } = await supabase.rpc('generate_next_sku', { p_clinic_id: staff.clinicId })
-  const { error } = await supabase.from('products').insert({ clinic_id: staff.clinicId, sku, name, name_fr: (formData.get('name_fr') as string)?.trim() || name, generic_name: (formData.get('generic_name') as string)?.trim() || null, drug_class_id: (formData.get('drug_class_id') as string) || null, dosage_form: (() => { const f = (formData.get('form') as string)?.trim(); const st = (formData.get('strength') as string)?.trim(); return st && f ? `${st} ${f}` : (st || f || null) })(), unit: (formData.get('unit') as string)?.trim() || null, barcode: (formData.get('barcode') as string)?.trim() || null, sale_price_xaf: parseFloat(salePrice), cost_price_xaf: costPrice ? parseFloat(costPrice) : null, reorder_threshold: reorderThreshold ? parseInt(reorderThreshold, 10) : 10 })
+  const stockUnit = (formData.get('unit') as string)?.trim() || 'unit'
+  const contentQuantity = Number(formData.get('dispensing_content_quantity') || 1)
+  const contentUnit = (formData.get('dispensing_content_unit') as string)?.trim() || stockUnit
+  if (!Number.isFinite(contentQuantity) || contentQuantity <= 0 || !contentUnit) return { error: 'Stock-unit content quantity and unit must be valid.' }
+  const { error } = await supabase.from('products').insert({ clinic_id: staff.clinicId, sku, name, name_fr: (formData.get('name_fr') as string)?.trim() || name, generic_name: (formData.get('generic_name') as string)?.trim() || null, drug_class_id: (formData.get('drug_class_id') as string) || null, dosage_form: (() => { const f = (formData.get('form') as string)?.trim(); const st = (formData.get('strength') as string)?.trim(); return st && f ? `${st} ${f}` : (st || f || null) })(), unit: stockUnit, dispensing_content_quantity: contentQuantity, dispensing_content_unit: contentUnit, barcode: (formData.get('barcode') as string)?.trim() || null, sale_price_xaf: parseFloat(salePrice), cost_price_xaf: costPrice ? parseFloat(costPrice) : null, reorder_threshold: reorderThreshold ? parseInt(reorderThreshold, 10) : 10 })
   if (error) return friendlyError('createProduct', 'Impossible de créer le produit — vérifiez que le code-barres n\'est pas déjà utilisé.', error)
   revalidatePath('/pharmacy/inventory')
   revalidatePath('/pharmacy')
@@ -157,6 +161,64 @@ export async function checkoutPosSale(formData: FormData) {
   if (error) return friendlyError('record_pos_sale', 'Impossible de finaliser la vente.', error)
   revalidatePath('/pharmacy')
   return { success: true, saleId }
+}
+
+export async function createStockTransferAction(formData: FormData) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist'].includes(staff.role)) {
+    return { error: 'Only pharmacy staff or an administrator may dispatch stock.' }
+  }
+  const supabase = await createClient()
+  const fromLocationId = String(formData.get('from_location_id') || '')
+  const toLocationId = String(formData.get('to_location_id') || '')
+  const batchId = String(formData.get('batch_id') || '')
+  const quantity = Number(formData.get('quantity'))
+  const notes = String(formData.get('notes') || '').trim()
+
+  if (!fromLocationId || !toLocationId || !batchId) return { error: 'Select the source, destination and batch.' }
+  const { data: transferLocations } = await supabase.from('stock_locations')
+    .select('id, code, location_type').eq('clinic_id', staff.clinicId).in('id', [fromLocationId, toLocationId])
+  const sourceLocation = transferLocations?.find(location => location.id === fromLocationId)
+  const destinationLocation = transferLocations?.find(location => location.id === toLocationId)
+  if (sourceLocation?.code !== 'CENTRAL_PHARMACY' || destinationLocation?.location_type !== 'emergency') {
+    return { error: 'Only central-pharmacy to emergency-stock transfers are allowed in this workspace.' }
+  }
+  if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Transfer quantity must be a positive whole number.' }
+
+  const { data, error } = await supabase.rpc('create_stock_transfer', {
+    p_from_location_id: fromLocationId,
+    p_to_location_id: toLocationId,
+    p_batch_id: batchId,
+    p_quantity: quantity,
+    p_notes: notes || null,
+  })
+  if (error) return friendlyError('create_stock_transfer', 'Unable to dispatch this stock transfer.', error)
+
+  revalidatePath('/pharmacy/ward-stock')
+  revalidatePath('/pharmacy')
+  revalidatePath('/admissions')
+  return { success: true, transferId: data as string }
+}
+
+export async function receiveStockTransferAction(transferId: string) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist', 'nurse'].includes(staff.role)) {
+    return { error: 'You are not authorized to receive ward stock.' }
+  }
+  const supabase = await createClient()
+  const { data: transfer } = await supabase.from('stock_transfers')
+    .select('id, to_location_id').eq('id', transferId).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (!transfer) return { error: 'Stock transfer not found.' }
+  const { data: destination } = await supabase.from('stock_locations')
+    .select('location_type').eq('id', transfer.to_location_id).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (destination?.location_type !== 'emergency') return { error: 'Only emergency-stock transfers can be received here.' }
+  const { error } = await supabase.rpc('receive_stock_transfer', { p_transfer_id: transferId })
+  if (error) return friendlyError('receive_stock_transfer', 'Unable to confirm receipt of this stock transfer.', error)
+
+  revalidatePath('/pharmacy/ward-stock')
+  revalidatePath('/pharmacy')
+  revalidatePath('/admissions')
+  return { success: true }
 }
 
 export async function createSupplier(formData: FormData) {
@@ -274,4 +336,83 @@ export async function searchProductTemplates(query: string, drugClassId?: string
   const { data, error } = await q
   if (error) return { error: error.message, data: [] }
   return { data: data ?? [] }
+}
+
+
+export async function createWardStockReplenishmentRequestAction(formData: FormData) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist', 'nurse', 'doctor'].includes(staff.role)) {
+    return { error: 'You are not authorized to request ward stock.' }
+  }
+  const supabase = await createClient()
+  const locationId = String(formData.get('location_id') || '')
+  const productId = String(formData.get('product_id') || '')
+  const quantity = Number(formData.get('quantity'))
+  const urgency = String(formData.get('urgency') || 'routine')
+  const reason = String(formData.get('reason') || '').trim()
+  if (!locationId || !productId) return { error: 'Select the destination and medication.' }
+  const { data: destination } = await supabase.from('stock_locations')
+    .select('location_type').eq('id', locationId).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (destination?.location_type !== 'emergency') return { error: 'Replenishment requests are limited to emergency stock.' }
+  if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Requested quantity must be a positive whole number.' }
+  if (!['routine', 'urgent', 'emergency'].includes(urgency)) return { error: 'Select a valid urgency.' }
+  if (reason.length < 3) return { error: 'Enter a reason for the request.' }
+  const { error } = await supabase.rpc('create_ward_stock_replenishment_request', {
+    p_clinic_id: staff.clinicId,
+    p_location_id: locationId,
+    p_product_id: productId,
+    p_quantity: quantity,
+    p_urgency: urgency,
+    p_reason: reason,
+  })
+  if (error) return friendlyError('create_ward_stock_replenishment_request', 'Unable to submit the stock request.', error)
+  revalidatePath('/pharmacy/ward-stock')
+  return { success: true }
+}
+
+export async function dispatchWardStockReplenishmentRequestAction(requestId: string, formData: FormData) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist'].includes(staff.role)) return { error: 'Only pharmacy staff or an administrator may dispatch requests.' }
+  const batchId = String(formData.get('batch_id') || '')
+  const quantity = Number(formData.get('quantity'))
+  const notes = String(formData.get('notes') || '').trim()
+  if (!batchId) return { error: 'Select a central-pharmacy batch.' }
+  if (!Number.isInteger(quantity) || quantity <= 0) return { error: 'Dispatch quantity must be a positive whole number.' }
+  const supabase = await createClient()
+  const { data: request } = await supabase.from('stock_replenishment_requests')
+    .select('id, location_id').eq('id', requestId).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (!request) return { error: 'Emergency replenishment request not found.' }
+  const { data: destination } = await supabase.from('stock_locations')
+    .select('location_type').eq('id', request.location_id).eq('clinic_id', staff.clinicId).maybeSingle()
+  if (destination?.location_type !== 'emergency') return { error: 'Only emergency-stock replenishment requests can be dispatched here.' }
+  const { error } = await supabase.rpc('dispatch_ward_stock_replenishment_request', {
+    p_request_id: requestId,
+    p_batch_id: batchId,
+    p_quantity: quantity,
+    p_notes: notes || null,
+  })
+  if (error) return friendlyError('dispatch_ward_stock_replenishment_request', 'Unable to dispatch this request.', error)
+  revalidatePath('/pharmacy/ward-stock')
+  return { success: true }
+}
+
+
+export async function updateProductDispensingContentAction(productId: string, formData: FormData) {
+  const staff = await getCurrentStaff()
+  if (!['admin', 'pharmacist'].includes(staff.role)) return { error: 'Only pharmacy staff or an administrator may change product packaging.' }
+  const quantity = Number(formData.get('dispensing_content_quantity'))
+  const unit = String(formData.get('dispensing_content_unit') || '').trim()
+  if (!Number.isFinite(quantity) || quantity <= 0 || !unit) return { error: 'Enter a positive content quantity and its unit.' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('update_product_dispensing_content', {
+    p_clinic_id: staff.clinicId,
+    p_product_id: productId,
+    p_staff_id: staff.staffId,
+    p_content_quantity: quantity,
+    p_content_unit: unit,
+  })
+  if (error) return friendlyError('updateProductDispensingContent', 'Unable to update product packaging content.', error)
+  revalidatePath('/pharmacy/products')
+  revalidatePath('/admissions')
+  return { success: true }
 }

@@ -15,7 +15,7 @@ const STR = {
     fromCatalog: '← Choisir depuis le catalogue', offCatalog: 'Médicament hors catalogue →',
     dose: 'Dose', dosePh: 'ex. 500 mg', route: 'Voie', topical: 'Topique',
     frequency: 'Fréquence', freqPh: 'ex. 2 fois/jour',
-    duration: 'Durée (jours)', quantity: 'Quantité *', instructions: 'Instructions',
+    duration: 'Durée (jours)', quantity: 'Quantité de stock / boîtes *', instructions: 'Instructions',
     addMedication: '+ Ajouter un médicament',
     remove: 'Retirer',
     rxSent: 'Ordonnance groupée envoyée à la pharmacie.',
@@ -36,7 +36,7 @@ const STR = {
     fromCatalog: '← Choose from catalog', offCatalog: 'Off-catalog medication →',
     dose: 'Dose', dosePh: 'e.g. 500 mg', route: 'Route', topical: 'Topical',
     frequency: 'Frequency', freqPh: 'e.g. twice daily',
-    duration: 'Duration (days)', quantity: 'Quantity *', instructions: 'Instructions',
+    duration: 'Duration (days)', quantity: 'Stock quantity / packs *', instructions: 'Instructions',
     addMedication: '+ Add another medication',
     remove: 'Remove',
     rxSent: 'Grouped prescription sent to pharmacy.',
@@ -133,6 +133,10 @@ export default function CareTab({
       duration_days: row.durationDays,
       instructions: row.instructions.trim(),
       quantity: row.quantity,
+      administration_quantity: '1',
+      administration_unit: 'unit',
+      scheduled_times: [],
+      schedule_start_date: '',
     }))))
     const result = await createInpatientPrescriptionAction(admissionId, formData)
     if (result && 'error' in result && result.error) {
@@ -173,7 +177,9 @@ export default function CareTab({
                 {rxRows.length > 1 && <button type="button" onClick={() => setRxRows(rows => rows.filter((_, i) => i !== index))} style={{ border: 0, background: 'none', color: 'var(--color-critical-text)', cursor: 'pointer', fontSize: 11 }}>{t.remove}</button>}
               </div>
               {row.mode === 'catalog' ? (
-                <select value={row.productId} onChange={e => updateRow(index, { productId: e.target.value })} style={{ ...inputStyle, marginBottom: 8 }}>
+                <select value={row.productId} onChange={e => {
+                  updateRow(index, { productId: e.target.value })
+                }} style={{ ...inputStyle, marginBottom: 8 }}>
                   <option value="">{t.searchInventory}</option>
                   {products.map(p => {
                     const oos = (p.onHand ?? 0) <= 0

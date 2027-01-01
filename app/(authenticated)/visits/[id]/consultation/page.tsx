@@ -123,6 +123,12 @@ export default async function ConsultationPage({
 
   const patient = visit.patients as any
 
+  const { data: savedDiagnoses } = await supabase
+    .from('consultation_diagnoses')
+    .select('diagnosis, icd10_code, is_primary, sequence')
+    .eq('consultation_id', consultationId)
+    .order('sequence', { ascending: true })
+
   const { data: triageAssessment } = await supabase
     .from('triage_assessments')
     .select('chief_complaint, medical_history, social_history')
@@ -235,7 +241,7 @@ export default async function ConsultationPage({
     : (lang === 'fr' ? 'Obésité classe III' : 'Obesity class III')
 
   return (
-    <div style={{ maxWidth: '640px' }}>
+    <div style={{ width: '100%', maxWidth: '1280px', margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <Link href="/dashboard" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '14px' }}>←</Link>
@@ -254,16 +260,6 @@ export default async function ConsultationPage({
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-          <Link
-            href={`/visits/${id}/consultation-note`}
-            style={{
-              fontSize: '12px', padding: '7px 12px', borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--color-border)', background: 'var(--color-surface)',
-              color: 'var(--color-text-primary)', textDecoration: 'none', whiteSpace: 'nowrap',
-            }}
-          >
-            {lang === 'fr' ? '📝 Voir / modifier la note SOAP' : '📝 View/Edit SOAP Note'}
-          </Link>
           <a
             href={`/print/clinical-summary/${id}`}
             target="_blank"
@@ -279,6 +275,8 @@ export default async function ConsultationPage({
         </div>
       </div>
 
+      <div className="consultation-workspace" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 360px), 1fr))', gap: '16px', alignItems: 'start' }}>
+        <aside className="consultation-context" aria-label={lang === 'fr' ? 'Contexte du patient' : 'Patient context'} style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       {patient?.allergies && (
         <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '10px', fontSize: '13px', fontWeight: 500 }}>
           ⚠ Allergies : {patient.allergies}
@@ -345,6 +343,8 @@ export default async function ConsultationPage({
         ))}
       </div>
 
+        </aside>
+        <main className="consultation-editor" style={{ minWidth: 0 }}>
       <ConsultationForm
         visitId={id}
         consultationId={consultationId}
@@ -364,6 +364,7 @@ export default async function ConsultationPage({
         availablePanels={(availablePanels ?? []).map((p: any) => ({ id: p.lab_panel_id, name: lang === 'en' && p.lab_panels.name_en ? p.lab_panels.name_en : p.lab_panels.name_fr, category: p.lab_panels.category }))}
         availableTests={(availableTests ?? []).map((t: any) => ({ id: t.lab_test_catalog_id, name: lang === 'en' && t.lab_test_catalog.name_en ? t.lab_test_catalog.name_en : t.lab_test_catalog.name_fr, category: t.lab_test_catalog.category }))}
         availableProcedures={availableProcedures ?? []}
+        initialDiagnoses={(savedDiagnoses ?? []).map((d: any) => ({ diagnosis: d.diagnosis, icd10Code: d.icd10_code ?? '', isPrimary: Boolean(d.is_primary) }))}
         initialValues={{
           subjective: consultationData?.subjective_notes ?? '',
           objective: consultationData?.examination_notes ?? '',
@@ -372,6 +373,8 @@ export default async function ConsultationPage({
           treatmentPlan: consultationData?.treatment_plan ?? '',
         }}
       />
+        </main>
+      </div>
     </div>
   )
 }

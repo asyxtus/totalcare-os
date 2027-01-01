@@ -10,6 +10,7 @@ import PatientTimeline from '@/components/patients/PatientTimeline'
 import PatientFollowUps from '@/components/patients/PatientFollowUps'
 import PatientCareMetrics from '@/components/patients/PatientCareMetrics'
 import AnthropometrySummary from '@/components/patients/AnthropometrySummary'
+import PatientInsuranceSection from '@/components/PatientInsuranceSection'
 
 export default async function PatientDetailPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ appointment_id?: string }> }) {
   const { id } = await params
@@ -23,6 +24,33 @@ export default async function PatientDetailPage({ params, searchParams }: { para
   const clinicName = clinicRow?.name ?? 'TotalCare'
   const { data: patient, error } = await supabase.from('patients').select('*').eq('id', id).maybeSingle()
   if (error || !patient) notFound()
+
+  const { data: insurersForPolicy } = await supabase.from('insurers')
+    .select('id, name, payer_type, coverage_percentage').eq('clinic_id', staff.clinicId).eq('is_active', true).order('name')
+  const { data: policyRows } = await supabase.from('patient_insurance')
+    .select('id, policy_number, policyholder_name, coverage_start_date, coverage_end_date, insurer_id, contract_plan_id')
+    .eq('clinic_id', staff.clinicId).eq('patient_id', id).eq('is_active', true).limit(1)
+  const activePolicy = policyRows?.[0] ?? null
+  const activeInsurer = activePolicy ? (insurersForPolicy ?? []).find(i => i.id === activePolicy.insurer_id) : null
+  const { data: activePlans } = await supabase.from('insurance_contract_plans')
+    .select('id, plan_code, name, contract_id').eq('clinic_id', staff.clinicId).eq('status', 'active')
+  const contractIds = [...new Set((activePlans ?? []).map(pl => pl.contract_id))]
+  const { data: activeContracts } = contractIds.length
+    ? await supabase.from('insurance_contracts').select('id, insurer_id, name, effective_from, effective_to')
+        .eq('clinic_id', staff.clinicId).eq('status', 'active').in('id', contractIds)
+    : { data: [] as any[] }
+  const todayPolicyDate = new Date().toISOString().slice(0,10)
+  const policyPlanOptions = (activePlans ?? []).flatMap(pl => {
+    const contract = (activeContracts ?? []).find(c => c.id === pl.contract_id)
+    return contract && contract.effective_from <= todayPolicyDate && (!contract.effective_to || contract.effective_to >= todayPolicyDate)
+      ? [{ id: pl.id, plan_code: pl.plan_code, name: pl.name, contract_name: contract.name, insurer_id: contract.insurer_id }]
+      : []
+  })
+  const activeInsuranceDisplay = activePolicy && activeInsurer ? {
+    ...activePolicy, insurer_name: activeInsurer.name, payer_type: activeInsurer.payer_type,
+    coverage_percentage: activeInsurer.coverage_percentage,
+    plan_name: (activePlans ?? []).find(pl => pl.id === activePolicy.contract_plan_id)?.name ?? null,
+  } : null
 
   const { data: activeVisit } = await supabase.from('visits').select('id, status, visit_reason, created_at, is_emergency').eq('patient_id', id).not('status', 'in', '(discharged,cancelled)').order('created_at', { ascending: false }).limit(1).maybeSingle()
   let appointmentForCheckIn: { id: string; service_price_id: string | null; doctor_id: string | null; reason: string | null } | null = null
@@ -159,11 +187,12 @@ export default async function PatientDetailPage({ params, searchParams }: { para
   const row = (label: string, value: string | number | null | undefined) => <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--color-border-subtle)' }}><span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{label}</span><span style={{ fontSize: '13px' }}>{value || '—'}</span></div>
   const ageDisplay = formatAgeDisplay(patient.date_of_birth, patient.estimated_age, patient.estimated_age_recorded_at, 'fr')
 
-  return <div style={{ maxWidth: '520px' }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1.25rem' }}><Link href="/patients" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '14px' }}>←</Link><div><h1 style={{ fontSize: '18px', fontWeight: 500, margin: 0 }}>{patient.full_name}</h1><p style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{patient.patient_code}</p></div></div>
+  return <div className="page-stack patient-record" style={{ maxWidth: '1100px', width: '100%' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1.25rem' }}><Link href="/patients" style={{ color: 'var(--color-text-secondary)', textDecoration: 'none', fontSize: '14px' }}>←</Link><div><h1 className="page-title patient-record-name">{patient.full_name}</h1><p style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{patient.patient_code}</p></div></div>
     {patient.allergies && <div style={{ background: 'var(--color-critical-bg)', color: 'var(--color-critical-text)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', fontSize: '13px', fontWeight: 500 }}>⚠ Allergies : {patient.allergies}</div>}
     <CheckInPanel patientId={id} activeVisit={activeVisit ?? null} pendingCharge={pendingCharge} chargeLookupError={chargeLookupError} pendingInvoiceId={pendingInvoiceId} consultationTypes={consultationTypes} doctors={doctors} statusLabel={activeVisit ? (VISIT_STATUS_LABELS_FR[activeVisit.status] ?? activeVisit.status) : ''} appointment={appointmentForCheckIn} />
     <PatientTimeline patientId={id} />
+    {['admin', 'receptionist', 'billing_clerk'].includes(staff.role) && <PatientInsuranceSection patientId={id} activeInsurance={activeInsuranceDisplay} allInsurers={(insurersForPolicy ?? [])} plans={policyPlanOptions} />}
     <AnthropometrySummary measurements={(anthropometryRows ?? []) as any[]} patientAge={patientAge} lang={lang} />
     <PatientFollowUps patientId={id} />
     <PatientCareMetrics
@@ -177,7 +206,7 @@ export default async function PatientDetailPage({ params, searchParams }: { para
       latestBp={latestBp}
       latestHba1c={latestHba1c}
     />
-    <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: '0.5rem 1rem' }}>{row('Sexe', patient.sex)}{row('Âge', ageDisplay)}{row('Date de naissance', patient.date_of_birth)}{row('CNI', patient.national_id_number)}{row(lang==='fr'?'Téléphone':'Phone', patient.phone)}{row('Quartier', patient.quartier)}{row('Ville', patient.city)}{row(lang==='fr'?'Personne à contacter':'Emergency contact', patient.next_of_kin_name)}{row(lang==='fr'?'Téléphone contact':'Contact phone', patient.next_of_kin_phone)}{row('Allergies', patient.allergies)}{row('Maladies chroniques', patient.chronic_conditions)}{row(lang==='fr'?'Catégorie de paiement':'Payment category', ({ cash: 'Comptant / Cash', employer_scheme: 'Régime employeur / Employer scheme', private_insurance: 'Assurance privée / Private insurance' } as Record<string,string>)[patient.payment_category as string] ?? patient.payment_category)}{patient.status !== 'active' && row('Statut', patient.status === 'deceased' ? (lang==='fr'?'Décédé(e)':'Deceased') : (lang==='fr'?'Inactif':'Inactive'))}</div>
+    <div className="surface-list patient-demographics" style={{ padding: '0.5rem 1rem' }}>{row('Sexe', patient.sex)}{row('Âge', ageDisplay)}{row('Date de naissance', patient.date_of_birth)}{row('CNI', patient.national_id_number)}{row(lang==='fr'?'Téléphone':'Phone', patient.phone)}{row('Quartier', patient.quartier)}{row('Ville', patient.city)}{row(lang==='fr'?'Personne à contacter':'Emergency contact', patient.next_of_kin_name)}{row(lang==='fr'?'Téléphone contact':'Contact phone', patient.next_of_kin_phone)}{row('Allergies', patient.allergies)}{row('Maladies chroniques', patient.chronic_conditions)}{row(lang==='fr'?'Catégorie de paiement':'Payment category', ({ cash: 'Comptant / Cash', employer_scheme: 'Régime employeur / Employer scheme', private_insurance: 'Assurance privée / Private insurance' } as Record<string,string>)[patient.payment_category as string] ?? patient.payment_category)}{patient.status !== 'active' && row('Statut', patient.status === 'deceased' ? (lang==='fr'?'Décédé(e)':'Deceased') : (lang==='fr'?'Inactif':'Inactive'))}</div>
     <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: '1.25rem 0 8px' }}>Consultations</p>
     {(!consultationHistory || !consultationHistory.length) && <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>{lang==='fr'?'Aucune consultation terminée.':'No completed consultations.'}</p>}
     {!!consultationHistory?.length && <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', marginBottom: '1.25rem' }}>{consultationHistory.map((c: any, i: number) => { const label = c.signed_at ? (lang === 'fr' ? '🔒 Voir SOAP →' : '🔒 View SOAP →') : (lang === 'fr' ? '📝 Modifier SOAP →' : '📝 Edit SOAP →'); return <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', borderBottom: i < consultationHistory.length - 1 ? '1px solid var(--color-border-subtle)' : 'none' }}><span style={{ fontSize: '13px' }}>{new Date(c.started_at).toLocaleDateString(locale)}{c.diagnosis ? ` · ${c.diagnosis}` : ''}{!c.completed_at && <span style={{ fontSize: '10px', marginLeft: '8px', padding: '1px 6px', borderRadius: 'var(--radius-sm)', background: 'var(--color-warning-bg)', color: 'var(--color-warning-text)' }}>en cours</span>}</span><div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}><Link href={`/visits/${c.visit_id}/consultation-note`} style={{ fontSize: '12px', color: c.signed_at ? 'var(--color-text-secondary)' : 'var(--color-accent)', fontWeight: c.signed_at ? 400 : 500 }}>{label}</Link><a href={`/print/clinical-summary/${c.visit_id}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: '12px', color: 'var(--color-accent)', fontWeight: 500 }}>🖨 {lang === 'fr' ? 'Dossier complet' : 'Full record'} →</a><a href={`/print/visit-statement/${c.visit_id}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: '12px', color: 'var(--color-accent)', fontWeight: 500 }}>🧾 {lang === 'fr' ? 'Relevé de visite' : 'Visit statement'} →</a>{c.completed_at && <WhatsAppSummaryButton compact patientPhone={patient.phone} patientName={patient.full_name} clinicName={clinicName} visitDate={new Date(c.started_at).toLocaleDateString(locale)} diagnosis={c.diagnosis} followUp={c.treatment_plan} prescriptions={rxByConsultation.get(c.id) ?? []} />}</div></div> })}</div>}

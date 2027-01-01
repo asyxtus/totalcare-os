@@ -7,8 +7,9 @@ import { recordSupplierInvoice } from '@/lib/actions/procurement'
 import { useLang } from '@/lib/i18n/LangContext'
 
 interface Supplier { id: string; name: string }
+interface PostingAccount { id: string; account_code: string; account_name: string; account_type: string; system_key: string | null }
 
-export default function SupplierInvoiceForm({ suppliers }: { suppliers: Supplier[] }) {
+export default function SupplierInvoiceForm({ suppliers, accounts }: { suppliers: Supplier[]; accounts: PostingAccount[] }) {
   const lang = useLang()
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -25,6 +26,7 @@ export default function SupplierInvoiceForm({ suppliers }: { suppliers: Supplier
     submitLockRef.current = true
     setError(null)
     setSubmitting(true)
+    setSuccess(false)
     try {
       const result = await recordSupplierInvoice(formData)
       if (result && 'error' in result && result.error) setError(result.error)
@@ -37,6 +39,9 @@ export default function SupplierInvoiceForm({ suppliers }: { suppliers: Supplier
       submitLockRef.current = false
     }
   }
+
+  const inventoryAccounts = accounts.filter((a) => a.account_type === 'asset' && a.system_key === 'medical_inventory')
+  const expenseAccounts = accounts.filter((a) => a.account_type === 'expense')
 
   return (
     <form action={handleSubmit} aria-busy={submitting} style={{
@@ -51,16 +56,35 @@ export default function SupplierInvoiceForm({ suppliers }: { suppliers: Supplier
         </select>
         <input name="invoice_number" placeholder={lang==="fr"?"N° de facture fournisseur":"Supplier invoice no."} style={inputStyle} />
         <input name="invoice_date" type="date" style={inputStyle} />
-        <input name="total_amount_xaf" type="number" step="any" placeholder={lang==="fr"?"Montant total (FCFA) *":"Total amount (FCFA) *"} required style={inputStyle} />
+        <input name="total_amount_xaf" type="number" min="1" step="1" placeholder={lang==="fr"?"Montant total (FCFA) *":"Total amount (FCFA) *"} required style={inputStyle} />
+        <select name="debit_account_id" required defaultValue="" style={{ ...inputStyle, gridColumn: '1 / -1' }}>
+          <option value="" disabled>{lang === 'fr' ? 'Compte à débiter * — choisissez le classement comptable' : 'Debit account * — choose the accounting classification'}</option>
+          {inventoryAccounts.length > 0 && (
+            <optgroup label={lang === 'fr' ? 'Actif — stock / inventaire' : 'Asset — inventory / stock'}>
+              {inventoryAccounts.map((a) => <option key={a.id} value={a.id}>{a.account_code} · {a.account_name}</option>)}
+            </optgroup>
+          )}
+          {expenseAccounts.length > 0 && (
+            <optgroup label={lang === 'fr' ? 'Charges — dépenses' : 'Expenses'}>
+              {expenseAccounts.map((a) => <option key={a.id} value={a.id}>{a.account_code} · {a.account_name}</option>)}
+            </optgroup>
+          )}
+        </select>
       </div>
-      {error && <p style={{ fontSize: '12px', color: 'var(--color-critical-text)', marginBottom: '8px' }}>{error}</p>}
-      {success && <p style={{ fontSize: '12px', color: 'var(--color-success-text)', marginBottom: '8px' }}>✓ {lang==='fr'?'Facture enregistrée':'Invoice recorded'}</p>}
-      <button type="submit" disabled={submitting} style={{
+      <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', margin: '0 0 10px' }}>
+        {lang === 'fr'
+          ? 'Stock ou médicaments destinés à la revente : choisissez Stock médical. Loyer, électricité, transport, fournitures consommées et autres achats : choisissez la charge correspondante.'
+          : 'Stock or medicines held for resale: choose Medical inventory. Rent, utilities, transport, consumed supplies and other purchases: choose the matching expense account.'}
+      </p>
+      {error && <p role="alert" style={{ fontSize: '12px', color: 'var(--color-critical-text)', marginBottom: '8px' }}>{error}</p>}
+      {success && <p role="status" style={{ fontSize: '12px', color: 'var(--color-success-text)', marginBottom: '8px' }}>✓ {lang==='fr'?'Facture enregistrée':'Invoice recorded'}</p>}
+      <button type="submit" disabled={submitting || accounts.length === 0} style={{
         fontSize: '13px', padding: '8px 16px', borderRadius: 'var(--radius-sm)', border: 'none',
         background: 'var(--color-accent)', color: 'var(--color-accent-text-on)', cursor: submitting ? 'not-allowed' : 'pointer',
       }}>
         {submitting ? '…' : (lang==='fr'?'Enregistrer la facture':'Save invoice')}
       </button>
+      {accounts.length === 0 && <p style={{ fontSize: '12px', color: 'var(--color-critical-text)' }}>{lang === 'fr' ? 'Aucun compte de stock ou de charge disponible. Contactez l’administrateur.' : 'No inventory or expense accounts are available. Contact the administrator.'}</p>}
     </form>
   )
 }

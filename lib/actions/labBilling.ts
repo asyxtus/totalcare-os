@@ -27,6 +27,7 @@ export async function activateDeferredLabOrderItem(itemId: string, billingMode: 
 export async function prepareSelectedLabPayment(itemIds: string[]) {
   const staff = await getCurrentStaff()
   const supabase = await createClient()
+  if (!['admin', 'billing_clerk'].includes(staff.role)) return { error: 'Only authorised cashier staff can prepare investigation bills.' }
   const ids = [...new Set(itemIds.filter(Boolean))]
   if (!ids.length) return { error: 'Sélectionnez au moins un examen.' }
   const { data, error } = await supabase.rpc('prepare_selected_lab_payment', { p_lab_order_item_ids: ids, p_staff_id: staff.staffId })

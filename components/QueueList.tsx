@@ -69,6 +69,7 @@ export default function QueueList({ visits, lang, getHref, emptyMessage }: Queue
           <Link
             key={visit.id}
             href={getHref(visit)}
+            className="row-hover"
             style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
               padding: '12px 16px', textDecoration: 'none', color: 'inherit',

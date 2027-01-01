@@ -20,7 +20,7 @@ export default async function PrintConsultationPage({
       id, clinic_id, started_at, completed_at, subjective_notes, examination_notes, diagnosis, diagnosis_code, treatment_plan,
       clinics(name, city, quartier, phone),
       visits(patients(full_name, patient_code, date_of_birth, estimated_age, sex), visit_reason),
-      staff(full_name, license_number)
+      doctor:staff!consultations_doctor_id_fkey(full_name, license_number)
     `)
     .eq('id', id)
     .eq('clinic_id', staff.clinicId)
@@ -41,7 +41,7 @@ export default async function PrintConsultationPage({
   const clinic = consultation.clinics as any
   const patient = (consultation.visits as any)?.patients
   const visitReason = (consultation.visits as any)?.visit_reason
-  const doctor = consultation.staff as any
+  const doctor = consultation.doctor as any
 
   const section = (label: string, content: string | null) => content && (
     <div style={{ marginBottom: '18px' }}>

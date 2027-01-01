@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getCurrentStaff } from '@/lib/auth/getCurrentStaff'
 import ProductForm from '@/components/ProductForm'
 import ToggleProductButton from '@/components/ToggleProductButton'
+import ProductDispensingContentEditor from '@/components/ProductDispensingContentEditor'
 
 export default async function ProductsPage() {
   const staff = await getCurrentStaff()
@@ -12,7 +13,7 @@ export default async function ProductsPage() {
   const { data: drugClasses } = await supabase.from('drug_classes').select('id, name_fr').order('name_fr')
   const { data: products } = await supabase
     .from('products')
-    .select('id, name, sale_price_xaf, cost_price_xaf, is_active, barcode')
+    .select('id, name, unit, dispensing_content_quantity, dispensing_content_unit, sale_price_xaf, cost_price_xaf, is_active, barcode')
     .eq('clinic_id', staff.clinicId)
     .order('name')
 
@@ -53,8 +54,15 @@ export default async function ProductsPage() {
                 <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
                   {p.sale_price_xaf.toLocaleString('fr-FR')} FCFA
                   {p.cost_price_xaf ? ` · coût ${p.cost_price_xaf.toLocaleString('fr-FR')}` : ' · coût non renseigné'}
-                  {' · '}{stockByProduct.get(p.name) ?? 0} en stock
+                  {' · '}{stockByProduct.get(p.name) ?? 0} {p.unit} en stock
                 </div>
+                <ProductDispensingContentEditor
+                  productId={p.id}
+                  quantity={Number(p.dispensing_content_quantity ?? 1)}
+                  unit={p.dispensing_content_unit ?? p.unit ?? 'unit'}
+                  stockUnit={p.unit ?? 'unit'}
+                  canEdit={['admin','pharmacist'].includes(staff.role)}
+                />
               </div>
               <ToggleProductButton productId={p.id} isActive={p.is_active} />
             </div>

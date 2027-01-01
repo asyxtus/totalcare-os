@@ -18,13 +18,14 @@ interface ChargeRow {
 }
 
 export default function CashierCollectForm({
-  chargeIds = [], charges = [], balanceXaf, patientId,
+  chargeIds = [], charges = [], balanceXaf, patientId, cashierShiftOpen = true,
 }: {
   invoiceIds?: string[]
   chargeIds?: string[]
   charges?: ChargeRow[]
   balanceXaf: number
   patientId: string
+  cashierShiftOpen?: boolean
 }) {
   const lang = useLang()
   const router = useRouter()
@@ -88,14 +89,22 @@ export default function CashierCollectForm({
 
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} style={{
-        fontSize: '12px', color: 'var(--color-accent-text-on)',
-        background: 'var(--color-accent)', padding: '6px 14px',
-        borderRadius: 'var(--radius-sm)', border: 'none',
-        cursor: 'pointer', whiteSpace: 'nowrap',
-      }}>
-        {lang === 'fr' ? 'Encaisser' : 'Collect'}
-      </button>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '5px' }}>
+        {!cashierShiftOpen && (
+          <span role="status" style={{ fontSize: '11px', color: 'var(--color-warning-text)', maxWidth: '220px', textAlign: 'right' }}>
+            {lang === 'fr' ? 'Ouvrez votre session de caisse en haut de cette page pour encaisser.' : 'Open your cashier shift at the top of this page before collecting.'}
+          </span>
+        )}
+        <button onClick={() => setOpen(true)} disabled={!cashierShiftOpen} style={{
+          fontSize: '12px', color: 'var(--color-accent-text-on)',
+          background: 'var(--color-accent)', padding: '6px 14px',
+          borderRadius: 'var(--radius-sm)', border: 'none',
+          cursor: cashierShiftOpen ? 'pointer' : 'not-allowed', whiteSpace: 'nowrap',
+          opacity: cashierShiftOpen ? 1 : 0.55,
+        }}>
+          {lang === 'fr' ? 'Encaisser' : 'Collect'}
+        </button>
+      </div>
     )
   }
 

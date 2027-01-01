@@ -47,9 +47,12 @@
   --role-billing-bg: #E6EAEC;    --role-billing-text: #4F5F66;
   --role-auditor-bg: #EAEAE2;    --role-auditor-text: #5C5A47;
 
-  --font-ui: var(--font-plex-sans), sans-serif;
-  --font-mono: var(--font-plex-mono), monospace;
-  --font-print: 'Source Serif 4', Georgia, serif;
+  /* System font stacks avoid build-time Google Fonts downloads. This keeps
+     deployments reliable in restricted/offline build environments while
+     preserving readable sans, tabular-friendly mono, and serif print roles. */
+  --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-print: Georgia, "Times New Roman", serif;
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -320,6 +323,47 @@ button:active:not(:disabled) {
   animation: tc-shimmer 1.4s ease infinite;
 }
 
+
+/* ============================================================
+   APPLICATION SHELL — consistent workspace chrome
+   ============================================================ */
+.sidebar { width: 232px; border-right: 1px solid rgba(255,255,255,.055); }
+.sidebar-brand { display:flex; align-items:center; gap:11px; padding:0 18px 22px; margin-bottom:12px; border-bottom:1px solid rgba(255,255,255,.075); }
+.brand-mark { width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center; border-radius:10px; background:var(--color-accent); color:var(--color-accent-text-on); font-size:11px; font-weight:750; letter-spacing:-.04em; box-shadow:0 5px 14px rgba(0,0,0,.18); }
+.brand-copy { min-width:0; display:flex; flex-direction:column; gap:3px; }
+.brand-copy strong { color:var(--color-text-on-dark); font-size:14px; font-weight:650; letter-spacing:-.035em; }
+.brand-copy strong span { color:var(--color-text-on-dark-secondary); font-weight:450; }
+.brand-copy small { color:var(--color-text-on-dark-secondary); font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:155px; }
+.nav-link { margin:2px 9px; padding:9px 11px; border-radius:7px; }
+.nav-link[data-active="true"] { background:var(--color-sidebar-surface-raised); }
+.nav-link[data-active="true"]::after { content:""; position:absolute; right:9px; width:5px; height:5px; border-radius:50%; background:var(--color-accent); }
+.app-main { min-width:0; min-height:100vh; padding:0 28px 28px; background:var(--color-bg); }
+.workspace-header { min-height:78px; display:flex; align-items:center; justify-content:space-between; gap:20px; border-bottom:1px solid var(--color-border); margin-bottom:24px; }
+.workspace-heading { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.workspace-eyebrow { color:var(--color-text-secondary); font-size:9px; font-weight:650; letter-spacing:.12em; }
+.workspace-heading h1 { margin:0; color:var(--color-text-primary); font-size:20px; line-height:1.25; font-weight:650; letter-spacing:-.045em; }
+.workspace-identity { display:flex; align-items:center; gap:10px; }
+.workspace-status { display:flex; align-items:center; gap:7px; margin-right:8px; color:var(--color-text-secondary); font-size:11px; white-space:nowrap; }
+.workspace-status i { width:7px; height:7px; border-radius:50%; background:var(--color-success-text); display:inline-block; }
+.workspace-avatar { width:32px; height:32px; display:grid; place-items:center; border-radius:50%; background:var(--color-sidebar); color:var(--color-text-on-dark); font-size:10px; font-weight:650; }
+.workspace-user { display:flex; flex-direction:column; gap:2px; }
+.workspace-user strong { color:var(--color-text-primary); font-size:11px; font-weight:600; }
+.workspace-user small { color:var(--color-text-secondary); font-size:10px; text-transform:capitalize; }
+.workspace-content { min-width:0; }
+@media (max-width:768px) {
+  .app-main { padding:0 14px 80px; }
+  .workspace-header { min-height:64px; margin-bottom:18px; }
+  .workspace-heading h1 { font-size:17px; }
+  .workspace-eyebrow,.workspace-status,.workspace-user { display:none; }
+  .workspace-identity { gap:0; }
+}
+@media (min-width:769px) and (max-width:1100px) {
+  .app-main { padding-left:20px; padding-right:20px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .nav-link,.brand-mark { transition:none; }
+}
+
 /* ============================================================
    MOBILE RESPONSIVENESS — cascading fixes
    The app is used mostly on phones. Almost every form input in
@@ -372,4 +416,103 @@ button:active:not(:disabled) {
     padding: 8px 12px;
     font-size: 12px;
   }
+}
+
+/* Dashboard hierarchy */
+.dashboard-welcome { margin:0 0 4px; color:var(--color-text-primary); font-size:13px; font-weight:550; letter-spacing:-.01em; }
+.dashboard-card { min-width:0; padding:16px; box-shadow:0 1px 2px rgba(15,23,42,.025); }
+.dashboard-card-title { margin:0 0 12px; color:var(--color-text-secondary); font-size:10px; font-weight:650; letter-spacing:.075em; text-transform:uppercase; }
+.dashboard-stat-card { box-shadow:0 1px 2px rgba(15,23,42,.025); }
+.dashboard-stat-card p:first-child { font-size:10px !important; letter-spacing:.045em; font-weight:600; }
+.dashboard-stat-card p:last-child { font-size:24px !important; letter-spacing:-.04em; }
+@media (max-width:768px) {
+  .dashboard-card { padding:13px; }
+  .dashboard-card-title { margin-bottom:9px; }
+}
+
+/* Shared module surfaces and operational lists */
+.page-stack { display:flex; flex-direction:column; gap:16px; }
+.page-heading-row { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:2px; flex-wrap:wrap; }
+.page-title { margin:0; color:var(--color-text-primary); font-size:18px; font-weight:650; letter-spacing:-.035em; }
+.surface-list { background:var(--color-surface); border:1px solid var(--color-border); border-radius:12px; overflow:hidden; box-shadow:0 1px 2px rgba(15,23,42,.025); }
+.patient-search input { min-height:40px; border-radius:8px; transition:border-color .15s ease, box-shadow .15s ease; }
+.patient-search input:focus { outline:none; border-color:var(--color-accent); box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 14%,transparent); }
+.patient-row { min-height:62px; transition:background .14s ease; }
+.patient-row:hover,.consultation-row:hover { background:var(--color-surface-raised, var(--color-bg)); }
+.consultation-row { transition:background .14s ease; }
+.consultation-list { border-radius:12px; }
+.pharmacy-primary-action { border-radius:12px !important; min-height:116px; display:flex !important; flex-direction:column; justify-content:center; transition:transform .15s ease, box-shadow .15s ease; }
+.pharmacy-primary-action:hover { transform:translateY(-1px); box-shadow:0 7px 18px rgba(15,23,42,.12); }
+.pharmacy-secondary-action { border-radius:9px !important; transition:border-color .15s ease, background .15s ease; }
+.pharmacy-secondary-action:hover { border-color:var(--color-accent) !important; background:var(--color-bg) !important; }
+@media (max-width:768px) {
+ .page-stack { gap:13px; }
+ .page-title { font-size:17px; }
+ .patient-row { align-items:flex-start !important; gap:10px; }
+ .patient-row > div:last-child { align-items:flex-end !important; flex-direction:column; }
+ .pharmacy-primary-action { min-width:0 !important; flex-basis:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .patient-row,.consultation-row,.pharmacy-primary-action,.pharmacy-secondary-action { transition:none; }
+}
+
+/* Executive dashboard: alert-first, readable operational overview */
+.executive-dashboard { display:flex; flex-direction:column; gap:14px; }
+.executive-dashboard > div[style*="grid-template-columns"] { min-width:0; }
+.executive-dashboard .dashboard-card { min-height:100%; }
+.executive-dashboard .dashboard-card-title { padding-bottom:9px; border-bottom:1px solid var(--color-border-subtle); }
+.executive-dashboard > div[style*="background: var(--color-warning-bg)"] { border:1px solid color-mix(in srgb,var(--color-warning-text) 22%,transparent); border-radius:9px !important; font-weight:550; }
+.executive-dashboard section { border-top:1px solid var(--color-border); padding-top:18px; }
+@media (max-width:768px) {
+ .executive-dashboard { gap:12px; }
+ .executive-dashboard > div[style*="grid-template-columns"] { grid-template-columns:minmax(0,1fr) !important; }
+}
+
+/* Consistent module heading rhythm across finance, diagnostics and inpatient care */
+.billing-workspace > .page-heading-row { margin-bottom:4px; }
+.billing-workspace > .page-heading-row h1 { line-height:1.25; }
+.laboratory-workspace > .page-title,.admissions-workspace > .page-title,.pharmacy-workspace > .page-title { line-height:1.25; margin-bottom:-10px; }
+.laboratory-workspace > p:first-of-type,.admissions-workspace > p:first-of-type,.pharmacy-workspace > p:first-of-type { max-width:760px; line-height:1.5; }
+.billing-workspace .surface-list,.laboratory-workspace .surface-list,.admissions-workspace .surface-list { border-radius:11px; }
+.billing-workspace button,.billing-workspace a,.laboratory-workspace button,.admissions-workspace button { -webkit-tap-highlight-color:transparent; }
+@media (max-width:768px) {
+ .billing-workspace,.laboratory-workspace,.admissions-workspace,.pharmacy-workspace { gap:13px; }
+ .billing-workspace > .page-heading-row { align-items:flex-start; }
+}
+
+/* Patient chart: use the full clinical workspace instead of a narrow column */
+.patient-record { gap:16px; }
+.patient-record-name { font-size:20px; }
+.patient-demographics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 22px; }
+.patient-demographics > div { min-width:0; }
+.patient-record > p { margin:2px 0 -8px !important; color:var(--color-text-secondary); font-size:10px !important; font-weight:650; letter-spacing:.08em; text-transform:uppercase; }
+.patient-record a { -webkit-tap-highlight-color:transparent; }
+.patient-record > div[style*="background: var(--color-critical-bg)"] { border:1px solid color-mix(in srgb,var(--color-critical-text) 22%,transparent); border-radius:9px !important; }
+@media (max-width:768px) {
+ .patient-record { gap:13px; }
+ .patient-record-name { font-size:18px; }
+ .patient-demographics { grid-template-columns:minmax(0,1fr); }
+}
+
+/* Clinical note editor controls */
+.consultation-editor { min-width:0; }
+.consultation-editor input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+.consultation-editor textarea,.consultation-editor select {
+ border-radius:8px !important;
+ transition:border-color .15s ease,box-shadow .15s ease;
+}
+.consultation-editor input:focus-visible,.consultation-editor textarea:focus-visible,.consultation-editor select:focus-visible {
+ outline:none;
+ border-color:var(--color-accent) !important;
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 14%,transparent);
+}
+.consultation-editor textarea { line-height:1.55; }
+.consultation-editor button { min-height:34px; border-radius:8px; }
+.consultation-editor [aria-live="polite"] { min-height:20px; align-items:center; }
+@media (max-width:768px) {
+ .consultation-editor input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+ .consultation-editor textarea,.consultation-editor select { font-size:16px !important; }
+}
+@media (prefers-reduced-motion:reduce) {
+ .consultation-editor input,.consultation-editor textarea,.consultation-editor select { transition:none; }
 }

@@ -26,6 +26,20 @@ interface Props {
   overdueXaf: number
   unpaidChargeCount: number
   pendingShiftReviews: number
+  accountBalances: Array<{ id: string; name: string; kind: string; institution: string | null; balance_xaf: number }>
+  totalLiquidBalance: number
+  supplierPayables: number
+  pendingExpenseCount: number
+  approvedUnpaidExpenses: number
+  weekRevenue: number
+  monthRevenue: number
+  monthExpenses: number
+  monthOperatingSurplus: number
+  insurerReceivables: number
+  insurerReceivableCount: number
+  insurerAuthorizationPending: number
+  insurerAuthorizationCount: number
+  expenseByCategory: Array<{ category: string; total_xaf: number }>
 }
 
 const methodLabels: Record<string, { fr: string; en: string }> = {
@@ -49,7 +63,8 @@ function dateTime(value: string | null, lang: 'fr' | 'en') {
 export default function OwnerFinancialDashboard({
   revenue30, todayMethods, todayCashiers, todayCategories, recentSales, variances,
   reconciliation, todayExpectedByMethod, outstandingXaf, overdueXaf, unpaidChargeCount,
-  pendingShiftReviews,
+  pendingShiftReviews, accountBalances, totalLiquidBalance, supplierPayables, pendingExpenseCount, approvedUnpaidExpenses,
+  weekRevenue, monthRevenue, monthExpenses, monthOperatingSurplus, insurerReceivables, insurerReceivableCount, insurerAuthorizationPending, insurerAuthorizationCount, expenseByCategory,
 }: Props) {
   const lang = useLang()
   const todayRevenue = todayMethods.reduce((sum, row) => sum + Number(row.total_xaf || 0), 0)
@@ -75,7 +90,7 @@ export default function OwnerFinancialDashboard({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
         <div>
           <h1 style={{ fontSize: '20px', fontWeight: 600, margin: 0 }}>{lang === 'fr' ? 'Tableau financier du propriétaire' : 'Owner Financial Dashboard'}</h1>
-          <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>{lang === 'fr' ? 'Recettes, encaissements, caisse et contrôles financiers' : 'Revenue, collections, cash control and financial integrity'}</p>
+          <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '4px 0 0' }}>{lang === 'fr' ? 'Encaissements, caisse et contrôles financiers' : 'Collections, cash control and financial integrity'}</p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <Link href="/billing" style={buttonStyle}>{lang === 'fr' ? 'Facturation' : 'Billing'}</Link>
@@ -92,14 +107,28 @@ export default function OwnerFinancialDashboard({
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px', marginBottom: '12px' }}>
-        <Kpi title={lang === 'fr' ? "Recettes aujourd'hui" : "Today's revenue"} value={money(todayRevenue, lang)} />
-        <Kpi title={lang === 'fr' ? 'Recettes — 30 jours' : 'Revenue — 30 days'} value={money(thirtyDayRevenue, lang)} />
+        <Kpi title={lang === 'fr' ? 'Trésorerie comptabilisée' : 'Posted cash & bank balance'} value={money(totalLiquidBalance, lang)} subtitle={lang === 'fr' ? 'Solde net des comptes financiers actifs' : 'Net posted balance across active financial accounts'} />
+        <Kpi title={lang === 'fr' ? 'Dettes fournisseurs' : 'Supplier payables'} value={money(supplierPayables, lang)} tone={supplierPayables > 0 ? 'warning' : undefined} />
+        <Kpi title={lang === 'fr' ? 'Dépenses approuvées non payées' : 'Approved unpaid expenses'} value={money(approvedUnpaidExpenses, lang)} tone={approvedUnpaidExpenses > 0 ? 'warning' : undefined} subtitle={`${pendingExpenseCount} ${lang === 'fr' ? 'demandes en attente' : 'pending requests'}`} />
+        <Kpi title={lang === 'fr' ? 'Créances assureurs' : 'Insurer receivables'} value={money(insurerReceivables, lang)} tone={insurerReceivables > 0 ? 'warning' : undefined} subtitle={`${insurerReceivableCount} ${lang === 'fr' ? 'prestations dues' : 'outstanding charge items'} · ${money(insurerAuthorizationPending, lang)} ${lang === 'fr' ? `en attente d’autorisation (${insurerAuthorizationCount})` : `awaiting authorisation (${insurerAuthorizationCount})`}`} />
+      </div>
+      <Card title={lang === 'fr' ? 'Soldes des comptes financiers' : 'Financial account balances'}>
+        {accountBalances.length === 0 ? <Empty lang={lang} /> : accountBalances.map(account => <div key={account.id} style={{ ...rowStyle, padding: '7px 0', borderBottom: '1px solid var(--color-border)' }}><span>{account.name}{account.institution ? ` · ${account.institution}` : ''}<small style={{ display: 'block', color: 'var(--color-text-secondary)' }}>{account.kind.replaceAll('_', ' ')}</small></span><strong style={{ fontFamily: 'var(--font-mono)' }}>{money(account.balance_xaf, lang)}</strong></div>)}
+        <p style={{ fontSize: '10px', color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>{lang === 'fr' ? 'Calculé à partir des écritures comptabilisées liées aux comptes actifs; les soldes bancaires doivent être confirmés par rapprochement.' : 'Calculated from posted ledger lines linked to active accounts; bank balances remain subject to reconciliation.'}</p>
+      </Card>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px', margin: '12px 0' }}>
+        <Kpi title={lang === 'fr' ? 'Encaissements — 7 jours' : 'Collections — 7 days'} value={money(weekRevenue, lang)} />
+        <Kpi title={lang === 'fr' ? 'Encaissements — mois en cours' : 'Collections — month to date'} value={money(monthRevenue, lang)} />
+        <Kpi title={lang === 'fr' ? 'Dépenses payées — mois' : 'Expenses paid — month'} value={money(monthExpenses, lang)} />
+        <Kpi title={lang === 'fr' ? 'Excédent opérationnel de trésorerie' : 'Cash operating surplus'} value={money(monthOperatingSurplus, lang)} tone={monthOperatingSurplus < 0 ? 'warning' : undefined} subtitle={lang === 'fr' ? 'Encaissements moins dépenses payées enregistrées; pas un bénéfice comptable.' : 'Collections less recorded expense payments; not an accounting profit.'} />
+        <Kpi title={lang === 'fr' ? "Encaissements aujourd'hui" : "Today's collections"} value={money(todayRevenue, lang)} />
+        <Kpi title={lang === 'fr' ? 'Encaissements — 30 jours' : 'Collections — 30 days'} value={money(thirtyDayRevenue, lang)} />
         <Kpi title={lang === 'fr' ? 'Transactions — 30 jours' : 'Transactions — 30 days'} value={thirtyDayTransactions.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-US')} />
         <Kpi title={lang === 'fr' ? 'Créances en cours' : 'Outstanding'} value={money(outstandingXaf, lang)} tone={overdueXaf > 0 ? 'warning' : undefined} subtitle={`${unpaidChargeCount} ${lang === 'fr' ? 'frais non soldés' : 'unpaid charges'}`} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '12px', marginBottom: '12px' }}>
-        <Card title={lang === 'fr' ? 'Recettes — 30 derniers jours' : 'Revenue — last 30 days'}>
+        <Card title={lang === 'fr' ? 'Encaissements — 30 derniers jours' : 'Collections — last 30 days'}>
           {revenue30.map((row) => <Bar key={row.report_date} label={row.report_date.slice(5)} value={Number(row.revenue_xaf || 0)} max={maxRevenue} lang={lang} />)}
         </Card>
         <Card title={lang === 'fr' ? "Encaissements aujourd'hui par mode" : "Today's collections by method"}>
@@ -107,7 +136,7 @@ export default function OwnerFinancialDashboard({
           {todayMethods.map((row) => <div key={row.method} style={rowStyle}><span>{methodLabels[row.method]?.[lang] ?? row.method}</span><span style={{ fontFamily: 'var(--font-mono)', fontWeight: 500 }}>{money(Number(row.total_xaf), lang)}</span></div>)}
           <div style={{ borderTop: '1px solid var(--color-border)', marginTop: '8px', paddingTop: '8px', ...rowStyle, fontWeight: 600 }}><span>Total</span><span>{money(todayRevenue, lang)}</span></div>
         </Card>
-        <Card title={lang === 'fr' ? 'Recettes par activité — aujourd’hui' : 'Revenue by activity — today'}>
+        <Card title={lang === 'fr' ? 'Prestations soldées par activité — aujourd’hui' : 'Paid charges by activity — today'}>
           {todayCategories.length === 0 && <Empty lang={lang} />}
           {todayCategories.map((row) => <div key={row.category} style={rowStyle}><span>{row.category}</span><span style={{ fontFamily: 'var(--font-mono)' }}>{money(Number(row.total_xaf), lang)}</span></div>)}
         </Card>
@@ -135,6 +164,12 @@ export default function OwnerFinancialDashboard({
         </Card>
       </div>
 
+      <div style={{ marginBottom: '12px' }}>
+        <Card title={lang === 'fr' ? 'Dépenses payées par catégorie — mois en cours' : 'Paid expenses by category — month to date'}>
+          {expenseByCategory.length === 0 ? <Empty lang={lang} /> : expenseByCategory.map((row) => <div key={row.category} style={rowStyle}><span>{row.category}</span><strong style={{ fontFamily: 'var(--font-mono)' }}>{money(row.total_xaf, lang)}</strong></div>)}
+          <p style={{ fontSize: '10px', color: 'var(--color-text-secondary)', margin: '8px 0 0' }}>{lang === 'fr' ? 'Basé sur les paiements de dépenses enregistrés durant le mois. Les dépenses non encore payées sont affichées séparément.' : 'Based on recorded expense payments during the month. Unpaid approved expenses are shown separately.'}</p>
+        </Card>
+      </div>
       <Card title={lang === 'fr' ? 'Dernières ventes POS' : 'Recent POS sales'}>
         {recentSales.length === 0 ? <Empty lang={lang} /> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}><thead><tr>{[lang === 'fr' ? 'Heure' : 'Time', lang === 'fr' ? 'Vendeur' : 'Seller', lang === 'fr' ? 'Paiement' : 'Payment', lang === 'fr' ? 'Montant' : 'Amount'].map((h) => <th key={h} style={thStyle}>{h}</th>)}</tr></thead><tbody>{recentSales.map((sale) => <tr key={sale.id}><td style={tdStyle}>{dateTime(sale.created_at, lang)}</td><td style={tdStyle}>{sale.sold_by_name}</td><td style={tdStyle}>{methodLabels[sale.payment_method]?.[lang] ?? sale.payment_method}</td><td style={{ ...tdStyle, fontFamily: 'var(--font-mono)', textAlign: 'right' }}>{money(Number(sale.total_amount_xaf), lang)}</td></tr>)}</tbody></table></div>}
       </Card>

@@ -73,18 +73,25 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
     const durationDays = row.duration_days === '' || row.duration_days == null
       ? null
       : Number.parseInt(String(row.duration_days), 10)
-
+    const administrationQuantity = Number(row.administration_quantity ?? 1)
+    const administrationUnit = typeof row.administration_unit === 'string' && row.administration_unit.trim() ? row.administration_unit.trim() : 'unit'
+    const frequency = typeof row.frequency === 'string' ? row.frequency.trim() : ''
     if (!productId && !freetextName) return { error: `Médicament ${index + 1} : choisissez un produit ou saisissez un nom.` }
-    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Médicament ${index + 1} : quantité invalide.` }
-    if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays <= 0)) return { error: `Médicament ${index + 1} : durée invalide.` }
+    if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Médicament ${index + 1} : quantité de stock invalide.` }
+    if (durationDays !== null && (!Number.isInteger(durationDays) || durationDays <= 0 || durationDays > 90)) return { error: `Médicament ${index + 1} : durée invalide (1 à 90 jours).` }
+    if (!Number.isFinite(administrationQuantity) || administrationQuantity <= 0 || !administrationUnit) return { error: `Médicament ${index + 1} : dose administrée par prise et unité requises.` }
 
     items.push({
       product_id: productId,
       freetext_name: freetextName,
       dose: typeof row.dose === 'string' ? row.dose.trim() : '',
       route: typeof row.route === 'string' ? row.route.trim() : 'PO',
-      frequency: typeof row.frequency === 'string' ? row.frequency.trim() : '',
+      frequency,
       duration_days: durationDays == null ? '' : String(durationDays),
+      administration_quantity: administrationQuantity,
+      administration_unit: administrationUnit,
+      scheduled_times: null,
+      schedule_start_date: '',
       instructions: typeof row.instructions === 'string' ? row.instructions.trim() : '',
       quantity,
     })
@@ -157,28 +164,6 @@ export async function recordVitalSignsAction(admissionId: string, formData: Form
   })
 
   if (error) return friendlyError('record_vital_signs', 'Impossible d\'enregistrer ces signes vitaux.', error)
-
-  revalidatePath(`/admissions/${admissionId}/care`)
-  return { success: true }
-}
-
-export async function recordMedicationAdministrationAction(admissionId: string, prescriptionItemId: string, formData: FormData) {
-  const staff = await getCurrentStaff()
-  const supabase = await createClient()
-
-  const status = formData.get('status') as string
-  const notes = (formData.get('notes') as string)?.trim()
-
-  const { error } = await supabase.rpc('record_medication_administration', {
-    p_clinic_id: staff.clinicId,
-    p_prescription_item_id: prescriptionItemId,
-    p_admission_id: admissionId,
-    p_administered_by: staff.staffId,
-    p_status: status,
-    p_notes: notes || null,
-  })
-
-  if (error) return friendlyError('record_medication_administration', 'Impossible d\'enregistrer cette administration.', error)
 
   revalidatePath(`/admissions/${admissionId}/care`)
   return { success: true }
