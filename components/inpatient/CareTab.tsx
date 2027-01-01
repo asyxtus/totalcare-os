@@ -60,8 +60,6 @@ interface Product {
   dosageForm?: string | null
   isAntibiotic?: boolean
   onHand?: number
-  dispensingContentQuantity?: number
-  dispensingContentUnit?: string
 }
 interface Task { id: string; task_description: string; completed_at: string; staff_name: string }
 interface RxHistoryItem {
@@ -87,10 +85,6 @@ interface RxRow {
   frequency: string
   durationDays: string
   quantity: string
-  administrationQuantity: string
-  administrationUnit: string
-  scheduledTimes: string
-  scheduleStartDate: string
   instructions: string
 }
 const localDate = () => {
@@ -99,8 +93,7 @@ const localDate = () => {
 }
 const emptyRow = (): RxRow => ({
   mode: 'catalog', productId: '', freetextName: '', dose: '', route: 'PO',
-  frequency: '', durationDays: '', quantity: '', administrationQuantity: '1',
-  administrationUnit: 'unit', scheduledTimes: '', scheduleStartDate: localDate(), instructions: '',
+  frequency: '', durationDays: '', quantity: '', instructions: '',
 })
 
 export default function CareTab({
@@ -146,8 +139,8 @@ export default function CareTab({
       duration_days: row.durationDays,
       instructions: row.instructions.trim(),
       quantity: row.quantity,
-      administration_quantity: row.administrationQuantity,
-      administration_unit: row.administrationUnit,
+      administration_quantity: '1',
+      administration_unit: 'unit',
       scheduled_times: [],
       schedule_start_date: '',
     }))))
@@ -191,7 +184,6 @@ export default function CareTab({
               </div>
               {row.mode === 'catalog' ? (
                 <select value={row.productId} onChange={e => {
-                  const selected = products.find(product => product.id === e.target.value)
                   updateRow(index, {
                     productId: e.target.value,
                     administrationUnit: 'unit',
@@ -217,8 +209,6 @@ export default function CareTab({
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.frequency}<input value={row.frequency} onChange={e => updateRow(index, { frequency: e.target.value })} placeholder={t.freqPh} style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.duration}<input value={row.durationDays} onChange={e => updateRow(index, { durationDays: e.target.value })} type="number" min="1" style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.quantity}<input value={row.quantity} onChange={e => updateRow(index, { quantity: e.target.value })} type="number" min="1" required style={inputStyle} /></label>
-                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.administrationQuantity}<input value={row.administrationQuantity} onChange={e => updateRow(index, { administrationQuantity: e.target.value })} type="number" min="0.001" step="0.001" required style={inputStyle} /></label>
-                <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.administrationUnit}<input value={row.administrationUnit} onChange={e => updateRow(index, { administrationUnit: e.target.value })} placeholder="tablet, mL, mg, vial…" required style={inputStyle} /></label>
                 <label style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{t.instructions}<input value={row.instructions} onChange={e => updateRow(index, { instructions: e.target.value })} style={inputStyle} /></label>
               </div>
             </div>
