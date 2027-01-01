@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { recordMedicationAdministrationAction, correctMedicationAdministrationAction } from '@/lib/actions/medicationAdministration'
 import { useLang } from '@/lib/i18n/LangContext'
@@ -30,24 +30,12 @@ interface Administration {
   correction?: Correction | null
   correction_history?: Pick<Correction, 'kind' | 'status' | 'reason' | 'corrected_by_name' | 'created_at'>[]
 }
-interface ScheduledDose { id: string; due_at: string; status: string; medication_administration_id: string | null }
-interface LocationStock { id: string; name: string; location_type: string; allow_nurse_issue: boolean; available_quantity: number }
-interface StaffOption { id: string; full_name: string }
 interface PrescriptionItem {
   id: string
-  product_id: string | null
-  quantity_prescribed: number
-  quantity_dispensed: number
-  is_controlled: boolean
-  locations: LocationStock[]
   drug_display_name: string
   dose: string | null
   route: string | null
   frequency: string | null
-  administration_quantity: number | null
-  administration_unit: string | null
-  dispensed_total: number
-  scheduled_doses: ScheduledDose[]
   administrations: Administration[]
 }
 
