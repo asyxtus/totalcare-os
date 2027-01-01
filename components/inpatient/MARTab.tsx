@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import { issueInpatientMedicationAction } from '@/lib/actions/inpatientCare'
 import { recordMedicationAdministrationAction, correctMedicationAdministrationAction, correctInpatientPrescriptionPackageSnapshotAction } from '@/lib/actions/medicationAdministration'
@@ -284,8 +284,8 @@ function PrescriptionPackageCorrectionForm({ admissionId, item, onDone }: {
     router.refresh()
   }
 
-  const labelStyle: React.CSSProperties = { display: 'block', fontSize: 10, color: 'var(--color-text-secondary)' }
-  const inputStyle: React.CSSProperties = {
+  const labelStyle: CSSProperties = { display: 'block', fontSize: 10, color: 'var(--color-text-secondary)' }
+  const inputStyle: CSSProperties = {
     display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 7,
     border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)',
     background: 'var(--color-bg)', color: 'var(--color-text-primary)', fontSize: 11,
