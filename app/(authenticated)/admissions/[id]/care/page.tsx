@@ -133,31 +133,6 @@ export default async function InpatientCarePage({
   if (rxItemsError) rpcErrors.push(`prescription_items: ${rxItemsError.message}`)
 
   const rxItemIds = (rxItemsRaw ?? []).map((i) => i.id)
-  const medicationProductIds = [...new Set((rxItemsRaw ?? []).map((item: any) => item.product_id).filter(Boolean))]
-  const { data: locationInventoryRaw, error: locationInventoryError } = medicationProductIds.length > 0
-    ? await supabase.rpc('get_stock_location_inventory', {
-        p_clinic_id: staff.clinicId,
-        p_product_ids: medicationProductIds,
-      })
-    : { data: [], error: null }
-  if (locationInventoryError) rpcErrors.push(`get_stock_location_inventory: ${locationInventoryError.message}`)
-  const locationsByProduct = new Map<string, any[]>()
-  for (const row of locationInventoryRaw ?? []) {
-    const rows = locationsByProduct.get(row.product_id) ?? []
-    rows.push({
-      id: row.location_id,
-      name: row.location_name,
-      location_type: row.location_type,
-      allow_nurse_issue: row.allow_nurse_issue,
-      available_quantity: Number(row.available_quantity ?? 0),
-    })
-    locationsByProduct.set(row.product_id, rows)
-  }
-
-  const { data: medicationWitnesses } = ['admin','pharmacist'].includes(staff.role)
-    ? await supabase.from('staff').select('id, full_name').eq('clinic_id', staff.clinicId).eq('is_active', true).neq('id', staff.staffId)
-    : { data: [] }
-
   const { data: administrationsRaw } = rxItemIds.length > 0
     ? await supabase
         .from('medication_administrations')
@@ -193,20 +168,6 @@ export default async function InpatientCarePage({
     : { data: [] }
   const adminStaffNameById = new Map((adminStaffRows ?? []).map((s) => [s.id, s.full_name]))
 
-  const { data: scheduledDoseRows, error: scheduleError } = rxItemIds.length > 0
-    ? await supabase.from('medication_dose_schedule')
-        .select('id, prescription_item_id, due_at, status, medication_administration_id')
-        .in('prescription_item_id', rxItemIds)
-        .order('due_at', { ascending: true })
-    : { data: [], error: null }
-  if (scheduleError) rpcErrors.push(`medication_dose_schedule: ${scheduleError.message}`)
-  const scheduleByItem = new Map<string, any[]>()
-  for (const dose of scheduledDoseRows ?? []) {
-    const rows = scheduleByItem.get(dose.prescription_item_id) ?? []
-    rows.push({ id: dose.id, due_at: dose.due_at, status: dose.status, medication_administration_id: dose.medication_administration_id })
-    scheduleByItem.set(dose.prescription_item_id, rows)
-  }
-
   // Dispensed quantities per item — lets the MAR warn the nurse before
   // she tries to log a dose pharmacy hasn't dispensed, mirroring the
   // hard check now enforced in record_medication_administration().
@@ -239,17 +200,10 @@ export default async function InpatientCarePage({
 
   const marItems = (rxItemsRaw ?? []).map((item: any) => ({
     id: item.id,
-    product_id: item.product_id,
-    quantity_prescribed: Number(item.quantity_prescribed ?? 0),
-    quantity_dispensed: Number(item.quantity_dispensed ?? 0),
-    is_controlled: item.products?.drug_classes?.is_controlled ?? false,
-    locations: locationsByProduct.get(item.product_id) ?? [],
-    drug_display_name: item.products?.name ?? item.drug_name_freetext ?? (lang==='fr'?'Médicament':'Medication'),
-    dose: item.dose, route: item.route, frequency: item.frequency,
-    administration_quantity: item.administration_quantity == null ? null : Number(item.administration_quantity),
-    administration_unit: item.administration_unit ?? null,
-    dispensed_total: dispensedTotalByItem.get(item.id) ?? 0,
-    scheduled_doses: scheduleByItem.get(item.id) ?? [],
+    drug_display_name: item.products?.name ?? item.drug_name_freetext ?? (lang === 'fr' ? 'Médicament' : 'Medication'),
+    dose: item.dose,
+    route: item.route,
+    frequency: item.frequency,
     administrations: (administrationsRaw ?? [])
       .filter((a: any) => a.prescription_item_id === item.id)
       .map((a: any) => {
