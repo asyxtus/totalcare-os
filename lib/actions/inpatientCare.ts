@@ -73,8 +73,8 @@ export async function createInpatientPrescriptionAction(admissionId: string, for
     const durationDays = row.duration_days === '' || row.duration_days == null
       ? null
       : Number.parseInt(String(row.duration_days), 10)
-    const administrationQuantity = Number(row.administration_quantity)
-    const administrationUnit = typeof row.administration_unit === 'string' ? row.administration_unit.trim() : ''
+    const administrationQuantity = Number(row.administration_quantity ?? 1)
+    const administrationUnit = typeof row.administration_unit === 'string' && row.administration_unit.trim() ? row.administration_unit.trim() : 'unit'
     const frequency = typeof row.frequency === 'string' ? row.frequency.trim() : ''
     if (!productId && !freetextName) return { error: `Médicament ${index + 1} : choisissez un produit ou saisissez un nom.` }
     if (!Number.isInteger(quantity) || quantity <= 0) return { error: `Médicament ${index + 1} : quantité de stock invalide.` }
