@@ -16,7 +16,6 @@ const STR = {
     dose: 'Dose', dosePh: 'ex. 500 mg', route: 'Voie', topical: 'Topique',
     frequency: 'Fréquence', freqPh: 'ex. 2 fois/jour',
     duration: 'Durée (jours)', quantity: 'Quantité de stock / boîtes *', instructions: 'Instructions',
-    administrationQuantity: 'Quantité par prise', administrationUnit: 'Unité de prise', scheduledTimes: 'Heures prévues (HH:MM, séparées par des virgules)', scheduleStartDate: 'Début du traitement',
     addMedication: '+ Ajouter un médicament',
     remove: 'Retirer',
     rxSent: 'Ordonnance groupée envoyée à la pharmacie.',
@@ -38,7 +37,6 @@ const STR = {
     dose: 'Dose', dosePh: 'e.g. 500 mg', route: 'Route', topical: 'Topical',
     frequency: 'Frequency', freqPh: 'e.g. twice daily',
     duration: 'Duration (days)', quantity: 'Stock quantity / packs *', instructions: 'Instructions',
-    administrationQuantity: 'Quantity per dose', administrationUnit: 'Dose unit', scheduledTimes: 'Scheduled times (HH:MM, comma-separated)', scheduleStartDate: 'Schedule start date',
     addMedication: '+ Add another medication',
     remove: 'Remove',
     rxSent: 'Grouped prescription sent to pharmacy.',
@@ -86,10 +84,6 @@ interface RxRow {
   durationDays: string
   quantity: string
   instructions: string
-}
-const localDate = () => {
-  const d = new Date()
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
 }
 const emptyRow = (): RxRow => ({
   mode: 'catalog', productId: '', freetextName: '', dose: '', route: 'PO',
