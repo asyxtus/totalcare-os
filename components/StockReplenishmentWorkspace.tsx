@@ -45,7 +45,7 @@ export default function StockReplenishmentWorkspace({
     setBusy(requestId); setError(null); setMessage(null)
     const result = await dispatchWardStockReplenishmentRequestAction(requestId, formData)
     if (result && 'error' in result && result.error) setError(result.error)
-    else setMessage(label('Transfer dispatched. The care area must confirm receipt.', 'Transfert expédié. Le service doit confirmer la réception.'))
+    else setMessage(label('Emergency stock transfer dispatched. Confirm receipt when delivered.', 'Transfert du stock d’urgence expédié. Confirmez la réception à la livraison.'))
     setBusy(null); router.refresh()
   }
 
@@ -53,9 +53,9 @@ export default function StockReplenishmentWorkspace({
     <div style={{ display: 'grid', gap: 14 }}>
       {canRequest && (
         <section style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-surface)', padding: 14 }}>
-          <h2 style={{ fontSize: 14, margin: '0 0 5px' }}>{label('Request ward or emergency stock', 'Demander du stock pour le service ou les urgences')}</h2>
+          <h2 style={{ fontSize: 14, margin: '0 0 5px' }}>{label('Request emergency stock', 'Demander du stock pour les urgences')}</h2>
           <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>
-            {label('Requests are sent to the pharmacy. Stock is not available until pharmacy dispatches it and the receiving nurse confirms receipt.', 'Les demandes sont transmises à la pharmacie. Le stock devient disponible après expédition et confirmation de réception par le service.')}
+            {label('Requests are sent to the pharmacy. Emergency stock becomes available after dispatch and receipt confirmation.', 'Les demandes sont transmises à la pharmacie. Le stock d’urgence devient disponible après expédition et confirmation de réception.')}
           </p>
           {products.length === 0 || locations.length === 0 ? (
             <p style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{label('No active medication products or requestable locations are configured.', 'Aucun médicament actif ou emplacement de demande configuré.')}</p>
@@ -126,7 +126,7 @@ export default function StockReplenishmentWorkspace({
                     <button type="submit" disabled={busy !== null || choices.length === 0} style={{ padding: '8px 10px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'transparent', color: 'var(--color-text-primary)', cursor: 'pointer', fontSize: 11 }}>
                       {busy === r.id ? '…' : label('Dispatch', 'Expédier')}
                     </button>
-                    <span style={{ gridColumn: '1 / -1', fontSize: 10, color: 'var(--color-text-secondary)' }}>{remaining} {label('stock unit(s) remaining to dispatch. The receiving nurse confirms the transfer separately.', 'unité(s) restent à expédier. Le service confirme séparément la réception.')}</span>
+                    <span style={{ gridColumn: '1 / -1', fontSize: 10, color: 'var(--color-text-secondary)' }}>{remaining} {label('stock unit(s) remaining to dispatch. Confirm receipt separately.', 'unité(s) restent à expédier. Confirmez séparément la réception.')}</span>
                   </form>
                 )}
               </div>
