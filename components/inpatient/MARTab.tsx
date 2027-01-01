@@ -336,6 +336,7 @@ export default function MARTab({ admissionId, items, currentStaffRole, witnessOp
   const t = STR[lang]
   const [loggingFor, setLoggingFor] = useState<string | null>(null)
   const [correctingFor, setCorrectingFor] = useState<string | null>(null)
+  const [correctingPackageFor, setCorrectingPackageFor] = useState<string | null>(null)
   const canRecord = ['admin','nurse','doctor'].includes(currentStaffRole)
   const canCorrect = ['admin','doctor'].includes(currentStaffRole)
 
