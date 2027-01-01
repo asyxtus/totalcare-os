@@ -19,14 +19,12 @@ export async function recordMedicationAdministrationAction(
   const notes = String(formData.get('notes') || '').trim()
   const dose = String(formData.get('administered_dose') || '').trim()
   const route = String(formData.get('administered_route') || '').trim()
-  const quantity = Number(formData.get('administration_quantity'))
-  const unit = String(formData.get('administration_unit') || '').trim()
 
   if (!['administered', 'refused', 'missed'].includes(status)) {
     return { error: 'Select a valid medication administration status.' }
   }
-  if (status === 'administered' && (!dose || !route || !Number.isFinite(quantity) || quantity <= 0 || !unit)) {
-    return { error: 'Record the actual dose, route, quantity and unit administered.' }
+  if (status === 'administered' && (!dose || !route)) {
+    return { error: 'Record the actual dose and route administered.' }
   }
   if (status !== 'administered' && notes.length < 3) {
     return { error: 'A reason is required for a refused or missed dose.' }
@@ -43,8 +41,8 @@ export async function recordMedicationAdministrationAction(
     p_administered_dose: dose || null,
     p_administered_route: route || null,
     p_schedule_id: scheduleId,
-    p_administration_quantity: status === 'administered' ? quantity : null,
-    p_administration_unit: status === 'administered' ? unit : null,
+    p_administration_quantity: null,
+    p_administration_unit: null,
   })
 
   if (error) {
@@ -108,51 +106,3 @@ export async function correctMedicationAdministrationAction(
   return { success: true }
 }
 
-export async function correctInpatientPrescriptionPackageSnapshotAction(
-  admissionId: string,
-  prescriptionItemId: string,
-  formData: FormData,
-) {
-  const staff = await getCurrentStaff()
-  if (!['admin', 'doctor'].includes(staff.role)) {
-    return { error: 'Only a doctor or administrator may correct an inpatient prescription package snapshot.' }
-  }
-
-  const contentQuantity = Number(formData.get('content_quantity'))
-  const contentUnit = String(formData.get('content_unit') || '').trim()
-  const administrationQuantity = Number(formData.get('administration_quantity'))
-  const administrationUnit = String(formData.get('administration_unit') || '').trim()
-  const reason = String(formData.get('reason') || '').trim()
-
-  if (!Number.isFinite(contentQuantity) || contentQuantity <= 0 || !contentUnit) {
-    return { error: 'Enter a valid package content quantity and unit.' }
-  }
-  if (!Number.isFinite(administrationQuantity) || administrationQuantity <= 0 || !administrationUnit) {
-    return { error: 'Enter a valid per-dose quantity and unit.' }
-  }
-  if (contentUnit.toLowerCase() !== administrationUnit.toLowerCase()) {
-    return { error: 'The per-dose unit must match the package-content unit.' }
-  }
-  if (reason.length < 5) return { error: 'Enter a specific reason for this prescription correction.' }
-
-  const supabase = await createClient()
-  const { error } = await supabase.rpc('correct_inpatient_prescription_package_snapshot', {
-    p_clinic_id: staff.clinicId,
-    p_prescription_item_id: prescriptionItemId,
-    p_corrected_by: staff.staffId,
-    p_content_quantity: contentQuantity,
-    p_content_unit: contentUnit,
-    p_administration_quantity: administrationQuantity,
-    p_administration_unit: administrationUnit,
-    p_reason: reason,
-  })
-
-  if (error) {
-    console.error('correct_inpatient_prescription_package_snapshot failed:', error)
-    return { error: error.message || 'Unable to correct this prescription package snapshot.' }
-  }
-
-  revalidatePath(`/admissions/${admissionId}/care`)
-  revalidatePath('/pharmacy/products')
-  return { success: true }
-}
